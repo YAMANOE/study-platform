@@ -1,0 +1,319 @@
+// A made-up book for the tests, following docs/api-library.md. Not one word or
+// line of it comes from a real book. Page 3 carries a solution, hints and a
+// meaning, which no real page has yet.
+import { crc32, deflateSync } from "node:zlib"
+
+const WIDTH = 1000
+const HEIGHT = 1400
+
+export const books = [
+  {
+    id: "TEST_SE1",
+    title: "الرياضيات",
+    kind: "student_book",
+    grade: 12,
+    semester: 1,
+    page_count: 40,
+    pages_available: [1, 3],
+    review_status: "unreviewed",
+  },
+  {
+    id: "TEST_WB1",
+    title: "الرياضيات",
+    kind: "workbook",
+    grade: 12,
+    semester: 1,
+    page_count: 20,
+    pages_available: [5, 5],
+    review_status: "reviewed",
+  },
+]
+
+const lesson = {
+  lesson_number: "1",
+  lesson_name: "درس تجريبي",
+  first_page: 1,
+  last_page: 3,
+}
+
+export const lessons = {
+  TEST_SE1: [
+    { unit_number: "1", unit_name: "وحدة تجريبية", ...lesson, prepared: true },
+  ],
+  TEST_WB1: [
+    {
+      unit_number: "1",
+      unit_name: "وحدة تجريبية",
+      lesson_number: "2",
+      lesson_name: "درس ناقص",
+      first_page: 4,
+      last_page: 6,
+      prepared: false,
+    },
+  ],
+}
+
+/** `[key, parent key, type, box, fields]`, in reading order. */
+const PAGES = {
+  1: {
+    elements: [
+      ["h1", null, "heading", [0.6, 0.05, 0.9, 0.08], { text: "عنوان" }],
+      [
+        "ex1",
+        null,
+        "example",
+        [0.1, 0.12, 0.9, 0.5],
+        { text: "أحسب قيمة كل مما يأتي:", printed_label: "مثال 1" },
+      ],
+      [
+        "ex1.q1",
+        "ex1",
+        "question",
+        [0.1, 0.2, 0.9, 0.34],
+        { text: "$a=2+3$", number: "1", result: "$5$" },
+      ],
+      [
+        "ex1.q1.s1",
+        "ex1.q1",
+        "solution_step",
+        [0.1, 0.24, 0.9, 0.26],
+        { text: "$a=2+3$", reason: "المعطى" },
+      ],
+      [
+        "ex1.q1.s2",
+        "ex1.q1",
+        "solution_step",
+        [0.1, 0.27, 0.9, 0.29],
+        { text: "$=\\frac{10}{2}$", reason: "بكتابة $a$، كسرًا" },
+      ],
+      [
+        "ex1.q1.s3",
+        "ex1.q1",
+        "solution_step",
+        [0.1, 0.3, 0.9, 0.32],
+        { text: "$=5$" },
+      ],
+      [
+        "ex1.q2",
+        "ex1",
+        "question",
+        [0.1, 0.37, 0.9, 0.5],
+        { text: "$b=4\\times 2$", number: "2", result: "$8$" },
+      ],
+      [
+        "ex1.q2.s1",
+        "ex1.q2",
+        "solution_step",
+        [0.1, 0.42, 0.9, 0.44],
+        // Not valid LaTeX on purpose: the page region must stand in for it.
+        { text: "$b=\\frac{4$", reason: "سبب" },
+      ],
+      [
+        "ex1.q2.s2",
+        "ex1.q2",
+        "solution_step",
+        [0.1, 0.46, 0.9, 0.48],
+        { text: "غير مؤكد", unresolved: "لم تتأكّد قراءة هذا الجزء" },
+      ],
+      [
+        "pr1",
+        null,
+        "practice",
+        [0.1, 0.56, 0.9, 0.7],
+        { text: "أحسب:", printed_label: "أتدرّب" },
+      ],
+      [
+        "pr1.a",
+        "pr1",
+        "question",
+        [0.1, 0.62, 0.3, 0.635],
+        { text: "$c=7-1$", number: "a" },
+      ],
+      [
+        "pr1.b",
+        "pr1",
+        "question",
+        [0.6, 0.62, 0.8, 0.635],
+        { text: "$d=9\\div 3$", number: "b" },
+      ],
+      [
+        "ex2",
+        null,
+        "example",
+        [0.1, 0.78, 0.9, 0.92],
+        { text: "أحسب $m$:", printed_label: "مثال 2" },
+      ],
+      [
+        "ex2.s1",
+        "ex2",
+        "solution_step",
+        [0.1, 0.84, 0.9, 0.86],
+        { text: "$m=1+1$" },
+      ],
+    ],
+    continues: ["ex2"],
+  },
+  2: {
+    elements: [
+      ["ex2", null, "example", [0.1, 0.08, 0.9, 0.2], { result: "$2$" }],
+      [
+        "ex2.s2",
+        "ex2",
+        "solution_step",
+        [0.1, 0.1, 0.9, 0.13],
+        { text: "$m=2$", reason: "بالجمع" },
+      ],
+      ["f1", null, "figure", [0.1, 0.3, 0.5, 0.55], {}],
+      [
+        "f1.x",
+        "f1",
+        "figure_part",
+        [0.1, 0.42, 0.5, 0.44],
+        { text: "$x$ $1$ $2$", part_kind: "axis" },
+      ],
+      [
+        "f1.p",
+        "f1",
+        "figure_part",
+        [0.3, 0.34, 0.33, 0.36],
+        { text: "$P$", part_kind: "point" },
+      ],
+      [
+        "pr1",
+        null,
+        "practice",
+        [0.1, 0.62, 0.9, 0.7],
+        { text: "أصف الشكل.", printed_label: "أتدرّب" },
+      ],
+    ],
+    uses: [["pr1", "f1"]],
+  },
+  3: {
+    elements: [
+      ["pr1", null, "practice", [0.1, 0.1, 0.9, 0.4], { text: "أحسب:" }],
+      [
+        "pr1.q1",
+        "pr1",
+        "question",
+        [0.1, 0.15, 0.9, 0.2],
+        {
+          text: "$e=6\\times 7$",
+          number: "1",
+          solution: {
+            answer: null,
+            steps: [
+              { text: "$e=6\\times 7$", reason: "المعطى" },
+              { text: "$=42$", reason: null },
+            ],
+          },
+          hints: ["تلميح أول", "تلميح ثانٍ", "تلميح لا يظهر"],
+        },
+      ],
+      [
+        "pr1.q2",
+        "pr1",
+        "question",
+        [0.1, 0.28, 0.9, 0.33],
+        {
+          text: "$g=8-3$",
+          number: "2",
+          solution: { answer: "$5$", steps: [{ text: "$g=8-3=5$" }] },
+        },
+      ],
+      ["f1", null, "figure", [0.3, 0.5, 0.7, 0.7], {}],
+      [
+        "f1.l",
+        "f1",
+        "figure_part",
+        [0.32, 0.55, 0.68, 0.6],
+        { part_kind: "line", meaning: "خط مستقيم في رسمة تجريبية." },
+      ],
+    ],
+  },
+}
+
+export function bookPage(bookId, page) {
+  const found = bookId === "TEST_SE1" && PAGES[page]
+  if (!found) return undefined
+  const id = (key, on = page) =>
+    `${bookId}/p${String(on).padStart(3, "0")}/${key}`
+  const relation = (type, source, target) => ({ type, source, target })
+  return {
+    book_id: bookId,
+    page,
+    printed_page_number: String(page + 10),
+    width: WIDTH,
+    height: HEIGHT,
+    image_url: `/api/v1/library/books/${bookId}/pages/${page}/image`,
+    previous_page: PAGES[page - 1] ? page - 1 : null,
+    next_page: PAGES[page + 1] ? page + 1 : null,
+    lesson,
+    review_status: "unreviewed",
+    elements: found.elements.map(
+      ([key, parent, type, bbox, fields], order) => ({
+        id: id(key),
+        parent_id: parent && id(parent),
+        type,
+        reading_order: order,
+        bbox,
+        text: "",
+        segments: [],
+        printed_label: null,
+        number: null,
+        step_number: null,
+        reason: null,
+        result: null,
+        label: null,
+        unresolved: null,
+        ...fields,
+      }),
+    ),
+    relations: [
+      ...(found.continues ?? []).map((key) =>
+        relation("continues_on_next_page", id(key), id(key, page + 1)),
+      ),
+      ...(found.uses ?? []).map(([key, figure]) =>
+        relation("uses_figure", id(key), id(figure)),
+      ),
+    ],
+  }
+}
+
+/** Shapes instead of print: a grey bar for every element without children. */
+export function pageImage(bookId, page) {
+  const { elements } = bookPage(bookId, page)
+  const parents = new Set(elements.map((element) => element.parent_id))
+  const pixels = Buffer.alloc(WIDTH * HEIGHT, 255)
+  for (const { id, bbox, type } of elements) {
+    if (parents.has(id) && type !== "figure") continue
+    const [x0, y0, x1, y1] = bbox
+    for (let y = Math.round(y0 * HEIGHT); y < y1 * HEIGHT; y++)
+      pixels.fill(
+        type === "figure" ? 225 : 150,
+        y * WIDTH + Math.round(x0 * WIDTH),
+        y * WIDTH + Math.round(x1 * WIDTH),
+      )
+  }
+  const rows = Buffer.alloc((WIDTH + 1) * HEIGHT)
+  for (let y = 0; y < HEIGHT; y++)
+    pixels.copy(rows, y * (WIDTH + 1) + 1, y * WIDTH, (y + 1) * WIDTH)
+
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(WIDTH, 0)
+  header.writeUInt32BE(HEIGHT, 4)
+  header[8] = 8 // bits for each pixel, grey
+  const chunk = (name, data) => {
+    const body = Buffer.concat([Buffer.from(name), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length, 0)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ])
+}

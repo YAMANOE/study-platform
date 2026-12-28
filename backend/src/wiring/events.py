@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from ..modules.common.events import EventHandler
 from ..modules.common.ledger import Ledger
 from ..modules.s01_identity.ledger import LEDGER as identity_ledger
+from ..modules.s05_library.ledger import LEDGER as library_ledger
 
-LEDGERS: tuple[Ledger, ...] = (identity_ledger,)
+LEDGERS: tuple[Ledger, ...] = (identity_ledger, library_ledger)
 EVENT_HANDLERS: Mapping[str, Sequence[EventHandler]] = {}

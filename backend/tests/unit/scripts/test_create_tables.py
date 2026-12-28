@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import inspect
 
+from src.infrastructure.database.schemas import MODULE_SCHEMAS
 from src.infrastructure.database.session import Base, build_engine
 from tests.unit.scripts.seed_helpers import run_script, script_environment
 
@@ -78,7 +79,11 @@ async def test_the_script_run_on_its_own_creates_the_tables(test_db_url: str, te
 
     engine = build_engine(test_db_url)
     async with engine.connect() as connection:
-        created = await connection.run_sync(lambda sync: sorted(inspect(sync).get_table_names(schema="s01_identity")))
+        created = await connection.run_sync(
+            lambda sync: {
+                f"{schema}.{name}" for schema in MODULE_SCHEMAS for name in inspect(sync).get_table_names(schema=schema)
+            }
+        )
     await engine.dispose()
 
-    assert created == sorted(table.name for table in Base.metadata.tables.values())
+    assert created == set(Base.metadata.tables)

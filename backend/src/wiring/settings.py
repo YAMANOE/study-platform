@@ -6,6 +6,7 @@ from ..infrastructure.config.base import CoreSettings
 from ..infrastructure.ratelimit.settings import RateLimitSettings
 from ..infrastructure.taskiq.settings import TaskiqSettings
 from ..interfaces.admin.settings import SQLAdminSettings
+from ..modules.s05_library.settings import LibrarySettings
 
 
 class Settings(
@@ -14,6 +15,7 @@ class Settings(
     SQLAdminSettings,
     CacheSettings,
     TaskiqSettings,
+    LibrarySettings,
     CoreSettings,
 ):
     """The settings of every selected feature, on top of the core."""

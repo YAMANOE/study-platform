@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ....infrastructure.database.models import TimestampMixin
 from ....infrastructure.database.session import Base
 from .. import SCHEMA
-from .constants import DEVICE_NAME_MAX_LENGTH, FAMILY_PHONE_MAX_LENGTH, TRACK_MAX_LENGTH
+from .constants import DEVICE_NAME_MAX_LENGTH, FAMILY_PHONE_MAX_LENGTH, TRACK_MAX_LENGTH, WATERMARK_CODE_LENGTH
 
 
 class Student(Base, TimestampMixin):
@@ -23,6 +23,8 @@ class Student(Base, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default_factory=uuid.uuid4, init=False)
     account_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user.id"), unique=True)
     grade: Mapped[int] = mapped_column(SmallInteger)
+    # Drawn over the pages the student reads (D123). Random, so it leads back to the account only through this row.
+    watermark_code: Mapped[str] = mapped_column(String(WATERMARK_CODE_LENGTH), unique=True)
     # Free text: the plan documents count the tracks of each study plan (D248) and do not name them.
     track: Mapped[str | None] = mapped_column(String(TRACK_MAX_LENGTH), default=None)
     family_phone: Mapped[str | None] = mapped_column(String(FAMILY_PHONE_MAX_LENGTH), default=None)

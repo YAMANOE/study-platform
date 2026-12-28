@@ -1,6 +1,7 @@
 """Student accounts over HTTP: registration, the session, devices and the operation id (D157, D160, D207)."""
 
 import asyncio
+import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.auth.setup import auth
 from src.modules.s01_identity.ledger import LEDGER
+from src.modules.s01_identity.student import service
 from src.modules.s01_identity.student.models import Student, StudentDevice
 from src.modules.s01_identity.user.models import User
 from tests.fixtures.accounts import reset_password_budget
@@ -72,7 +74,16 @@ async def count(db: AsyncSession, what) -> int:
 async def test_register_sign_in_me_sign_out(client: AsyncClient):
     registered = await register(client)
     assert registered.status_code == 201
-    assert set(registered.json()) == {"id", "username", "name", "grade", "track", "family_phone", "created_at"}
+    assert set(registered.json()) == {
+        "id",
+        "username",
+        "name",
+        "grade",
+        "track",
+        "family_phone",
+        "watermark_code",
+        "created_at",
+    }
     assert (registered.json()["name"], registered.json()["grade"], registered.json()["track"]) == ("أحمد", 11, None)
     UUID(registered.json()["id"])
     assert (await client.get(f"{STUDENTS}me")).status_code == 401
@@ -84,6 +95,28 @@ async def test_register_sign_in_me_sign_out(client: AsyncClient):
     assert (await client.post("/api/v1/auth/logout")).status_code == 403
     assert (await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})).status_code == 200
     assert (await client.get(f"{STUDENTS}me")).status_code == 401
+
+
+async def test_each_account_has_a_watermark_code_that_stays(client: AsyncClient):
+    """D123: a code of the account's own that says nothing about it."""
+    first = (await register(client, family_phone="+962790000000")).json()
+    second = (await register(client, "omar_12", family_phone="+962790000000")).json()
+    csrf = await sign_in(client)
+    await client.patch("/api/v1/users/ahmad_11", json={"username": "ahmad_12"}, headers={"X-CSRF-Token": csrf})
+
+    assert (await client.get(f"{STUDENTS}me")).json()["watermark_code"] == first["watermark_code"]
+    assert first["watermark_code"] != second["watermark_code"]
+    assert re.fullmatch(r"ط-[0-9]{7}", first["watermark_code"])
+
+
+async def test_a_watermark_code_already_taken_is_drawn_again(client: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+    codes = iter(["ط-0000001", "ط-0000001", "ط-0000001", "ط-0000002"])
+    monkeypatch.setattr(service, "new_watermark_code", lambda: next(codes))
+
+    answers = [await register(client), await register(client, "omar_12")]
+
+    assert [answer.status_code for answer in answers] == [201, 201]
+    assert [answer.json()["watermark_code"] for answer in answers] == ["ط-0000001", "ط-0000002"]
 
 
 async def test_the_base_routes_work_for_an_account_without_an_email(client: AsyncClient):

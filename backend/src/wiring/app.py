@@ -19,6 +19,7 @@ from ..modules.s01_identity.role.routes import permissions_router, user_roles_ro
 from ..modules.s01_identity.role.routes import router as roles_router
 from ..modules.s01_identity.student.routes import router as students_router
 from ..modules.s01_identity.user.routes import router as users_router
+from ..modules.s05_library.routes import router as library_router
 
 ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(students_router, "/students", throttled=True),
@@ -27,6 +28,7 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(auth_router, "/auth", throttled=False),
     RouterMount(permissions_router, "/permissions", throttled=True),
     RouterMount(roles_router, "/roles", throttled=True),
+    RouterMount(library_router, "/library", throttled=True),
 )
 ROOT_ROUTERS: tuple[APIRouter, ...] = accounts_root_routers
 API_THROTTLE: tuple[Any, ...] = (Depends(api_rate_limit_dependency),)

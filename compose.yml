@@ -22,6 +22,7 @@ x-backend: &backend
     SESSION_REDIS_HOST: redis
     RATE_LIMITER_REDIS_HOST: redis
     TASKIQ_REDIS_HOST: redis
+    LIBRARY_STORAGE_DIR: /data/library
     # One proxy, the web service's nginx, stands in front of the API.
     TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
 
@@ -62,8 +63,12 @@ services:
       db:
         condition: service_healthy
 
+  # The library's page images. To load books: docker compose run --rm -v /path/to/books:/books:ro api
+  #   python -m src.modules.s05_library.load --records /books/records --pages /books/pages --book-meta /books/books.json
   api:
     <<: *backend
+    volumes:
+      - library-data:/data/library
     ports:
       - "127.0.0.1:8000:8000"
     depends_on: &after-the-migrations
@@ -103,3 +108,4 @@ services:
 volumes:
   db-data:
   redis-data:
+  library-data:

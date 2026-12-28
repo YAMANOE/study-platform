@@ -78,6 +78,8 @@ Header `X-CSRF-Token`. No body. `200 {"message": "Logged out successfully"}`, co
 ### Who am I (student): `GET /api/v1/students/me`
 `200` same body as register. `401` not signed in. `404 student_not_found` when the account signed in is a staff account.
 
+Both register and this call also return `watermark_code` (for example `ط-4821375`): a random code per account, drawn faintly over book pages (D123). See `docs/api-library.md`.
+
 ### Is anyone signed in: `GET /api/v1/auth/check-auth` (base)
 Always `200`. `{"authenticated": false, "message": "Not authenticated"}` or `{"authenticated": true, "user": {...}, "session": {...}}`.
 

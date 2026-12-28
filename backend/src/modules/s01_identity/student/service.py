@@ -1,5 +1,6 @@
 """Student accounts: registration, reading one's own account, and registered devices."""
 
+import secrets
 import uuid
 from datetime import UTC, datetime
 
@@ -16,7 +17,15 @@ from ...common.operations import ANONYMOUS, OperationResult, run_once
 from ..ledger import LEDGER
 from ..user.models import User
 from ..user.service import USERNAME_INDEX
-from .constants import ACTIVITY_PRECISION, DEVICE_REGISTERED, DEVICE_REMOVED, MAX_DEVICES, STUDENT_REGISTERED
+from .constants import (
+    ACTIVITY_PRECISION,
+    DEVICE_REGISTERED,
+    DEVICE_REMOVED,
+    MAX_DEVICES,
+    STUDENT_REGISTERED,
+    WATERMARK_CODE_DIGITS,
+    WATERMARK_CODE_PREFIX,
+)
 from .exceptions import (
     DeviceAlreadyRegisteredError,
     DeviceLimitReachedError,
@@ -58,9 +67,7 @@ async def register_student(db: AsyncSession, operation_id: uuid.UUID, asked: Stu
                 raise UsernameTakenError("username taken") from collision
             raise
 
-        student = Student(account_id=account.id, grade=asked.grade, track=asked.track, family_phone=asked.family_phone)
-        db.add(student)
-        await db.flush()
+        student = await _add_student(db, account.id, asked)
         await record_event(db, LEDGER, STUDENT_REGISTERED, record_id=student.id, record_version=student.version)
 
         return _read(student, account.username, account.name)
@@ -77,6 +84,37 @@ async def register_student(db: AsyncSession, operation_id: uuid.UUID, asked: Stu
     )
 
 
+WATERMARK_CODE_KEY = "uq_student_watermark_code"
+WATERMARK_CODE_ATTEMPTS = 10
+
+
+def new_watermark_code() -> str:
+    """A random code: nothing about the account goes into it, so nothing about the account can be read from it."""
+    return f"{WATERMARK_CODE_PREFIX}{secrets.randbelow(10**WATERMARK_CODE_DIGITS):0{WATERMARK_CODE_DIGITS}d}"
+
+
+async def _add_student(db: AsyncSession, account_id: int, asked: StudentRegister) -> Student:
+    """Insert the student, drawing another watermark code while the one drawn is taken."""
+    for attempt in range(1, WATERMARK_CODE_ATTEMPTS + 1):
+        student = Student(
+            account_id=account_id,
+            grade=asked.grade,
+            watermark_code=new_watermark_code(),
+            track=asked.track,
+            family_phone=asked.family_phone,
+        )
+        try:
+            async with db.begin_nested():
+                db.add(student)
+        except IntegrityError as collision:
+            if refused_constraint(collision) != WATERMARK_CODE_KEY or attempt == WATERMARK_CODE_ATTEMPTS:
+                raise
+        else:
+            return student
+
+    raise AssertionError("unreachable")
+
+
 def _read(student: Student, username: str, name: str) -> StudentRead:
     return StudentRead(
         id=student.id,
@@ -85,6 +123,7 @@ def _read(student: Student, username: str, name: str) -> StudentRead:
         grade=student.grade,
         track=student.track,
         family_phone=student.family_phone,
+        watermark_code=student.watermark_code,
         created_at=student.created_at,
     )
 

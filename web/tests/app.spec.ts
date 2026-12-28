@@ -81,6 +81,10 @@ test("a logged-out visitor is sent to log in", async ({ page }) => {
 })
 
 test("sign up, move around, log out", async ({ page }, info) => {
+  // The stub has books; this one is about a platform that has none yet.
+  await page.route("**/api/v1/library/books", (route) =>
+    route.fulfill({ json: { books: [] } }),
+  )
   const username = newUsername()
   await signUp(page, username.toUpperCase(), "٠٧٩ 000 0000")
   await expect(page.getByText(NAME, { exact: true })).toBeVisible()

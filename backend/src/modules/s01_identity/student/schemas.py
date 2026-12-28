@@ -40,6 +40,7 @@ class StudentRead(BaseModel):
     grade: int
     track: str | None
     family_phone: str | None
+    watermark_code: Annotated[str, Field(examples=["ط-4821375"], description="Drawn faintly over the pages (D123).")]
     created_at: datetime
 
 

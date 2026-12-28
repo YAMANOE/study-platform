@@ -1,7 +1,8 @@
 # Platform backend
 
 One FastAPI program, one PostgreSQL database, sixteen modules with one schema each (D200, D250).
-Only S01 (identity) has code; the others are empty packages with their schema created.
+S01 (identity) and S05 (library) have tables and routes. S06 (content preparation) holds the page record and the code of
+`../tools`. The others are empty packages with their schema created.
 
 ## Run
 
@@ -15,6 +16,18 @@ POSTGRES_DB=platform SESSION_SECURE_COOKIES=false uv run uvicorn src.interfaces.
 
 The delivery of events needs two more processes: `uv run taskiq worker src.infrastructure.taskiq.worker:default_broker`
 and `uv run taskiq scheduler src.infrastructure.taskiq.scheduler:scheduler`. Every variable is in `../.env.example`.
+
+## Load book pages
+
+```
+POSTGRES_DB=platform uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE
+```
+
+`FILE` is a JSON list, one object per book: `id`, `title`, `kind` (`student_book` or `workbook`), `grade`, `semester`,
+`page_count`, `source_file_hash` (SHA-256 of the PDF) and, once known, `curriculum_version`. Page images are copied to
+`LIBRARY_STORAGE_DIR`, by default `data/library` at the root of the repository, which git ignores. Loading the same files
+again changes nothing. A changed page replaces the old one, gets the next version number and is unreviewed again. One bad file
+stops the whole load. This stands in for the approved release of S07, which does not exist yet.
 
 ## Test
 

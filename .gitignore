@@ -12,4 +12,6 @@ playwright-report/
 .mypy_cache/
 .ruff_cache/
 .tanstack/
+# The library's page images: licensed books, never in the repository
+/data/
 .DS_Store

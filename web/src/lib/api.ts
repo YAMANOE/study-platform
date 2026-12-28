@@ -1,5 +1,5 @@
 /**
- * The whole API layer. Contract: docs/api-auth.md.
+ * The whole API layer. Contracts: docs/api-auth.md and docs/api-library.md.
  * The session lives in an HttpOnly cookie; nothing is kept in localStorage.
  */
 const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")
@@ -15,6 +15,8 @@ export type Student = {
   track: string | null
   family_phone: string | null
   created_at: string
+  /** Drawn faintly over the book pages (D123). Says nothing about the person. */
+  watermark_code?: string | null
 }
 
 export type Credentials = { username: string; password: string }
@@ -33,6 +35,79 @@ export type Device = {
   current: boolean
 }
 export type DeviceList = { limit: number; devices: Device[] }
+
+export type ReviewStatus = "unreviewed" | "reviewed"
+
+export type Book = {
+  id: string
+  title: string
+  kind: "student_book" | "workbook"
+  grade: number
+  semester: number
+  review_status: ReviewStatus
+}
+
+export type Lesson = {
+  unit_number: string | null
+  unit_name: string | null
+  lesson_number: string | null
+  lesson_name: string | null
+  /** PDF sheets, as in the page address, not printed numbers. */
+  first_page: number
+  last_page: number
+  prepared: boolean
+}
+
+/** `[x0, y0, x1, y1]`, fractions of the page from its top left corner. */
+export type Box = [number, number, number, number]
+
+export type BookElement = {
+  id: string
+  parent_id: string | null
+  type: string
+  reading_order: number
+  bbox: Box
+  /** Original text; maths is LaTeX between dollar signs. */
+  text: string | null
+  printed_label?: string | null
+  number?: string | null
+  reason?: string | null
+  result?: string | null
+  label?: string | null
+  part_kind?: string | null
+  /** Of a heading: 1 is the title of the lesson. */
+  level?: number | null
+  /** `"unsettled"` when the reader could not settle something, else null. */
+  unresolved?: string | null
+  /**
+   * The three below are not in the contract yet, because nothing has been
+   * prepared. The page shows each of them only when it arrives.
+   */
+  solution?: Solution | null
+  hints?: string[] | null
+  meaning?: string | null
+}
+
+export type Solution = {
+  /** The teacher's guide answer as printed, or null when it has none. */
+  answer: string | null
+  steps: { text: string; reason?: string | null }[]
+}
+
+export type BookPage = {
+  book_id: string
+  page: number
+  printed_page_number: string | null
+  width: number
+  height: number
+  image_url: string
+  previous_page: number | null
+  next_page: number | null
+  lesson: { lesson_number: string | null; lesson_name: string | null } | null
+  review_status: ReviewStatus
+  elements: BookElement[]
+  relations: { type: string; source: string; target: string }[]
+}
 
 /** `status` is 0 when no answer arrived at all. */
 export class ApiError extends Error {
@@ -97,6 +172,21 @@ export async function getMe(): Promise<Student | null> {
 
 export function getDevices() {
   return request<DeviceList>("/students/me/devices")
+}
+
+export async function getBooks() {
+  return (await request<{ books: Book[] }>("/library/books")).books
+}
+
+export async function getLessons(bookId: string) {
+  const path = `/library/books/${encodeURIComponent(bookId)}/lessons`
+  return (await request<{ lessons: Lesson[] }>(path)).lessons
+}
+
+export async function getBookPage(bookId: string, page: number) {
+  const path = `/library/books/${encodeURIComponent(bookId)}/pages/${page}`
+  const data = await request<BookPage>(path)
+  return { ...data, image_url: `${API_URL}${data.image_url}` }
 }
 
 /** Registers this browser. The server recognises it by a cookie. */

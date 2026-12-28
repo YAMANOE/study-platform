@@ -1,7 +1,10 @@
-// A stand-in for the backend, following docs/api-auth.md. In memory, for tests
-// and for working on the front end alone. Never deploy it.
+// A stand-in for the backend, following docs/api-auth.md and
+// docs/api-library.md. In memory, for tests and for working on the front end
+// alone. Never deploy it.
 import { randomUUID } from "node:crypto"
 import { createServer } from "node:http"
+
+import { bookPage, books, lessons, pageImage } from "./synthetic-book.mjs"
 
 const students = new Map() // username -> { password, profile, devices }
 const sessions = new Map() // session id -> { username, csrf, browser }
@@ -57,6 +60,7 @@ async function handle(request) {
       track,
       family_phone,
       created_at: new Date().toISOString(),
+      watermark_code: `ط-${String(4821300 + students.size)}`,
     }
     students.set(username, { password, profile, devices: [] })
     operations.set(operationId, { body: raw, response: profile })
@@ -92,6 +96,24 @@ async function handle(request) {
 
   if (route === "GET /api/v1/students/me")
     return [200, students.get(session.username).profile]
+
+  const library = route.match(
+    /^GET \/api\/v1\/library\/books(?:\/(\w+)\/(lessons|pages)(?:\/(\d+)(\/image)?)?)?$/,
+  )
+  if (library) {
+    const [, bookId, kind, page, image] = library
+    if (!bookId) return [200, { books }]
+    if (!lessons[bookId]) return [404, { code: "book_not_found" }]
+    if (kind === "lessons") return [200, { lessons: lessons[bookId] }]
+    const found = bookPage(bookId, Number(page))
+    if (!found) return [404, { code: "page_not_prepared" }]
+    if (!image) return [200, found]
+    return [
+      200,
+      pageImage(bookId, Number(page)),
+      { "Content-Type": "image/png", "Cache-Control": "private" },
+    ]
+  }
 
   const student = students.get(session.username)
   const shown = ({ browser, ...device }) => ({
@@ -157,5 +179,5 @@ const port = Number(process.env.PORT ?? 8000)
 createServer(async (request, response) => {
   const [status, body, headers = {}] = await handle(request)
   response.writeHead(status, { "Content-Type": "application/json", ...headers })
-  response.end(JSON.stringify(body))
+  response.end(Buffer.isBuffer(body) ? body : JSON.stringify(body))
 }).listen(port, "127.0.0.1", () => console.log(`Stub API on ${port}`))

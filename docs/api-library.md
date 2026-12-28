@@ -1,0 +1,137 @@
+# Library API contract (S05 library and reader)
+
+Status: built. Every endpoint and error below was run with curl on 2026-12-29 against local PostgreSQL and Redis, and is covered by automated tests with a made-up book.
+
+## Local test server
+
+- Address `http://127.0.0.1:8000`, database `platform_night` (18 lesson pages of `MT12_SE1`, 48 sample pages from all five books).
+- Start: `sh /home/claude/work/run/start-api.sh`, which runs this and logs to `/home/claude/work/run/api.log`:
+
+```
+cd /home/claude/study-platform/backend
+POSTGRES_DB=platform_night SESSION_SECURE_COOKIES=false SECRET_KEY=$(openssl rand -hex 32) \
+  nohup setsid .venv/bin/uvicorn src.interfaces.main:app --host 127.0.0.1 --port 8000 \
+  > /home/claude/work/run/api.log 2>&1 < /dev/null &
+```
+
+- It has no fixed account: register one (`docs/api-auth.md`), then sign in. The secret changes at each start, so earlier operation ids are refused after a restart.
+- Load the pages again, which changes nothing when they are the same (from `backend/`):
+
+```
+B=/home/claude/work/books/out
+POSTGRES_DB=platform_night uv run python -m src.modules.s05_library.load --records $B/records --pages $B/pages --book-meta $B/book-meta.json
+```
+
+## What it is
+
+All paths start with `/api/v1`. Every call needs a signed-in student session (cookie), as in `docs/api-auth.md`. All calls here are reads, so no CSRF header and no operation id.
+
+Decisions behind it: D45 (the original page is kept untouched; the student reads it with an interaction layer on top), D179 (whole page shown), D14 (student book and workbook are separate books with their own numbering), D123 (faint watermark with an account code), D244 (content a teacher has not reviewed is marked).
+
+## `GET /library/books`
+
+```json
+{"books": [{
+  "id": "MT12_SE1",
+  "title": "الرياضيات",
+  "kind": "student_book",
+  "grade": 12,
+  "semester": 1,
+  "page_count": 198,
+  "pages_available": [103, 120],
+  "review_status": "unreviewed"
+}]}
+```
+
+- `kind`: `student_book` or `workbook`.
+- `pages_available`: first and last page that has a record. Pages outside it answer 404 `page_not_prepared`, and so do pages inside it that have no record: the four sample books have gaps.
+- Only books with at least one prepared page are listed, whatever the student's own grade.
+- `review_status`: `unreviewed` (read by one reader, no teacher yet), `reviewed` (every prepared page of the book is reviewed). Everything is `unreviewed` today. The web shows a visible note on unreviewed content.
+
+## `GET /library/books/{book_id}/lessons`
+
+```json
+{"lessons": [{
+  "unit_number": "3", "unit_name": "التفاضل وتطبيقاته",
+  "lesson_number": "3", "lesson_name": "قاعدة السلسلة",
+  "first_page": 103, "last_page": 120, "prepared": true
+}]}
+```
+
+Only lessons the records know about are listed, in page order. `prepared` is true when every page from `first_page` to `last_page` has a record. The unit and lesson numbers and names can be null when the page did not settle them.
+
+## `GET /library/books/{book_id}/pages/{page}`
+
+`page` is the PDF sheet number. The printed number is returned separately and is what the student sees.
+
+```json
+{
+  "book_id": "MT12_SE1",
+  "page": 104,
+  "printed_page_number": "104",
+  "width": 1241, "height": 1654,
+  "image_url": "/api/v1/library/books/MT12_SE1/pages/104/image",
+  "previous_page": 103, "next_page": 105,
+  "lesson": {"lesson_number": "3", "lesson_name": "قاعدة السلسلة", "first_page": 103, "last_page": 120},
+  "review_status": "unreviewed",
+  "elements": [ ... ],
+  "relations": [ ... ]
+}
+```
+
+`previous_page` and `next_page` are the sheets directly before and after, and null when that sheet has no record: a gap is never skipped over. `printed_page_number` is null when the page prints none. `lesson` is null on a page outside any lesson, such as a unit opening. When two lessons share a page, it is the one that starts first.
+
+A page number that is not a whole number from 1 up answers 422.
+
+`elements` come in reading order. They are the page record's elements with the fields the reader needs, nothing dropped that the web could use:
+
+Every field in this table is on every element, and is null where it does not apply (`text` is `""` and `segments` is `[]`).
+
+| Field | Meaning |
+|---|---|
+| `id` | stable id, `BOOK/pNNN/key` |
+| `parent_id` | id of the containing element, or null |
+| `type` | `heading`, `paragraph`, `definition_law`, `equation`, `table`, `figure`, `figure_part`, `example`, `question`, `solution_step`, `practice` and the other types in the page record schema |
+| `reading_order` | integer |
+| `bbox` | `[x0, y0, x1, y1]`, fractions of the page, origin top-left |
+| `text` | the original text; maths inside `$...$` as LaTeX |
+| `segments` | language, direction and function of each part (D102) |
+| `printed_label` | for example «مثال 1», when the page prints one |
+| `number` | question number as printed |
+| `step_number`, `reason` | for a solution step: its order and the printed reason beside it, when there is one |
+| `result` | printed final result, when there is one |
+| `label` | for an `option`: its letter. For a `figure_part` whose `part_kind` is `label`: the printed label. Null on axes, curves, points and other parts, whose `text` holds what is printed on them, tick numbers included |
+| `unresolved` | `"unsettled"` when the reader could not settle something, else null: the web must not present this element as certain. The reader's own note is not sent |
+
+Sent only on the types that have them:
+
+| Type | Fields |
+|---|---|
+| `heading` | `level`, `governs` (element ids) |
+| `paragraph` | `role`: `body`, `side_note`, `caption`, `running_header` |
+| `definition_law` | `name`, `conditions`, `domain`, `symbols`, `exceptions` |
+| `equation` | `latex` |
+| `table` | `direction`, `cells` (`row`, `column`, `row_span`, `column_span`, `header`, `text`, `bbox`), `units`, `footnotes` |
+| `figure` | `figure_kind`, `title`, `legend`, `axes`, `scale`, `visible_relations` |
+| `figure_part` | `part_kind`: `label`, `point`, `line`, `curve`, `axis`, `region`, `object` |
+| `example` | `givens`, `required` |
+| `solution_step` | `method` (which printed method the step belongs to, from 1), `reason_segments`, `reason_bbox` |
+| `practice` | `shared_content` (element ids) |
+
+`visible_relations`, `scale` and `figure_kind` are the reader's description of a drawing, not words printed in the book.
+
+`relations`: `{"type": ..., "source": id, "target": id}`. Types: `solution_step_of`, `sub_question_of`, `option_of`, `part_of_figure`, `uses_figure`, `uses_table`, `continues_on_next_page`, `refers_to`. `continues_on_next_page` targets an element of another page, and `uses_figure` sometimes does.
+
+Never returned to the student: anchor lists, text-layer strings, source line numbers, how a position was found, the reader's name and notes. A new field in the page record stays unsent until `ElementRead` names it.
+
+## `GET /library/books/{book_id}/pages/{page}/image`
+
+The original page as `image/png`, untouched (D45). `Cache-Control: private, no-cache` with an `ETag`: the browser may keep the image but asks again before each use, and gets 304 without a body when it is the same. After signing out it gets 401. 404 `page_not_prepared` when there is no record for that page.
+
+## Watermark code
+
+`GET /students/me` gains `watermark_code`: a short code tied to the account that is not the name, phone, email or username (D123), for example `ط-4821375`: `ط-` and seven digits, random, unique, and the same for as long as the account exists. Registration returns it too. The web draws it faintly over the page.
+
+## Errors
+
+Same shape as `docs/api-auth.md`. Codes used here: `book_not_found` (404), `page_not_prepared` (404), `student_not_found` (404, a staff account). Not signed in is `401` without a `code`, like every other route: use the status. `422` for a page number that is not valid, `429` for more than 100 requests a minute to one route.

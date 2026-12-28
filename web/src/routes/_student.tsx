@@ -4,6 +4,7 @@ import {
   Link,
   Outlet,
   redirect,
+  useMatch,
   useNavigate,
 } from "@tanstack/react-router"
 import { useEffect } from "react"
@@ -12,6 +13,7 @@ import { TabBar, TopNavigation } from "@/components/navigation"
 import { Sheet, Sky } from "@/components/screen"
 import { logout } from "@/lib/api"
 import { forgetStudent, meQuery } from "@/lib/student"
+import { cn } from "@/lib/utils"
 import { apiErrorMessage } from "@/lib/validation"
 
 /** The shell around every page that needs a signed-in student. */
@@ -27,6 +29,11 @@ function StudentShell() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: me } = useQuery(meQuery)
+  // On a phone the open book needs the height; its own bar has the way back.
+  const readingBook = useMatch({
+    from: "/_student/book/$bookId/$page",
+    shouldThrow: false,
+  })
   const logoutMutation = useMutation({
     mutationFn: logout,
     onSuccess: () => forgetStudent(queryClient),
@@ -41,7 +48,12 @@ function StudentShell() {
 
   return (
     <Sky>
-      <header className="flex items-center gap-5 px-5 pt-3.5 pb-1.5 lg:px-9">
+      <header
+        className={cn(
+          "flex items-center gap-5 px-5 pt-3.5 pb-1.5 lg:px-9",
+          readingBook && "max-lg:hidden",
+        )}
+      >
         <TopNavigation />
         <p className="min-w-0 flex-1 truncate text-section lg:text-end">
           <bdi>{me.name}</bdi>
@@ -71,7 +83,12 @@ function StudentShell() {
           `ما زلت داخل حسابك. ${apiErrorMessage(logoutMutation.error)}`}
       </p>
       {/* The bottom padding keeps the last line above the phone tab bar. */}
-      <Sheet className="pb-24 lg:mx-6 lg:mt-1.5 lg:mb-6 lg:pb-9">
+      <Sheet
+        className={cn(
+          "pb-24 lg:mx-6 lg:mt-1.5 lg:mb-6 lg:pb-9",
+          readingBook && "max-lg:mt-2 max-lg:pt-1 lg:pt-5",
+        )}
+      >
         <Outlet />
       </Sheet>
       <TabBar />

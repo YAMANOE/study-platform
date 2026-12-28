@@ -1,0 +1,250 @@
+"""Load page records and page images into the library.
+
+    uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE
+
+It stands in for the approved release S07 will send (D200) until S07 exists, so every page it writes is
+``unreviewed``. ``FILE`` is a JSON list with one ``BookMeta`` per book. The image of a page is
+``BOOK-pNNN.png`` in the pages directory, as ``tools/extract_pages.py`` names it.
+
+Everything is checked before anything is written, and one transaction holds the whole load.
+"""
+
+import argparse
+import asyncio
+import hashlib
+import json
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...infrastructure.config.settings import settings
+from ...infrastructure.database.session import dispose_engine, local_session
+from ..common.events import record_event
+from ..common.schemas import refuse_unencodable_text
+from ..s06_content_prep.page_record import PageRecord
+from .constants import (
+    BOOK_ID_MAX_LENGTH,
+    BOOK_ID_PATTERN,
+    BOOK_PUBLISHED,
+    CURRICULUM_VERSION_MAX_LENGTH,
+    PAGE_PUBLISHED,
+    PRINTED_NUMBER_MAX_LENGTH,
+    TITLE_MAX_LENGTH,
+    UNREVIEWED,
+)
+from .exceptions import LoadError
+from .ledger import LEDGER
+from .models import BookEdition, BookPage
+from .storage import PageImage, read_png, store_image
+
+
+class BookMeta(BaseModel):
+    """What the records do not say about their book."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: Annotated[str, Field(pattern=BOOK_ID_PATTERN, max_length=BOOK_ID_MAX_LENGTH)]
+    title: Annotated[str, Field(min_length=1, max_length=TITLE_MAX_LENGTH)]
+    kind: Literal["student_book", "workbook"]
+    grade: Literal[11, 12]
+    semester: Literal[1, 2]
+    page_count: Annotated[int, Field(ge=1)]
+    source_file_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    curriculum_version: Annotated[str | None, Field(min_length=1, max_length=CURRICULUM_VERSION_MAX_LENGTH)] = None
+
+
+@dataclass
+class LoadReport:
+    books_added: int = 0
+    books_changed: int = 0
+    books_unchanged: int = 0
+    pages_added: int = 0
+    pages_replaced: int = 0
+    pages_unchanged: int = 0
+
+
+@dataclass(frozen=True)
+class _Page:
+    book_id: str
+    pdf_page: int
+    printed_page_number: str | None
+    record: dict[str, Any]
+    record_hash: str
+    image: PageImage
+
+
+def _read_books(path: Path) -> dict[str, BookMeta]:
+    try:
+        listed = TypeAdapter(list[BookMeta]).validate_json(path.read_bytes())
+    except (OSError, ValidationError) as error:
+        raise LoadError(f"{path.name}: {error}") from error
+
+    books = {book.id: book for book in listed}
+    if len(books) != len(listed):
+        raise LoadError(f"{path.name}: a book is listed twice")
+
+    return books
+
+
+def _read_page(path: Path, pages: Path, books: dict[str, BookMeta]) -> _Page:
+    try:
+        checked = PageRecord.model_validate_json(path.read_bytes())
+        record = checked.model_dump(mode="json")
+        refuse_unencodable_text("the record", record)
+        source = checked.page
+        book = books.get(source.source_name)
+        if book is None:
+            raise ValueError(f"{source.source_name} is not in the book list")
+        if source.file_version != book.source_file_hash:
+            raise ValueError("the record was read from another file than the book list names")
+        if source.pdf_page_index > book.page_count:
+            raise ValueError(f"page {source.pdf_page_index} of a book of {book.page_count}")
+        if source.printed_page_number is not None and len(source.printed_page_number) > PRINTED_NUMBER_MAX_LENGTH:
+            raise ValueError("the printed page number is too long")
+        image = read_png(pages / f"{book.id}-p{source.pdf_page_index:03d}.png")
+    except (OSError, ValueError) as error:
+        raise LoadError(f"{path.name}: {error}") from error
+
+    canonical = json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+    return _Page(
+        book_id=book.id,
+        pdf_page=source.pdf_page_index,
+        printed_page_number=source.printed_page_number,
+        record=record,
+        record_hash=hashlib.sha256(canonical.encode()).hexdigest(),
+        image=image,
+    )
+
+
+async def load(db: AsyncSession, *, records: Path, pages: Path, book_meta: Path, storage: Path) -> LoadReport:
+    """Validate the files, store the images and write the rows, then commit.
+
+    A page whose record and image are already there is left alone. One that differs is replaced, goes back to
+    ``unreviewed`` and gets the next version number. A page with no file in ``records`` stays as it was.
+
+    Raises:
+        LoadError: A file is not valid, or does not agree with the others.
+    """
+    books = _read_books(book_meta)
+    read = [_read_page(path, pages, books) for path in sorted(records.glob("*.json"))]
+    if not read:
+        raise LoadError(f"no records in {records}")
+    if len({(page.book_id, page.pdf_page) for page in read}) != len(read):
+        raise LoadError("two records are for the same page")
+
+    for page in read:
+        store_image(storage, page.image)
+
+    report = LoadReport()
+    try:
+        # One load at a time: two would each find a page missing and both insert it.
+        await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("s05_library.load"))))
+        for book_id in sorted({page.book_id for page in read}):
+            await _write_book(db, books[book_id], report)
+        await db.flush()
+        for page in read:
+            await _write_page(db, page, report)
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+
+    return report
+
+
+async def _write_book(db: AsyncSession, meta: BookMeta, report: LoadReport) -> None:
+    book = await db.get(BookEdition, meta.id)
+    if book is None:
+        book = BookEdition(**meta.model_dump())
+        db.add(book)
+        report.books_added += 1
+    elif book.source_file_hash != meta.source_file_hash:
+        raise LoadError(f"{meta.id} was loaded from another file: a new edition needs an id of its own (D45)")
+    else:
+        changed = {name: value for name, value in meta.model_dump().items() if getattr(book, name) != value}
+        if not changed:
+            report.books_unchanged += 1
+            return
+        for name, value in changed.items():
+            setattr(book, name, value)
+        book.version += 1
+        book.updated_at = datetime.now(UTC)
+        report.books_changed += 1
+
+    await record_event(db, LEDGER, BOOK_PUBLISHED, record_id=book.id, record_version=book.version)
+
+
+async def _write_page(db: AsyncSession, page: _Page, report: LoadReport) -> None:
+    content: dict[str, Any] = {
+        "printed_page_number": page.printed_page_number,
+        "image_file": page.image.file,
+        "image_hash": page.image.sha256,
+        "image_width": page.image.width,
+        "image_height": page.image.height,
+        "record": page.record,
+        "record_hash": page.record_hash,
+    }
+    row = await db.get(BookPage, (page.book_id, page.pdf_page))
+    if row is None:
+        row = BookPage(book_id=page.book_id, pdf_page=page.pdf_page, **content)
+        db.add(row)
+        report.pages_added += 1
+    elif (row.record_hash, row.image_hash) == (page.record_hash, page.image.sha256):
+        report.pages_unchanged += 1
+        return
+    else:
+        for name, value in content.items():
+            setattr(row, name, value)
+        # A teacher reviewed the content that was there, not this one (D244).
+        row.review_status = UNREVIEWED
+        row.version += 1
+        row.updated_at = datetime.now(UTC)
+        report.pages_replaced += 1
+
+    record_id = f"{page.book_id}/p{page.pdf_page:03d}"
+    await record_event(db, LEDGER, PAGE_PUBLISHED, record_id=record_id, record_version=row.version)
+
+
+async def _run(arguments: argparse.Namespace) -> LoadReport:
+    try:
+        async with local_session() as db:
+            return await load(
+                db,
+                records=arguments.records,
+                pages=arguments.pages,
+                book_meta=arguments.book_meta,
+                storage=settings.LIBRARY_STORAGE_DIR,
+            )
+    finally:
+        await dispose_engine()
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Load page records and page images into the library.")
+    parser.add_argument("--records", type=Path, required=True, help="directory of page records (*.json)")
+    parser.add_argument("--pages", type=Path, required=True, help="directory of page images (BOOK-pNNN.png)")
+    parser.add_argument("--book-meta", type=Path, required=True, help="JSON list describing the books")
+
+    try:
+        report = asyncio.run(_run(parser.parse_args(argv)))
+    except LoadError as error:
+        print(f"Nothing was loaded. {error}", file=sys.stderr)
+        return 1
+
+    print(
+        f"Books: {report.books_added} added, {report.books_changed} changed, {report.books_unchanged} unchanged. "
+        f"Pages: {report.pages_added} added, {report.pages_replaced} replaced, {report.pages_unchanged} unchanged."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
