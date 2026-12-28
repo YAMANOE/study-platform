@@ -1,0 +1,27 @@
+[project]
+name = "book-tools"
+version = "0.1.0"
+description = "Command-line stages for reading textbook pages (S06 content preparation)."
+requires-python = ">=3.11"
+dependencies = [
+    "pdfplumber>=0.11.11",
+    "pillow>=12",
+    "pydantic>=2.10.6",
+    "pypdfium2>=5",
+    "sympy>=1.14",
+]
+
+[project.optional-dependencies]
+dev = ["httpx>=0.28.1", "pytest>=8.3.5", "reportlab>=4", "ruff>=0.9.4"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+addopts = ["--strict-markers", "--tb=short"]
+
+[tool.ruff]
+line-length = 128
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
