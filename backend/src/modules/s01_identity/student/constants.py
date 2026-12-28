@@ -1,11 +1,21 @@
 """Constants for student accounts."""
 
+from datetime import timedelta
+
 MAX_DEVICES = 3
 """Registered devices per student (D160)."""
 
 DEVICE_NAME_MAX_LENGTH = 60
+DISPLAY_NAME_MIN_LENGTH = 2
+"""The same limits the base puts on a name, so an edit there accepts what registration accepted."""
+
+TRACK_MAX_LENGTH = 60
 FAMILY_PHONE_MAX_LENGTH = 16
 FAMILY_PHONE_PATTERN = r"^\+?[0-9]{8,15}$"
 
 STUDENT_REGISTERED = "StudentRegistered"
 DEVICE_REGISTERED = "DeviceRegistered"
+DEVICE_REMOVED = "DeviceRemoved"
+
+ACTIVITY_PRECISION = timedelta(minutes=1)
+"""How far behind a device's last activity may be. Writing it on every request would cost more."""

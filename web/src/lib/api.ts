@@ -9,12 +9,30 @@ export type Student = {
   /** Stable internal id (UUID). */
   id: string
   username: string
+  /** The name the student sees. */
+  name: string
+  grade: number
+  track: string | null
   family_phone: string | null
   created_at: string
 }
 
 export type Credentials = { username: string; password: string }
-export type Registration = Credentials & { family_phone?: string }
+export type Registration = Credentials & {
+  name: string
+  grade: number
+  family_phone?: string
+}
+
+export type Device = {
+  id: string
+  name: string
+  created_at: string
+  last_activity_at: string
+  /** Whether this browser is that device. */
+  current: boolean
+}
+export type DeviceList = { limit: number; devices: Device[] }
 
 /** `status` is 0 when no answer arrived at all. */
 export class ApiError extends Error {
@@ -75,6 +93,41 @@ export async function getMe(): Promise<Student | null> {
     }
     throw error
   }
+}
+
+export function getDevices() {
+  return request<DeviceList>("/students/me/devices")
+}
+
+/** Registers this browser. The server recognises it by a cookie. */
+export async function addDevice(name: string, operationId: string) {
+  await request<Device>("/students/me/devices", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": operationId,
+      "X-CSRF-Token": await csrfToken(),
+    },
+    body: JSON.stringify({ name }),
+  })
+}
+
+export async function removeDevice(
+  { id, password }: { id: string; password: string },
+  operationId: string,
+) {
+  return request<{ sessions_ended: number; current: boolean }>(
+    `/students/me/devices/${id}/remove`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": operationId,
+        "X-CSRF-Token": await csrfToken(),
+      },
+      body: JSON.stringify({ password }),
+    },
+  )
 }
 
 export async function login({ username, password }: Credentials) {

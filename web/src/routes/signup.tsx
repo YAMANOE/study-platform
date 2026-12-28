@@ -6,7 +6,6 @@ import {
   redirect,
   useNavigate,
 } from "@tanstack/react-router"
-import { useRef } from "react"
 import { useForm } from "react-hook-form"
 
 import { AuthScreen, FormError } from "@/components/auth-screen"
@@ -20,10 +19,12 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
-import { Input } from "@/components/ui/input"
+import { GradeInput } from "@/components/ui/grade-input"
+import { ArabicInput, Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
 import { ApiError, login, type Registration, register } from "@/lib/api"
 import { meQuery } from "@/lib/student"
+import { useOperationId } from "@/lib/use-operation-id"
 import { usePageTitle } from "@/lib/use-page-title"
 import { apiErrorMessage, signupSchema } from "@/lib/validation"
 
@@ -42,19 +43,21 @@ function SignupPage() {
   usePageTitle("حساب جديد")
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const operation = useRef({ body: "", id: "" })
+  const operationId = useOperationId()
   const form = useForm({
     resolver: zodResolver(signupSchema),
-    defaultValues: { username: "", password: "", family_phone: "" },
+    defaultValues: {
+      name: "",
+      // Nothing is chosen for the student.
+      grade: "" as "11" | "12",
+      username: "",
+      password: "",
+      family_phone: "",
+    },
   })
   const mutation = useMutation({
     mutationFn: async (data: Registration) => {
-      // Sending the same details again is a retry, so it keeps its id.
-      const body = JSON.stringify(data)
-      if (operation.current.body !== body) {
-        operation.current = { body, id: crypto.randomUUID() }
-      }
-      await register(data, operation.current.id)
+      await register(data, operationId(data))
       await login(data)
       await queryClient.fetchQuery({ ...meQuery, staleTime: 0 })
     },
@@ -81,11 +84,38 @@ function SignupPage() {
         <form
           noValidate
           className="flex flex-col gap-5"
-          onSubmit={form.handleSubmit(({ family_phone, ...data }) => {
+          onSubmit={form.handleSubmit(({ family_phone, grade, ...rest }) => {
             if (mutation.isPending) return
+            const data = { ...rest, grade: Number(grade) }
             mutation.mutate(family_phone ? { ...data, family_phone } : data)
           })}
         >
+          <FormField
+            control={form.control}
+            name="name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>اسمك</FormLabel>
+                <FormControl hasHint>
+                  <ArabicInput autoComplete="name" {...field} />
+                </FormControl>
+                <FormMessage />
+                <FormHint>يظهر داخل حسابك.</FormHint>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="grade"
+            render={({ field }) => (
+              <FormItem>
+                <FormControl>
+                  <GradeInput {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           <FormField
             control={form.control}
             name="username"
@@ -115,9 +145,7 @@ function SignupPage() {
                   <PasswordInput autoComplete="new-password" {...field} />
                 </FormControl>
                 <FormMessage />
-                <FormHint>
-                  8 خانات على الأقل، فيها حرف إنجليزي كبير وحرف صغير ورقم ورمز.
-                </FormHint>
+                <FormHint>8 خانات على الأقل، ومختلفة عن اسم المستخدم.</FormHint>
               </FormItem>
             )}
           />

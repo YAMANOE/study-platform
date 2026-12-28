@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-const PASSWORD = "Passw0rd!x"
+const PASSWORD = "sunflower"
+const NAME = "أحمد"
 const usesStub = !process.env.API_PROXY_TARGET
 
 const newUsername = () => `t_${randomUUID().replaceAll("-", "").slice(0, 12)}`
@@ -9,13 +10,36 @@ const newUsername = () => `t_${randomUUID().replaceAll("-", "").slice(0, 12)}`
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true })
 
+/** The two fields every sign-up needs besides the username and password. */
+async function fillNameAndGrade(page: Page) {
+  await page.getByLabel("اسمك").fill(NAME)
+  await page.getByRole("radio", { name: "الثاني عشر" }).check()
+}
+
 async function signUp(page: Page, username: string, phone = "") {
   await page.goto("/signup")
+  await fillNameAndGrade(page)
   await page.getByLabel("اسم المستخدم").fill(username)
   await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
   await page.getByLabel("رقم هاتف العائلة (اختياري)").fill(phone)
   await page.getByRole("button", { name: "أنشئ الحساب" }).click()
   await expect(heading(page, "خطتي")).toBeVisible()
+}
+
+async function logIn(page: Page, username: string) {
+  await page.goto("/login")
+  await page.getByLabel("اسم المستخدم").fill(username)
+  await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
+  await page.getByRole("button", { name: "دخول", exact: true }).click()
+  await expect(heading(page, "خطتي")).toBeVisible()
+}
+
+async function addThisDevice(page: Page, name: string) {
+  await page.getByRole("link", { name: "أجهزتي" }).click()
+  await page.getByLabel("اسم هذا الجهاز").fill(name)
+  await page.getByRole("button", { name: "أضف هذا الجهاز" }).click()
+  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible()
+  await expect(page.getByText("الجهاز الحالي")).toBeVisible()
 }
 
 /** What must hold on every screen, plus the picture of it. */
@@ -49,7 +73,7 @@ async function checkScreen(page: Page, name: string) {
 }
 
 test("a logged-out visitor is sent to log in", async ({ page }) => {
-  for (const path of ["/", "/subjects", "/progress"]) {
+  for (const path of ["/", "/subjects", "/progress", "/devices"]) {
     await page.goto(path)
     await expect(page).toHaveURL("/login")
   }
@@ -59,7 +83,8 @@ test("a logged-out visitor is sent to log in", async ({ page }) => {
 test("sign up, move around, log out", async ({ page }, info) => {
   const username = newUsername()
   await signUp(page, username.toUpperCase(), "٠٧٩ 000 0000")
-  await expect(page.getByText(username, { exact: true })).toBeVisible()
+  await expect(page.getByText(NAME, { exact: true })).toBeVisible()
+  await expect(page.getByText(username)).toHaveCount(0)
   await checkScreen(page, "plan-empty")
 
   const nav = page.getByRole("navigation")
@@ -98,16 +123,31 @@ test("sign-up says what is wrong with each field", async ({ page }) => {
   await page.getByLabel("رقم هاتف العائلة (اختياري)").fill("079")
   await page.getByRole("button", { name: "أنشئ الحساب" }).click()
 
-  await expect(username).toBeFocused()
+  const name = page.getByLabel("اسمك")
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAccessibleDescription("اكتب اسمك، من 2 إلى 30 خانة.")
+  await expect(
+    page.getByRole("radiogroup", { name: "صفّك" }),
+  ).toHaveAccessibleDescription("اختر صفّك.")
   await expect(username).toHaveAttribute("aria-invalid", "true")
   await expect(username).toHaveAccessibleDescription(/استخدم أحرفًا إنجليزية/)
   await expect(
     page.getByLabel("كلمة المرور", { exact: true }),
-  ).toHaveAccessibleDescription(
-    /ينقص كلمة المرور: 8 خانات على الأقل، حرف إنجليزي كبير، رقم، رمز\./,
-  )
+  ).toHaveAccessibleDescription("اكتب كلمة مرور من 8 خانات على الأقل.")
   await expect(page.getByText(/اكتب رقم الهاتف من 8 إلى 15/)).toBeVisible()
   await checkScreen(page, "signup-errors")
+
+  await fillNameAndGrade(page)
+  await username.fill("ahmad_2011")
+  const password = page.getByLabel("كلمة المرور", { exact: true })
+  await password.fill("Ahmad_2011")
+  await page.getByLabel("رقم هاتف العائلة (اختياري)").fill("")
+  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await expect(password).toHaveAccessibleDescription(
+    "اختر كلمة مرور مختلفة عن اسم المستخدم.",
+  )
+  await expect(password).toBeFocused()
+  await checkScreen(page, "signup-filled")
 })
 
 test("a taken username is refused, then a new one works", async ({ page }) => {
@@ -117,6 +157,7 @@ test("a taken username is refused, then a new one works", async ({ page }) => {
   await expect(page).toHaveURL("/login")
 
   await page.goto("/signup")
+  await fillNameAndGrade(page)
   const username = page.getByLabel("اسم المستخدم")
   await username.fill(taken)
   await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
@@ -200,6 +241,7 @@ test("a retried sign-up keeps its operation id", async ({ page }) => {
     } else await route.continue()
   })
   await page.goto("/signup")
+  await fillNameAndGrade(page)
   await page.getByLabel("اسم المستخدم").fill(newUsername())
   await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
   const submit = page.getByRole("button", { name: "أنشئ الحساب" })
@@ -241,4 +283,85 @@ test("unknown address, keyboard focus, and no outside requests", async ({
   await expect(link).toHaveCSS("outline", "3px solid rgb(15, 87, 184)")
   await signUp(page, newUsername())
   expect(outside).toEqual([])
+})
+
+test("my devices: a fourth replaces one, and removing the one in use signs out", async ({
+  browser,
+}, info) => {
+  const username = newUsername()
+  const { viewport, hasTouch, baseURL, locale, timezoneId } = info.project.use
+  const open = async () =>
+    (
+      await browser.newContext({
+        viewport,
+        hasTouch,
+        baseURL,
+        locale,
+        timezoneId,
+      })
+    ).newPage()
+
+  const phone = await open()
+  await signUp(phone, username)
+  await phone.getByRole("link", { name: "أجهزتي" }).click()
+  await expect(heading(phone, "أجهزتي")).toBeVisible()
+  await expect(phone.getByText("لم تُسجَّل أجهزة بعد.")).toBeVisible()
+  await checkScreen(phone, "devices-empty")
+  await addThisDevice(phone, "هاتفي القديم")
+  await expect(
+    phone.getByRole("button", { name: "أضف هذا الجهاز" }),
+  ).toHaveCount(0)
+
+  // The same browser is the same device after signing in again.
+  await phone.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await expect(phone).toHaveURL("/login")
+  await logIn(phone, username)
+  await phone.getByRole("link", { name: "أجهزتي" }).click()
+  await expect(phone.getByText("الجهاز الحالي")).toBeVisible()
+
+  for (const name of ["التابلت", "اللابتوب"]) {
+    const page = await open()
+    await logIn(page, username)
+    await addThisDevice(page, name)
+  }
+
+  const fourth = await open()
+  await logIn(fourth, username)
+  await fourth.getByRole("link", { name: "أجهزتي" }).click()
+  await expect(
+    fourth.getByText(
+      "هذا الجهاز غير مسجّل. اختر جهازًا قديمًا لإزالته، ثم أضف هذا الجهاز.",
+    ),
+  ).toBeVisible()
+  await expect(fourth.getByText(/^آخر نشاط: .+، \d{2}:\d{2}$/)).toHaveCount(3)
+  await checkScreen(fourth, "devices-full")
+
+  await fourth
+    .getByRole("button", { name: "إزالة الجهاز: هاتفي القديم" })
+    .click()
+  const password = fourth.getByLabel("كلمة المرور", { exact: true })
+  await expect(password).toBeFocused()
+  await checkScreen(fourth, "devices-remove")
+  await password.fill("not the password")
+  const confirm = fourth.getByRole("button", { name: "أزل الجهاز وأنهِ جلسته" })
+  await confirm.click()
+  await expect(password).toHaveAccessibleDescription(
+    "كلمة المرور غير صحيحة. اكتبها مرة ثانية.",
+  )
+  await password.fill(PASSWORD)
+  await confirm.click()
+  await expect(fourth.getByText("هاتفي القديم")).toHaveCount(0)
+  await addThisDevice(fourth, "هاتفي الجديد")
+  await checkScreen(fourth, "devices-current")
+
+  // The removed phone was signed in until now.
+  await phone.reload()
+  await expect(phone).toHaveURL("/login")
+
+  await fourth
+    .getByRole("button", { name: "إزالة الجهاز: هاتفي الجديد" })
+    .click()
+  await fourth.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
+  await fourth.getByRole("button", { name: "أزل الجهاز وأنهِ جلسته" }).click()
+  await expect(fourth).toHaveURL("/login")
 })

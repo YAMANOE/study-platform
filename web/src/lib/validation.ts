@@ -13,20 +13,24 @@ const username = z
   .string()
   .transform((value) => westernDigits(value).trim().toLowerCase())
 
-const PASSWORD_NEEDS: [RegExp, string][] = [
-  [/^.{8,}$/su, "8 خانات على الأقل"],
-  [/[A-Z]/, "حرف إنجليزي كبير"],
-  [/[a-z]/, "حرف إنجليزي صغير"],
-  [/[0-9]/, "رقم"],
-  [/[^\p{L}\p{N}\s]/u, "رمز"],
-]
+/** Characters as the API counts them, not UTF-16 units. */
+function characters(value: string) {
+  return [...value].length
+}
 
 export const loginSchema = z.object({
   username: username.pipe(z.string().min(1, "اكتب اسم المستخدم.")),
   password: z.string().min(1, "اكتب كلمة المرور."),
 })
 
-export const signupSchema = z.object({
+const signupFields = z.object({
+  name: z
+    .string()
+    .trim()
+    .refine((value) => characters(value) >= 2 && characters(value) <= 30, {
+      message: "اكتب اسمك، من 2 إلى 30 خانة.",
+    }),
+  grade: z.enum(["11", "12"], { message: "اختر صفّك." }),
   username: username.pipe(
     z
       .string()
@@ -36,15 +40,12 @@ export const signupSchema = z.object({
         "استخدم أحرفًا إنجليزية أو أرقامًا أو الشرطة السفلية، من 2 إلى 32 خانة.",
       ),
   ),
-  password: z.string().superRefine((value, context) => {
-    const missing = PASSWORD_NEEDS.filter(([rule]) => !rule.test(value))
-    if (missing.length > 0) {
-      context.addIssue({
-        code: "custom",
-        message: `ينقص كلمة المرور: ${missing.map(([, need]) => need).join("، ")}.`,
-      })
-    }
-  }),
+  // The rule is the server's (PASSWORD_* in .env.example); keep the two alike.
+  password: z
+    .string()
+    .refine((value) => characters(value.normalize("NFKC")) >= 8, {
+      message: "اكتب كلمة مرور من 8 خانات على الأقل.",
+    }),
   family_phone: z
     .string()
     .transform((value) => westernDigits(value).replace(/[\s()-]/g, ""))
@@ -56,6 +57,27 @@ export const signupSchema = z.object({
           "اكتب رقم الهاتف من 8 إلى 15 رقمًا، أو اترك الخانة فارغة.",
         ),
     ),
+})
+
+export const signupSchema = signupFields.refine(
+  (data) => data.password.toLowerCase() !== data.username,
+  {
+    path: ["password"],
+    message: "اختر كلمة مرور مختلفة عن اسم المستخدم.",
+  },
+)
+
+export const addDeviceSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .refine((value) => characters(value) >= 1 && characters(value) <= 60, {
+      message: "اكتب اسم الجهاز، حتى 60 خانة.",
+    }),
+})
+
+export const removeDeviceSchema = z.object({
+  password: z.string().min(1, "اكتب كلمة المرور."),
 })
 
 /** What went wrong and what to do, for errors that belong to no single field. */

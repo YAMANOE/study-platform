@@ -1,34 +1,51 @@
 """Student accounts: registration, reading one's own account, and registered devices."""
 
 import uuid
+from datetime import UTC, datetime
 
-from crudauth import get_password_hash_async
-from sqlalchemy import func, select
+from crudauth import get_password_hash_async, verify_password_async
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ....infrastructure.auth.setup import auth
+from ....infrastructure.auth.browser import end_browser_sessions
+from ....infrastructure.auth.password_policy import validate_first_password
 from ...common.collisions import refused_constraint
 from ...common.events import record_event
 from ...common.operations import ANONYMOUS, OperationResult, run_once
 from ..ledger import LEDGER
-from ..user.constants import NAME_MAX_LENGTH
 from ..user.models import User
 from ..user.service import USERNAME_INDEX
-from .constants import DEVICE_REGISTERED, MAX_DEVICES, STUDENT_REGISTERED
-from .exceptions import DeviceLimitReachedError, StudentNotFoundError, UsernameTakenError
+from .constants import ACTIVITY_PRECISION, DEVICE_REGISTERED, DEVICE_REMOVED, MAX_DEVICES, STUDENT_REGISTERED
+from .exceptions import (
+    DeviceAlreadyRegisteredError,
+    DeviceLimitReachedError,
+    DeviceNotFoundError,
+    DeviceUnknownError,
+    PasswordIncorrectError,
+    StudentNotFoundError,
+    UsernameTakenError,
+)
 from .models import Student, StudentDevice
-from .schemas import DeviceList, DeviceRead, DeviceRegister, StudentRead, StudentRegister
+from .schemas import (
+    DeviceList,
+    DeviceRead,
+    DeviceRegister,
+    DeviceRemoval,
+    DeviceRemove,
+    DeviceRemoved,
+    StudentRead,
+    StudentRegister,
+)
 
 
 async def register_student(db: AsyncSession, operation_id: uuid.UUID, asked: StudentRegister) -> OperationResult:
     """Create the login row, the student and the event in one transaction."""
 
     async def work() -> StudentRead:
-        await auth.validate_password(asked.password, source="register")
+        await validate_first_password(asked.password, username=asked.username)
         account = User(
-            # The student gives a name after registering (D157); until then the username stands in.
-            name=asked.username[:NAME_MAX_LENGTH],
+            name=asked.name,
             username=asked.username,
             email=None,
             hashed_password=await get_password_hash_async(asked.password),
@@ -41,12 +58,12 @@ async def register_student(db: AsyncSession, operation_id: uuid.UUID, asked: Stu
                 raise UsernameTakenError("username taken") from collision
             raise
 
-        student = Student(account_id=account.id, family_phone=asked.family_phone)
+        student = Student(account_id=account.id, grade=asked.grade, track=asked.track, family_phone=asked.family_phone)
         db.add(student)
         await db.flush()
         await record_event(db, LEDGER, STUDENT_REGISTERED, record_id=student.id, record_version=student.version)
 
-        return _read(student, account.username)
+        return _read(student, account.username, account.name)
 
     return await run_once(
         db,
@@ -60,8 +77,16 @@ async def register_student(db: AsyncSession, operation_id: uuid.UUID, asked: Stu
     )
 
 
-def _read(student: Student, username: str) -> StudentRead:
-    return StudentRead(id=student.id, username=username, family_phone=student.family_phone, created_at=student.created_at)
+def _read(student: Student, username: str, name: str) -> StudentRead:
+    return StudentRead(
+        id=student.id,
+        username=username,
+        name=name,
+        grade=student.grade,
+        track=student.track,
+        family_phone=student.family_phone,
+        created_at=student.created_at,
+    )
 
 
 async def read_student(db: AsyncSession, account_id: int) -> StudentRead:
@@ -71,47 +96,84 @@ async def read_student(db: AsyncSession, account_id: int) -> StudentRead:
         StudentNotFoundError: The account is not a student's.
     """
     found = await db.execute(
-        select(Student, User.username).join(User, User.id == Student.account_id).where(Student.account_id == account_id)
+        select(Student, User.username, User.name)
+        .join(User, User.id == Student.account_id)
+        .where(Student.account_id == account_id)
     )
     row = found.one_or_none()
     if row is None:
         raise StudentNotFoundError(f"account {account_id} is not a student")
 
-    return _read(row.Student, row.username)
+    return _read(row.Student, row.username, row.name)
 
 
-async def list_devices(db: AsyncSession, student_id: uuid.UUID) -> DeviceList:
-    """The student's registered devices, oldest first."""
-    found = await db.execute(
-        select(StudentDevice).where(StudentDevice.student_id == student_id).order_by(StudentDevice.created_at)
+async def touch_device(db: AsyncSession, student_id: uuid.UUID, browser_key: str) -> None:
+    """Record that this device is in use, if it is a registered one."""
+    now = datetime.now(UTC)
+    await db.execute(
+        update(StudentDevice)
+        .where(
+            StudentDevice.student_id == student_id,
+            StudentDevice.browser_key == browser_key,
+            StudentDevice.last_activity_at < now - ACTIVITY_PRECISION,
+        )
+        .values(last_activity_at=now)
+    )
+    await db.commit()
+
+
+def _read_device(device: StudentDevice, browser_key: str | None) -> DeviceRead:
+    return DeviceRead(
+        id=device.id,
+        name=device.name,
+        created_at=device.created_at,
+        last_activity_at=device.last_activity_at,
+        current=device.browser_key == browser_key,
     )
 
-    return DeviceList(limit=MAX_DEVICES, devices=[DeviceRead.model_validate(device) for device in found.scalars()])
+
+async def list_devices(db: AsyncSession, student_id: uuid.UUID, browser_key: str | None) -> DeviceList:
+    """The student's registered devices, oldest first. ``browser_key`` is the caller's."""
+    found = await db.execute(
+        select(StudentDevice)
+        .where(StudentDevice.student_id == student_id)
+        .order_by(StudentDevice.created_at)
+        .execution_options(populate_existing=True)
+    )
+
+    return DeviceList(limit=MAX_DEVICES, devices=[_read_device(device, browser_key) for device in found.scalars()])
 
 
 async def register_device(
-    db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: DeviceRegister
+    db: AsyncSession, student_id: uuid.UUID, browser_key: str | None, operation_id: uuid.UUID, asked: DeviceRegister
 ) -> OperationResult:
-    """Register a device, up to ``MAX_DEVICES``.
+    """Register the caller's browser as a device, up to ``MAX_DEVICES``.
 
     The student's row is locked while the devices are counted, so two requests at once cannot
     both take the last place.
+
+    Raises:
+        DeviceUnknownError: The session does not say which browser it is in.
+        DeviceAlreadyRegisteredError: This browser is one of the student's devices.
+        DeviceLimitReachedError: The student has ``MAX_DEVICES`` and has to remove one.
     """
+    if browser_key is None:
+        raise DeviceUnknownError(f"a session of student {student_id} has no browser")
 
     async def work() -> DeviceRead:
         await db.execute(select(Student.id).where(Student.id == student_id).with_for_update())
-        registered = await db.scalar(
-            select(func.count()).select_from(StudentDevice).where(StudentDevice.student_id == student_id)
-        )
-        if (registered or 0) >= MAX_DEVICES:
-            raise DeviceLimitReachedError(f"student {student_id} has {registered} devices")
+        registered = (await db.scalars(select(StudentDevice.browser_key).where(StudentDevice.student_id == student_id))).all()
+        if browser_key in registered:
+            raise DeviceAlreadyRegisteredError(f"student {student_id} registered this device before")
+        if len(registered) >= MAX_DEVICES:
+            raise DeviceLimitReachedError(f"student {student_id} has {len(registered)} devices")
 
-        device = StudentDevice(student_id=student_id, name=asked.name)
+        device = StudentDevice(student_id=student_id, name=asked.name, browser_key=browser_key)
         db.add(device)
         await db.flush()
         await record_event(db, LEDGER, DEVICE_REGISTERED, record_id=device.id, record_version=device.version)
 
-        return DeviceRead.model_validate(device)
+        return _read_device(device, browser_key)
 
     return await run_once(
         db,
@@ -121,5 +183,56 @@ async def register_device(
         action="student.device.register",
         body=asked,
         status_code=201,
+        work=work,
+    )
+
+
+async def remove_device(
+    db: AsyncSession,
+    student_id: uuid.UUID,
+    account_id: int,
+    browser_key: str | None,
+    device_id: uuid.UUID,
+    operation_id: uuid.UUID,
+    asked: DeviceRemove,
+) -> OperationResult:
+    """Remove a device and end the sessions open on it, once the password is verified (D160).
+
+    The sessions end before the transaction commits. If the commit then fails, the device is
+    still listed and has to sign in again; the other order could leave a removed device signed in.
+
+    Raises:
+        PasswordIncorrectError: The password is not the student's.
+        DeviceNotFoundError: The student has no such device.
+    """
+    stored = await db.scalar(select(User.hashed_password).where(User.id == account_id))
+    if stored is None or not await verify_password_async(asked.password, stored):
+        raise PasswordIncorrectError(f"student {student_id} mistyped the password removing a device")
+
+    async def work() -> DeviceRemoved:
+        device = await db.scalar(
+            select(StudentDevice).where(StudentDevice.id == device_id, StudentDevice.student_id == student_id).with_for_update()
+        )
+        if device is None:
+            raise DeviceNotFoundError(f"student {student_id} has no device {device_id}")
+
+        await db.delete(device)
+        await db.flush()
+        await record_event(db, LEDGER, DEVICE_REMOVED, record_id=device_id, record_version=device.version + 1)
+
+        return DeviceRemoved(
+            id=device_id,
+            sessions_ended=await end_browser_sessions(account_id, device.browser_key),
+            current=device.browser_key == browser_key,
+        )
+
+    return await run_once(
+        db,
+        LEDGER,
+        actor=f"student:{student_id}",
+        operation_id=operation_id,
+        action="student.device.remove",
+        body=DeviceRemoval(device_id=device_id, password=asked.password),
+        status_code=200,
         work=work,
     )

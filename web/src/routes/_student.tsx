@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   createFileRoute,
+  Link,
   Outlet,
   redirect,
   useNavigate,
@@ -43,8 +44,14 @@ function StudentShell() {
       <header className="flex items-center gap-5 px-5 pt-3.5 pb-1.5 lg:px-9">
         <TopNavigation />
         <p className="min-w-0 flex-1 truncate text-section lg:text-end">
-          <bdi>{me.username}</bdi>
+          <bdi>{me.name}</bdi>
         </p>
+        <Link
+          to="/devices"
+          className="flex min-h-11 min-w-11 flex-none items-center justify-center rounded-chip text-meta font-bold text-brand-link active:text-brand-pressed"
+        >
+          أجهزتي
+        </Link>
         <button
           type="button"
           aria-disabled={logoutMutation.isPending}

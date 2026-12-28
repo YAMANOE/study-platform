@@ -8,7 +8,7 @@ from fastcrud.types import GetMultiResponseDict
 from sqlalchemy.exc import IntegrityError, MultipleResultsFound, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ....infrastructure.auth.setup import auth
+from ....infrastructure.auth.password_policy import validate_first_password
 from ....infrastructure.logging import get_logger
 from ...common.collisions import refused_constraint
 from ...common.exceptions import (
@@ -37,7 +37,7 @@ from .schemas import (
 logger = get_logger()
 
 ADDRESS_INDEXES = frozenset({"ix_user_email", "ix_user_email_lower"})
-"""The indexes that hold an address, which a signup for a taken one is refused by."""
+"""The indexes that hold an address, which a row taking one already held is refused by."""
 
 USERNAME_INDEX = "ix_user_username"
 """The index that holds a username, which a row taking one already held is refused by."""
@@ -58,7 +58,7 @@ class UserService:
     account up: a row written in another case could never be signed in to.
     """
 
-    async def create(self, user: UserCreate, db: AsyncSession) -> dict[str, Any]:
+    async def create(self, user: UserCreate, db: AsyncSession, *, commit: bool = True) -> dict[str, Any]:
         """Create a new user account.
 
         Creates a new user with unique email and username validation. Automatically
@@ -67,13 +67,10 @@ class UserService:
         Args:
             user: User creation data including email, username, and password.
             db: Database session for the operation.
+            commit: Leave ``False`` to write the row in the caller's open transaction.
 
         Returns:
             The created user data dictionary.
-
-        The password is hashed before either credential is looked up, because the hash is
-        the slowest thing a signup does: hashing only where the address was free would tell
-        a caller which addresses hold accounts by the clock, whatever the answer says.
 
         Raises:
             EmailAlreadyRegisteredError: The address already has an account.
@@ -97,9 +94,8 @@ class UserService:
             created_user = await service.create(user_data, db)
             ```
         """
-        await auth.validate_password(user.password, source="register")
+        await validate_first_password(user.password, username=user.username)
         email = canonical_email(user.email)
-        hashed_password = await get_password_hash_async(user.password)
 
         email_exists = await crud_users.exists(db=db, email=email)
         if email_exists:
@@ -113,10 +109,10 @@ class UserService:
             name=user.name,
             username=user.username,
             email=email,
-            hashed_password=hashed_password,
+            hashed_password=await get_password_hash_async(user.password),
         )
         try:
-            created_user = await crud_users.create(db=db, object=user_internal, schema_to_select=UserRead)
+            created_user = await crud_users.create(db=db, object=user_internal, schema_to_select=UserRead, commit=commit)
         except IntegrityError as collision:
             await self._refuse_taken_credentials(db, collision)
 
@@ -128,9 +124,8 @@ class UserService:
     async def _refuse_taken_credentials(db: AsyncSession, collision: IntegrityError) -> NoReturn:
         """Undo the write and answer credentials another request took first.
 
-        Which of them it was decides how the signup answers, so the refusal is named by the
-        index the database refused the row over rather than by anything the message happens
-        to contain.
+        The refusal is named by the index the database refused the row over rather than by
+        anything the message happens to contain.
 
         Raises:
             EmailAlreadyRegisteredError: The address was taken while this request ran.
@@ -142,21 +137,6 @@ class UserService:
             raise EmailAlreadyRegisteredError("Email already registered") from collision
 
         raise UserExistsError("Username already taken") from collision
-
-    async def notify_the_address_owner(self, email: str) -> None:
-        """Tell whoever holds ``email`` that somebody tried to sign up with it.
-
-        Best effort, and nothing of it reaches the caller: a signup answers the same way
-        whether the address was free, so a mail server that is down must not turn that
-        answer into a failure anybody could read as "the address is taken".
-        """
-        if auth.emails is None:
-            return
-
-        try:
-            await auth.emails.notify_existing_account(canonical_email(email))
-        except Exception:
-            logger.exception("Could not tell an address owner that somebody tried to sign up with it")
 
     async def get_paginated(self, db: AsyncSession, skip: int = 0, limit: int = 100) -> GetMultiResponseDict:
         """Retrieve a paginated list of users.

@@ -1,6 +1,8 @@
 """Fixtures of the accounts feature: users, and clients signed in as them."""
 
 import time
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -19,6 +21,8 @@ from src.infrastructure.auth.dependencies import (
 from src.infrastructure.auth.setup import auth as crud_auth
 from src.interfaces.main import app
 from src.modules.s01_identity.user.models import User
+from src.modules.s01_identity.user.schemas import UserCreate
+from src.modules.s01_identity.user.service import UserService
 
 
 @pytest_asyncio.fixture
@@ -98,6 +102,16 @@ async def test_superuser(db_session: AsyncSession):
         "is_superuser": user.is_superuser,
         "password": "SuperuserPass123!",
     }
+
+
+@pytest.fixture
+def make_account(db_session: AsyncSession) -> Callable[..., Awaitable[dict[str, Any]]]:
+    """Create an account the way the app does, through the service: there is no open route to call."""
+
+    async def make(**fields: str) -> dict[str, Any]:
+        return await UserService().create(UserCreate(**fields), db_session)
+
+    return make
 
 
 def _principal_for(user: dict) -> Principal:

@@ -46,6 +46,13 @@ async def test_the_admin_form_refuses_a_password_that_breaks_the_policy():
         await UserAdmin().on_model_change({"hashed_password": "weak"}, model=None, is_created=True, request=_no_request())
 
 
+async def test_the_admin_form_refuses_a_password_equal_to_the_username():
+    data = {"username": "new_member", "hashed_password": "new_member"}
+
+    with pytest.raises(PasswordPolicyException):
+        await UserAdmin().on_model_change(data, model=None, is_created=True, request=_no_request())
+
+
 async def test_the_admin_form_turns_a_blank_oauth_provider_into_none():
     data = {"oauth_provider": ""}
 

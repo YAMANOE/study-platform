@@ -306,23 +306,14 @@ async def test_the_auth_paths_keep_their_existing_contract():
 
 @pytest.mark.usefixtures("fresh_login_lockout")
 async def test_a_provider_login_claims_an_account_that_was_signed_up_for(
-    client: AsyncClient, db_session: AsyncSession, monkeypatch
+    client: AsyncClient, db_session: AsyncSession, monkeypatch, make_account
 ):
     """Signing up with someone's address must not survive that address proving itself.
 
     crudauth claims an unverified account when a verified provider login matches its
     email: the password stops working, so whoever registered first can't keep access.
     """
-    signup = await client.post(
-        "/api/v1/users/",
-        json={
-            "name": "Ada Lovelace",
-            "username": "adalovelace",
-            "email": "ada.lovelace@example.com",
-            "password": "Registered1!",
-        },
-    )
-    assert signup.status_code == 201
+    await make_account(name="Ada Lovelace", username="adalovelace", email="ada.lovelace@example.com", password="Registered1!")
 
     _stub_google(
         monkeypatch,

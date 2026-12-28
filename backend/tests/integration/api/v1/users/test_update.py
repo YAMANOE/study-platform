@@ -60,11 +60,11 @@ async def test_update_user_profile_wrong_user(
     auth_client: AsyncClient,
     db_session: AsyncSession,
     test_user: dict,
+    make_account,
 ):
     """Test that users cannot update other users' profiles."""
     other_user_data = generate_unique_user_data("other")
-    create_response = await auth_client.post("/api/v1/users/", json=other_user_data)
-    assert create_response.status_code == 201
+    await make_account(**other_user_data)
     other_username = other_user_data["username"]
 
     update_data = {"name": "Unauthorized Update"}
@@ -79,11 +79,11 @@ async def test_update_user_profile_duplicate_username(
     auth_client: AsyncClient,
     db_session: AsyncSession,
     test_user: dict,
+    make_account,
 ):
     """Test update with duplicate username fails."""
     other_user_data = generate_unique_user_data("other")
-    create_response = await auth_client.post("/api/v1/users/", json=other_user_data)
-    assert create_response.status_code == 201
+    await make_account(**other_user_data)
 
     username = test_user["username"]
     update_data = {"username": other_user_data["username"]}

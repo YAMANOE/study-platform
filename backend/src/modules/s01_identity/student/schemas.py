@@ -1,13 +1,13 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ....infrastructure.auth.password_policy import password_policy
 from ...common.schemas import EncodableText
-from ..user.constants import USERNAME_MAX_LENGTH, USERNAME_PATTERN
-from .constants import DEVICE_NAME_MAX_LENGTH, FAMILY_PHONE_PATTERN
+from ..user.constants import NAME_MAX_LENGTH, USERNAME_MAX_LENGTH, USERNAME_PATTERN
+from .constants import DEVICE_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH, FAMILY_PHONE_PATTERN, TRACK_MAX_LENGTH
 
 
 class StudentRegister(EncodableText):
@@ -19,12 +19,26 @@ class StudentRegister(EncodableText):
         str, Field(min_length=2, max_length=USERNAME_MAX_LENGTH, pattern=USERNAME_PATTERN, examples=["ahmad_11"])
     ]
     password: password_policy.body_field()  # type: ignore[valid-type]
+    name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=DISPLAY_NAME_MIN_LENGTH, max_length=NAME_MAX_LENGTH),
+        Field(description="The name shown to the student.", examples=["أحمد"]),
+    ]
+    grade: Annotated[Literal[11, 12], Field(examples=[11])]
+    track: Annotated[
+        str | None,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=TRACK_MAX_LENGTH),
+        Field(description="Free text until the list of tracks is decided."),
+    ] = None
     family_phone: Annotated[str | None, Field(pattern=FAMILY_PHONE_PATTERN, examples=["+962790000000"])] = None
 
 
 class StudentRead(BaseModel):
     id: uuid.UUID
     username: str
+    name: str
+    grade: int
+    track: str | None
     family_phone: str | None
     created_at: datetime
 
@@ -36,13 +50,33 @@ class DeviceRegister(EncodableText):
 
 
 class DeviceRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
     name: str
     created_at: datetime
+    last_activity_at: datetime
+    current: bool
+    """Whether the request came from this device."""
 
 
 class DeviceList(BaseModel):
     limit: int
     devices: list[DeviceRead]
+
+
+class DeviceRemove(EncodableText):
+    model_config = ConfigDict(extra="forbid")
+
+    password: Annotated[str, Field(min_length=1, description="The student's current password, typed again (D160).")]
+
+
+class DeviceRemoval(DeviceRemove):
+    """One removal, as the operation id remembers it: the device is part of what was asked."""
+
+    device_id: uuid.UUID
+
+
+class DeviceRemoved(BaseModel):
+    id: uuid.UUID
+    sessions_ended: int
+    current: bool
+    """Whether it was the device in use, whose session is over too."""

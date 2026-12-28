@@ -3,8 +3,8 @@
 import { randomUUID } from "node:crypto"
 import { createServer } from "node:http"
 
-const students = new Map() // username -> { password, profile }
-const sessions = new Map() // session id -> { username, csrf }
+const students = new Map() // username -> { password, profile, devices }
+const sessions = new Map() // session id -> { username, csrf, browser }
 const operations = new Map() // operation id -> { body, response }
 
 function cookies(request) {
@@ -28,13 +28,22 @@ async function handle(request) {
       return [409, { code: "operation_id_conflict" }]
     if (done) return [201, done.response, { "Idempotency-Replayed": "true" }]
 
-    const { username, password, family_phone = null, ...rest } = JSON.parse(raw)
+    const {
+      username,
+      password,
+      name,
+      grade,
+      track = null,
+      family_phone = null,
+      ...rest
+    } = JSON.parse(raw)
     if (
       Object.keys(rest).length > 0 ||
       !/^[a-z0-9_]{2,32}$/.test(username) ||
-      !/^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}$/.test(
-        password,
-      ) ||
+      !/^.{8,}$/su.test(password) ||
+      password.toLowerCase() === username ||
+      !/^.{2,30}$/su.test(name?.trim() ?? "") ||
+      ![11, 12].includes(grade) ||
       (family_phone !== null && !/^\+?[0-9]{8,15}$/.test(family_phone))
     )
       return [422, { detail: "Invalid input" }]
@@ -43,10 +52,13 @@ async function handle(request) {
     const profile = {
       id: randomUUID(),
       username,
+      name: name.trim(),
+      grade,
+      track,
       family_phone,
       created_at: new Date().toISOString(),
     }
-    students.set(username, { password, profile })
+    students.set(username, { password, profile, devices: [] })
     operations.set(operationId, { body: raw, response: profile })
     return [201, profile]
   }
@@ -61,7 +73,8 @@ async function handle(request) {
       return [401, { detail: "Wrong username or password" }]
     const id = randomUUID()
     const csrf = randomUUID()
-    sessions.set(id, { username, csrf })
+    const browser = cookies(request).browser_id ?? randomUUID()
+    sessions.set(id, { username, csrf, browser })
     return [
       200,
       { id: 1, username, csrf_token: csrf },
@@ -69,6 +82,7 @@ async function handle(request) {
         "Set-Cookie": [
           `session_id=${id}; Path=/; HttpOnly; SameSite=Lax`,
           `csrf_token=${csrf}; Path=/; SameSite=Lax`,
+          `browser_id=${browser}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000`,
         ],
       },
     ]
@@ -78,6 +92,48 @@ async function handle(request) {
 
   if (route === "GET /api/v1/students/me")
     return [200, students.get(session.username).profile]
+
+  const student = students.get(session.username)
+  const shown = ({ browser, ...device }) => ({
+    ...device,
+    last_activity_at: new Date().toISOString(),
+    current: browser === session.browser,
+  })
+  if (route === "GET /api/v1/students/me/devices")
+    return [200, { limit: 3, devices: student.devices.map(shown) }]
+  if (route.startsWith("POST /api/v1/students/me/devices")) {
+    if (!csrfOk) return [403, { detail: "CSRF token validation failed" }]
+    if (!request.headers["idempotency-key"])
+      return [400, { code: "operation_id_required" }]
+    const asked = JSON.parse(raw)
+    const removed = route.match(/devices\/([^/]+)\/remove$/)?.[1]
+    if (!removed) {
+      if (student.devices.some((one) => one.browser === session.browser))
+        return [409, { code: "device_already_registered" }]
+      if (student.devices.length >= 3)
+        return [409, { code: "device_limit_reached" }]
+      const device = {
+        id: randomUUID(),
+        name: asked.name,
+        created_at: new Date().toISOString(),
+        browser: session.browser,
+      }
+      student.devices.push(device)
+      return [201, shown(device)]
+    }
+    if (asked.password !== student.password)
+      return [403, { code: "password_incorrect" }]
+    const device = student.devices.find((one) => one.id === removed)
+    if (!device) return [404, { code: "device_not_found" }]
+    student.devices = student.devices.filter((one) => one !== device)
+    const ended = [...sessions].filter(
+      ([, one]) =>
+        one.username === session.username && one.browser === device.browser,
+    )
+    for (const [id] of ended) sessions.delete(id)
+    const { current } = shown(device)
+    return [200, { id: removed, sessions_ended: ended.length, current }]
+  }
   if (route === "POST /api/v1/auth/csrf/refresh")
     return [200, { csrf_token: session.csrf }]
   if (route === "POST /api/v1/auth/logout") {

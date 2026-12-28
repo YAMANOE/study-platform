@@ -8,3 +8,5 @@ PROFILE_IMAGE_URL_MAX_LENGTH = 2048
 
 DEFAULT_PROFILE_IMAGE_URL = "https://profileimageurl.com"
 """The avatar an account is created with, until it or its OAuth provider supplies one."""
+
+STAFF_ACCOUNT_CREATED = "StaffAccountCreated"

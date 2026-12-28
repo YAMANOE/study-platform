@@ -29,6 +29,7 @@ from fastapi.routing import APIRoute
 from ...modules.s01_identity.user.crud import crud_users
 from ..dependencies import AsyncSessionDep
 from ..logging import get_logger
+from .browser import BROWSER_METADATA, browser_key, browser_token, remember_browser
 from .dependencies import get_optional_principal, get_session_principal
 from .deps import OAuth2FormDep, a_redirect_a_link_can_carry, body_a_database_can_hold
 from .setup import auth as crud_auth
@@ -103,6 +104,7 @@ root_routers: tuple[APIRouter, ...] = (_with_the_redirect_guard(crud_auth.oauth_
             - A new session is created
             - A session ID is set as an HTTP-only cookie
             - A CSRF token is generated for protection against CSRF attacks
+            - A browser ID is set as an HTTP-only cookie, to recognise a registered device later
 
             With remember_me=true the session cookie persists across browser
             restarts; otherwise it ends with the browser session.
@@ -138,15 +140,23 @@ async def login(
         raise ForbiddenException("Cross-site login requests are not allowed.")
 
     user = await crud_auth.authenticate_password(db, form_data.username, form_data.password, request=request)
-    return await session_transport.complete_login(
+    browser = browser_token(request)
+    signed_in = await session_transport.complete_login(
         request,
         response,
         user,
         {
             "remember_me": remember_me,
-            "metadata": {"login_type": "password", "username": crud_auth.repo.get(user, "username")},
+            "metadata": {
+                "login_type": "password",
+                "username": crud_auth.repo.get(user, "username"),
+                BROWSER_METADATA: browser_key(browser, crud_auth.repo.user_id(user)),
+            },
         },
     )
+    remember_browser(response, browser)
+
+    return signed_in
 
 
 @router.post(

@@ -6,6 +6,7 @@ from src.infrastructure.config.settings import settings
 from src.modules.s01_identity.user import schemas as user_schemas
 from src.modules.s01_identity.user.models import User
 from src.modules.s01_identity.user.schemas import UserCreate, UserProfileRead, UserRead, UserUpdate
+from tests.settings_defaults import declared_default
 
 
 def test_the_password_field_documents_the_configured_policy():
@@ -40,6 +41,12 @@ def test_the_password_policy_is_built_from_the_password_settings():
     assert password_policy.require_lowercase == settings.PASSWORD_REQUIRE_LOWERCASE
     assert password_policy.require_digit == settings.PASSWORD_REQUIRE_DIGIT
     assert password_policy.require_special == settings.PASSWORD_REQUIRE_SPECIAL
+
+
+def test_the_default_policy_asks_for_eight_characters_and_no_classes():
+    assert declared_default("PASSWORD_MIN_LENGTH") == "8"
+    for character in ("UPPERCASE", "LOWERCASE", "DIGIT", "SPECIAL"):
+        assert declared_default(f"PASSWORD_REQUIRE_{character}") == "False"
 
 
 def test_the_password_field_is_driven_by_the_policy():

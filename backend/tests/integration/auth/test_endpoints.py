@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 import bcrypt
 import pytest
@@ -577,8 +578,9 @@ async def test_signup_hashes_the_password_off_the_event_loop(client: AsyncClient
 
     with patch.object(bcrypt, "hashpw", recording_hashpw):
         response = await client.post(
-            "/api/v1/users/",
-            json={"name": "Off Loop", "username": "offloop", "email": "off.loop@example.com", "password": "Str1ngst!"},
+            "/api/v1/students/",
+            json={"name": "Off Loop", "username": "offloop", "password": "Str1ngst!", "grade": 11},
+            headers={"Idempotency-Key": str(uuid4())},
         )
 
     assert response.status_code == 201

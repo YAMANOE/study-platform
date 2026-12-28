@@ -8,7 +8,7 @@ from sqladmin import ModelView
 from starlette.requests import Request
 from wtforms import SelectField
 
-from ....infrastructure.auth.setup import auth
+from ....infrastructure.auth.password_policy import validate_first_password
 from ....infrastructure.database.session import local_session
 from ....interfaces.admin.mixins import DataclassModelMixin, TextCsvExportMixin
 from .enums import OAuthProvider
@@ -54,7 +54,7 @@ class UserAdmin(DataclassModelMixin, TextCsvExportMixin, ModelView, model=User):
         up by the canonical address.
         """
         if is_created and "hashed_password" in data and data["hashed_password"]:
-            await auth.validate_password(data["hashed_password"])
+            await validate_first_password(data["hashed_password"], username=data.get("username"))
             data["hashed_password"] = await get_password_hash_async(data["hashed_password"])
         if data.get("email"):
             data["email"] = canonical_email(data["email"])

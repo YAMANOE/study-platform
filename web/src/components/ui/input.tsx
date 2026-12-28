@@ -20,4 +20,9 @@ function Input({ className, ...props }: React.ComponentProps<"input">) {
   )
 }
 
-export { Input }
+/** For text the student writes in Arabic, such as a name. */
+function ArabicInput({ className, ...props }: React.ComponentProps<"input">) {
+  return <Input dir="rtl" className={cn("text-start", className)} {...props} />
+}
+
+export { ArabicInput, Input }

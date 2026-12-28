@@ -4,16 +4,19 @@ import traceback
 import uuid
 
 import pytest
+from crudauth import PasswordPolicy, Principal
 from faker import Faker
-from httpx import AsyncClient
-from sqlalchemy import select
+from httpx import AsyncClient, Response
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.infrastructure.auth.setup import auth as crud_auth
+from src.infrastructure.auth import password_policy as policy_module
+from src.infrastructure.auth.dependencies import get_current_principal
+from src.interfaces.main import app
+from src.modules.s01_identity.ledger import LEDGER
 from src.modules.s01_identity.user.crud import crud_users
 from src.modules.s01_identity.user.exceptions import UserExistsError
 from src.modules.s01_identity.user.models import User
-from src.modules.s01_identity.user.routes import SIGNUP_ACCEPTED
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -33,112 +36,126 @@ def generate_unique_user_data(prefix="user"):
     }
 
 
-async def test_create_user_success(client: AsyncClient, db_session: AsyncSession):
-    """A signup that worked answers the fixed confirmation and nothing of the account.
+USERS = "/api/v1/users/"
 
-    The profile is not in the answer, because an answer that carried it would say whether
-    the address was free.
-    """
+
+async def create(client: AsyncClient, user: dict, operation: uuid.UUID | None = None) -> Response:
+    return await client.post(USERS, json=user, headers={"Idempotency-Key": str(operation or uuid.uuid4())})
+
+
+@pytest.fixture
+def staff(superuser_auth_client: AsyncClient) -> AsyncClient:
+    """A client signed in as an owner, who manages the team (D150)."""
+    return superuser_auth_client
+
+
+@pytest.fixture
+def racing_staff(a_session_per_request: AsyncClient, test_superuser: dict) -> AsyncClient:
+    """The same, with a database session for each request."""
+    app.dependency_overrides[get_current_principal] = lambda: Principal(
+        user_id=test_superuser["id"], transport="session", is_superuser=True
+    )
+
+    return a_session_per_request
+
+
+async def test_an_anonymous_call_is_refused_and_creates_nothing(client: AsyncClient, db_session: AsyncSession):
+    """The base let anyone create an account here. Students have their own route."""
+    refused = await create(client, generate_unique_user_data())
+
+    assert refused.status_code == 401
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 0
+
+
+async def test_an_account_without_the_permission_is_refused(auth_client: AsyncClient, db_session: AsyncSession):
     user_data = generate_unique_user_data()
 
-    response = await client.post("/api/v1/users/", json=user_data)
+    refused = await create(auth_client, user_data)
+
+    assert refused.status_code == 403
+    assert await db_session.scalar(select(User).where(User.username == user_data["username"])) is None
+
+
+async def test_create_user_success(staff: AsyncClient, db_session: AsyncSession):
+    """Staff get the account back, without its password, and one event is recorded."""
+    user_data = generate_unique_user_data()
+
+    response = await create(staff, user_data)
 
     assert response.status_code == 201
-    assert response.json() == {"message": SIGNUP_ACCEPTED}
     stored = await db_session.scalar(select(User).where(User.username == user_data["username"]))
     assert stored is not None
     assert stored.email == user_data["email"]
+    assert (response.json()["id"], response.json()["is_superuser"]) == (stored.id, False)
     assert user_data["password"] not in response.text
+    assert "hashed_password" not in response.json()
+    event = (await db_session.execute(select(LEDGER.outbox))).one()
+    assert (event.event_type, event.record_id) == ("StaffAccountCreated", str(stored.id))
 
 
-async def test_create_user_invalid_email(client: AsyncClient, db_session: AsyncSession):
+async def test_the_operation_id_is_required(staff: AsyncClient):
+    answer = await staff.post(USERS, json=generate_unique_user_data())
+
+    assert (answer.status_code, answer.json()["code"]) == (400, "operation_id_required")
+
+
+async def test_a_repeated_operation_creates_one_account(staff: AsyncClient, db_session: AsyncSession):
+    user_data, operation = generate_unique_user_data(), uuid.uuid4()
+
+    first = await create(staff, user_data, operation)
+    again = await create(staff, user_data, operation)
+    other = await create(staff, generate_unique_user_data(), operation)
+
+    assert (again.status_code, again.json()) == (201, first.json())
+    assert again.headers["Idempotency-Replayed"] == "true"
+    assert (other.status_code, other.json()["code"]) == (409, "operation_id_conflict")
+    assert await db_session.scalar(select(func.count()).select_from(LEDGER.outbox)) == 1
+
+
+async def test_create_user_invalid_email(staff: AsyncClient, db_session: AsyncSession):
     """Test user creation with invalid email format."""
     user_data = generate_unique_user_data()
     user_data["email"] = "invalid-email"
 
     logger.info("Testing user creation with invalid email")
-    response = await client.post("/api/v1/users/", json=user_data)
+    response = await create(staff, user_data)
 
     assert response.status_code == 422
     data = response.json()
     assert "detail" in data
 
 
-async def test_create_user_duplicate_username(client: AsyncClient, db_session: AsyncSession, test_user: dict):
+async def test_create_user_duplicate_username(staff: AsyncClient, db_session: AsyncSession, test_user: dict):
     """Test user creation with duplicate username."""
     user_data = generate_unique_user_data()
     user_data["username"] = test_user["username"]
 
     logger.info(f"Testing user creation with duplicate username: {user_data['username']}")
-    response = await client.post("/api/v1/users/", json=user_data)
+    response = await create(staff, user_data)
 
     assert response.status_code == 409
     assert response.json()["detail"] == "A user with this email or username already exists."
 
 
-async def test_a_signup_for_a_registered_address_answers_like_any_other(
-    client: AsyncClient, db_session: AsyncSession, test_user: dict, monkeypatch
+async def test_a_registered_address_is_a_conflict_that_creates_nothing(
+    staff: AsyncClient, db_session: AsyncSession, test_user: dict
 ):
-    """Answering a conflict here would tell a stranger which addresses hold accounts.
-
-    Nothing is created, and the account that holds the address is told somebody tried to
-    sign up with it, which is the only place that fact belongs.
-    """
-    noticed: list[str] = []
-
-    async def noting(value: str) -> None:
-        noticed.append(value)
-
-    monkeypatch.setattr(crud_auth.emails, "notify_existing_account", noting)
+    """The caller manages the team, so they are told rather than answered as if it had worked."""
     user_data = {**generate_unique_user_data(), "email": test_user["email"]}
 
-    response = await client.post("/api/v1/users/", json=user_data)
+    response = await create(staff, user_data)
 
-    assert response.status_code == 201
-    assert response.json() == {"message": SIGNUP_ACCEPTED}
-    assert noticed == [test_user["email"]]
+    assert response.status_code == 409
+    assert response.json()["detail"] == UserExistsError.public_detail
     assert await db_session.scalar(select(User).where(User.username == user_data["username"])) is None
 
 
-async def test_a_signup_for_a_free_address_tells_nobody_anything(client: AsyncClient, db_session: AsyncSession, monkeypatch):
-    """The control: the notice belongs to the address that already had an account."""
-    noticed: list[str] = []
-
-    async def noting(value: str) -> None:
-        noticed.append(value)
-
-    monkeypatch.setattr(crud_auth.emails, "notify_existing_account", noting)
-
-    response = await client.post("/api/v1/users/", json=generate_unique_user_data())
-
-    assert response.status_code == 201
-    assert noticed == []
-
-
-async def test_a_mail_server_that_is_down_does_not_change_the_answer(
-    client: AsyncClient, db_session: AsyncSession, test_user: dict, monkeypatch, caplog
-):
-    """A failure anybody could read would be the oracle back again, in another shape."""
-
-    async def unreachable(value: str) -> None:
-        raise ConnectionRefusedError("nothing listening")
-
-    monkeypatch.setattr(crud_auth.emails, "notify_existing_account", unreachable)
-
-    with caplog.at_level(logging.ERROR):
-        response = await client.post("/api/v1/users/", json={**generate_unique_user_data(), "email": test_user["email"]})
-
-    assert response.status_code == 201
-    assert response.json() == {"message": SIGNUP_ACCEPTED}
-    assert "tried to sign up" in caplog.text
-
-
-async def test_create_superuser(superuser_auth_client: AsyncClient, db_session: AsyncSession):
+async def test_create_superuser(staff: AsyncClient, db_session: AsyncSession):
     """Test superuser creating another superuser via API and database."""
     user_data = generate_unique_user_data("admin")
 
     logger.info(f"Testing user creation with username: {user_data['username']}")
-    response = await superuser_auth_client.post("/api/v1/users/", json=user_data)
+    response = await create(staff, user_data)
 
     assert response.status_code == 201
     user_in_db = await db_session.scalar(select(User).where(User.username == user_data["username"]))
@@ -150,6 +167,27 @@ async def test_create_superuser(superuser_auth_client: AsyncClient, db_session: 
     assert user_in_db.is_superuser is True
 
 
+@pytest.fixture
+def every_class_required(monkeypatch):
+    """The policy with every ``PASSWORD_REQUIRE_*`` setting on, which is still supported."""
+    strict = PasswordPolicy(
+        min_length=8, require_uppercase=True, require_lowercase=True, require_digit=True, require_special=True
+    )
+    monkeypatch.setattr(policy_module, "password_policy", strict)
+
+
+@pytest.mark.parametrize("password", ["password", "12345678", "كلمةسهلة"])
+async def test_eight_characters_of_any_kind_are_enough(staff: AsyncClient, password: str):
+    assert (await create(staff, {**generate_unique_user_data(), "password": password})).status_code == 201
+
+
+async def test_a_password_equal_to_the_username_is_refused(staff: AsyncClient):
+    user_data = generate_unique_user_data()
+
+    assert (await create(staff, {**user_data, "password": user_data["username"].upper()})).status_code == 422
+
+
+@pytest.mark.usefixtures("every_class_required")
 @pytest.mark.parametrize(
     ("password", "requirement"),
     [
@@ -161,12 +199,12 @@ async def test_create_superuser(superuser_auth_client: AsyncClient, db_session: 
     ],
 )
 async def test_signup_rejects_a_password_missing_a_required_class(
-    client: AsyncClient, db_session: AsyncSession, password: str, requirement: str
+    staff: AsyncClient, db_session: AsyncSession, password: str, requirement: str
 ):
     """The policy names every class a password lacks; an accented letter is a letter, not a special."""
     user_data = {**generate_unique_user_data(), "password": password}
 
-    response = await client.post("/api/v1/users/", json=user_data)
+    response = await create(staff, user_data)
 
     assert response.status_code == 422
     requirements = [error["ctx"]["requirement"] for error in response.json()["detail"]]
@@ -174,22 +212,24 @@ async def test_signup_rejects_a_password_missing_a_required_class(
     assert password not in response.text
 
 
-async def test_signup_rejects_a_short_password(client: AsyncClient, db_session: AsyncSession):
-    response = await client.post("/api/v1/users/", json={**generate_unique_user_data(), "password": "Pa1!"})
+async def test_signup_rejects_a_short_password(staff: AsyncClient, db_session: AsyncSession):
+    response = await create(staff, {**generate_unique_user_data(), "password": "Pa1!xyz"})
 
     assert response.status_code == 422
 
 
-async def test_signup_accepts_a_non_latin_password(client: AsyncClient, db_session: AsyncSession):
+@pytest.mark.usefixtures("every_class_required")
+async def test_signup_accepts_a_non_latin_password(staff: AsyncClient, db_session: AsyncSession):
     """Character classes are Unicode-aware, so a Cyrillic password has letters of both cases."""
-    response = await client.post("/api/v1/users/", json={**generate_unique_user_data(), "password": "Пароль1!"})
+    response = await create(staff, {**generate_unique_user_data(), "password": "Пароль1!"})
 
     assert response.status_code == 201
 
 
-async def test_signup_names_every_missing_class_at_once(client: AsyncClient, db_session: AsyncSession):
+@pytest.mark.usefixtures("every_class_required")
+async def test_signup_names_every_missing_class_at_once(staff: AsyncClient, db_session: AsyncSession):
     """A password missing several classes reports all of them, not just the first."""
-    response = await client.post("/api/v1/users/", json={**generate_unique_user_data(), "password": "password"})
+    response = await create(staff, {**generate_unique_user_data(), "password": "password"})
 
     assert response.status_code == 422
     requirements = {error["ctx"]["requirement"] for error in response.json()["detail"]}
@@ -207,22 +247,22 @@ async def test_signup_names_every_missing_class_at_once(client: AsyncClient, db_
         ("oauth_updated_at", "2026-01-01T00:00:00Z"),
     ],
 )
-async def test_signup_refuses_the_oauth_fields(client: AsyncClient, db_session: AsyncSession, field: str, value):
+async def test_signup_refuses_the_oauth_fields(staff: AsyncClient, db_session: AsyncSession, field: str, value):
     """Signing up as verified would pre-claim the address before its owner uses a provider login."""
     payload = {**generate_unique_user_data(), field: value}
 
-    response = await client.post("/api/v1/users/", json=payload)
+    response = await create(staff, payload)
 
     assert response.status_code == 422
     stored = await db_session.scalar(select(User).where(User.email == payload["email"]))
     assert stored is None
 
 
-async def test_signup_leaves_the_address_unverified(client: AsyncClient, db_session: AsyncSession):
+async def test_signup_leaves_the_address_unverified(staff: AsyncClient, db_session: AsyncSession):
     """Only a provider login or a verification email may mark an address verified."""
     payload = generate_unique_user_data()
 
-    response = await client.post("/api/v1/users/", json=payload)
+    response = await create(staff, payload)
 
     assert response.status_code == 201
     stored = await db_session.scalar(select(User).where(User.email == payload["email"]))
@@ -233,11 +273,11 @@ async def test_signup_leaves_the_address_unverified(client: AsyncClient, db_sess
 
 
 @pytest.mark.usefixtures("fresh_login_lockout")
-async def test_an_address_typed_in_mixed_case_can_sign_in(client: AsyncClient):
+async def test_an_address_typed_in_mixed_case_can_sign_in(staff: AsyncClient):
     """crudauth looks accounts up in lowercase, so signup has to store them that way."""
-    signup = await client.post(
-        "/api/v1/users/",
-        json={
+    signup = await create(
+        staff,
+        {
             "name": "Mixed Case",
             "username": "mixedcaseuser",
             "email": "Alice@Example.COM",
@@ -246,7 +286,7 @@ async def test_an_address_typed_in_mixed_case_can_sign_in(client: AsyncClient):
     )
     assert signup.status_code == 201
 
-    login = await client.post(
+    login = await staff.post(
         "/api/v1/auth/login",
         data={"username": "Alice@Example.COM", "password": "Str1ngst!"},
     )
@@ -254,53 +294,52 @@ async def test_an_address_typed_in_mixed_case_can_sign_in(client: AsyncClient):
     assert login.status_code == 200
 
 
-async def test_the_same_address_in_another_case_does_not_register_twice(client: AsyncClient, db_session: AsyncSession):
-    """The answer is the same as the first signup's, and the second account is not there."""
-    first = await client.post(
-        "/api/v1/users/",
-        json={"name": "First Owner", "username": "firstowner", "email": "owner@example.com", "password": "Str1ngst!"},
+async def test_the_same_address_in_another_case_does_not_register_twice(staff: AsyncClient, db_session: AsyncSession):
+    """It is a conflict, and the second account is not there."""
+    first = await create(
+        staff,
+        {"name": "First Owner", "username": "firstowner", "email": "owner@example.com", "password": "Str1ngst!"},
     )
     assert first.status_code == 201
 
-    second = await client.post(
-        "/api/v1/users/",
-        json={"name": "Second Owner", "username": "secondowner", "email": "OWNER@Example.com", "password": "Str1ngst!"},
+    second = await create(
+        staff,
+        {"name": "Second Owner", "username": "secondowner", "email": "OWNER@Example.com", "password": "Str1ngst!"},
     )
 
-    assert second.status_code == 201
-    assert second.json() == first.json()
+    assert second.status_code == 409
     assert await db_session.scalar(select(User).where(User.username == "secondowner")) is None
 
 
 class TestAnAddressTheColumnCannotHold:
     """An email longer than the column is refused before it reaches the database."""
 
-    async def test_a_sixty_character_address_is_refused(self, client: AsyncClient):
+    async def test_a_sixty_character_address_is_refused(self, staff: AsyncClient):
         over_the_column = f"{'a' * 48}@example.com"
 
-        response = await client.post("/api/v1/users/", json={**generate_unique_user_data(), "email": over_the_column})
+        response = await create(staff, {**generate_unique_user_data(), "email": over_the_column})
 
         assert response.status_code == 422
         assert over_the_column not in response.text
 
-    async def test_the_longest_address_the_column_holds_is_accepted(self, client: AsyncClient):
+    async def test_the_longest_address_the_column_holds_is_accepted(self, staff: AsyncClient):
         at_the_column = f"{'a' * 38}@example.com"
 
         signup = {**generate_unique_user_data(), "email": at_the_column}
 
-        response = await client.post("/api/v1/users/", json=signup)
+        response = await create(staff, signup)
 
         assert response.status_code == 201
-        stored = await client.post("/api/v1/users/", json={**signup, "username": f"{signup['username']}2"})
-        assert stored.json() == {"message": SIGNUP_ACCEPTED}
+        stored = await create(staff, {**signup, "username": f"{signup['username']}2"})
+        assert stored.status_code == 409
 
 
 async def test_a_username_the_checks_missed_is_a_conflict_that_logs_neither_the_hash_nor_the_address(
-    client: AsyncClient, db_session: AsyncSession, monkeypatch, caplog
+    staff: AsyncClient, db_session: AsyncSession, monkeypatch, caplog
 ):
     """The unique constraint refuses it, and the statement's parameters stay out of the log."""
     first = generate_unique_user_data()
-    assert (await client.post("/api/v1/users/", json=first)).status_code == 201
+    assert (await create(staff, first)).status_code == 201
 
     async def never_exists(*args, **kwargs):
         return False
@@ -309,7 +348,7 @@ async def test_a_username_the_checks_missed_is_a_conflict_that_logs_neither_the_
     same_username = {**generate_unique_user_data(), "username": first["username"]}
 
     with caplog.at_level(logging.DEBUG):
-        response = await client.post("/api/v1/users/", json=same_username)
+        response = await create(staff, same_username)
 
     await db_session.rollback()
     stored = (await db_session.execute(select(User).where(User.username == first["username"]))).scalar_one()
@@ -326,12 +365,12 @@ async def test_a_username_the_checks_missed_is_a_conflict_that_logs_neither_the_
     assert same_username["email"] not in logged
 
 
-async def test_a_name_carrying_a_nul_is_refused(client: AsyncClient, caplog):
+async def test_a_name_carrying_a_nul_is_refused(staff: AsyncClient, caplog):
     """A NUL encodes, and Postgres then refuses the whole statement that carries it."""
     with caplog.at_level(logging.WARNING):
-        response = await client.post(
-            "/api/v1/users/",
-            json={"name": "a\u0000b", "username": "nulname", "email": "nul@example.com", "password": "Password123!"},
+        response = await create(
+            staff,
+            {"name": "a\u0000b", "username": "nulname", "email": "nul@example.com", "password": "Password123!"},
         )
 
     assert response.status_code == 422
@@ -339,13 +378,13 @@ async def test_a_name_carrying_a_nul_is_refused(client: AsyncClient, caplog):
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
 
 
-async def test_a_password_that_is_not_valid_unicode_is_refused(client: AsyncClient, caplog):
+async def test_a_password_that_is_not_valid_unicode_is_refused(staff: AsyncClient, caplog):
     """A lone surrogate reaches the hash as text nothing can encode."""
     with caplog.at_level(logging.WARNING):
-        response = await client.post(
-            "/api/v1/users/",
+        response = await staff.post(
+            USERS,
             content='{"name": "Surrogate", "username": "surrogate", "email": "s@example.com", "password": "Passw0rd!\\ud800"}',
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "Idempotency-Key": str(uuid.uuid4())},
         )
 
     assert response.status_code == 422
@@ -353,76 +392,50 @@ async def test_a_password_that_is_not_valid_unicode_is_refused(client: AsyncClie
     assert "Passw0rd" not in caplog.text
 
 
-async def test_signups_racing_for_one_address_give_one_account_and_one_answer(
-    a_session_per_request: AsyncClient, test_db_engine, caplog, monkeypatch
-):
+async def test_signups_racing_for_one_address_give_one_account(racing_staff: AsyncClient, test_db_engine, caplog):
     """Four at once used to answer 201 and three 500s, since each checked the table before inserting.
 
     One address and four usernames, so what the losers collide over is the address alone.
-    They answer alike now, which is what a lost race must not give away: the three that
-    lost tell the address owner instead.
     """
 
-    async def noting(value: str) -> None:
-        return None
-
-    monkeypatch.setattr(crud_auth.emails, "notify_existing_account", noting)
     signup = generate_unique_user_data()
     racing = [{**signup, "username": f"{signup['username']}{seat}"} for seat in range(4)]
 
     with caplog.at_level(logging.DEBUG):
-        answers = await asyncio.gather(*(a_session_per_request.post("/api/v1/users/", json=seat) for seat in racing))
+        answers = await asyncio.gather(*(create(racing_staff, seat) for seat in racing))
 
     sessions = async_sessionmaker(test_db_engine, class_=AsyncSession, expire_on_commit=False)
     async with sessions() as session:
         stored = (await session.execute(select(User).where(User.email == signup["email"]))).scalars().all()
 
-    assert [answer.status_code for answer in answers] == [201, 201, 201, 201]
-    assert {answer.text for answer in answers} == {answers[0].text}
+    assert sorted(answer.status_code for answer in answers) == [201, 409, 409, 409]
     assert len(stored) == 1
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
 
 
 async def test_a_signup_that_collides_on_both_credentials_makes_one_account_either_way(
-    a_session_per_request: AsyncClient, test_db_engine, monkeypatch
+    racing_staff: AsyncClient, test_db_engine
 ):
-    """Two requests with one payload collide over the address and the username at once.
-
-    Which answer the loser gets is not fixed: the database names whichever index refused
-    the row, and a request that arrives after the first one committed never reaches an
-    index at all, since the address check turns it away. Either answer is sound, because a
-    username that is genuinely taken is a username the caller may be told about. What holds
-    whatever happens is that one account comes out of it.
-    """
-
-    async def noting(value: str) -> None:
-        return None
-
-    monkeypatch.setattr(crud_auth.emails, "notify_existing_account", noting)
+    """Two requests with one payload and two operation ids collide over the address and the username at once."""
     signup = generate_unique_user_data()
 
-    answers = await asyncio.gather(*(a_session_per_request.post("/api/v1/users/", json=signup) for _ in range(2)))
+    answers = await asyncio.gather(*(create(racing_staff, signup) for _ in range(2)))
 
-    assert sorted(answer.status_code for answer in answers) in ([201, 201], [201, 409])
+    assert sorted(answer.status_code for answer in answers) == [201, 409]
     sessions = async_sessionmaker(test_db_engine, class_=AsyncSession, expire_on_commit=False)
     async with sessions() as session:
         stored = (await session.execute(select(User).where(User.email == signup["email"]))).scalars().all()
     assert len(stored) == 1
 
 
-async def test_signing_up_as_an_address_stored_before_it_was_canonicalised_is_answered_alike(
-    client: AsyncClient, db_session: AsyncSession, caplog, monkeypatch
+async def test_signing_up_as_an_address_stored_before_it_was_canonicalised_is_a_conflict(
+    staff: AsyncClient, db_session: AsyncSession, caplog
 ):
     """The lookup canonicalises and the row does not, so only ``ix_user_email_lower`` catches it.
 
-    That index refuses the insert rather than the pre-check, and the answer is still the one
-    every signup gets.
+    That index refuses the insert rather than the pre-check, and the answer is still a conflict.
     """
 
-    async def noting(value: str) -> None:
-        return None
-
-    monkeypatch.setattr(crud_auth.emails, "notify_existing_account", noting)
     signup = generate_unique_user_data()
     db_session.add(
         User(
@@ -435,13 +448,12 @@ async def test_signing_up_as_an_address_stored_before_it_was_canonicalised_is_an
     await db_session.commit()
 
     with caplog.at_level(logging.DEBUG):
-        response = await client.post("/api/v1/users/", json=signup)
+        response = await create(staff, signup)
 
-    after = await client.post("/api/v1/users/", json=generate_unique_user_data())
+    after = await create(staff, generate_unique_user_data())
     stored = (await db_session.execute(select(User).where(User.email.ilike(signup["email"])))).scalars().all()
 
-    assert response.status_code == 201
-    assert response.json() == {"message": SIGNUP_ACCEPTED}
+    assert response.status_code == 409
     assert after.status_code == 201, "the refused insert left the session unusable"
     assert [row.email for row in stored] == [signup["email"].upper()]
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
