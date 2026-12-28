@@ -1,0 +1,105 @@
+# The whole platform on one machine: `cp .env.example .env`, fill the empty secrets, then
+# `docker compose up --build`. The site is on http://localhost:8080, the API on http://localhost:8000.
+name: platform
+
+x-backend: &backend
+  build: ./backend
+  image: platform-backend
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    POSTGRES_SERVER: db
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: ${POSTGRES_USER:-postgres}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    POSTGRES_DB: ${POSTGRES_DB:-platform}
+    SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+    # The migrate service owns the tables.
+    CREATE_TABLES_ON_STARTUP: "false"
+    CACHE_REDIS_HOST: redis
+    SESSION_REDIS_HOST: redis
+    RATE_LIMITER_REDIS_HOST: redis
+    TASKIQ_REDIS_HOST: redis
+    # One proxy, the web service's nginx, stands in front of the API.
+    TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-platform}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Runs once and exits. The API and the workers wait for it.
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on: &after-the-migrations
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    command: ["taskiq", "worker", "src.infrastructure.taskiq.worker:default_broker", "--workers", "1"]
+    depends_on: *after-the-migrations
+
+  # Puts the scheduled jobs on the queue, the delivery of events among them. Run exactly one.
+  scheduler:
+    <<: *backend
+    command: ["taskiq", "scheduler", "src.infrastructure.taskiq.scheduler:scheduler"]
+    depends_on: *after-the-migrations
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  redis-data:

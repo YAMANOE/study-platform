@@ -1,0 +1,9 @@
+.tanstack
+node_modules
+dist
+*.local
+.env
+*.log
+.DS_Store
+/test-results/
+/playwright-report/

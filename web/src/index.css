@@ -1,0 +1,199 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/700.css";
+
+/*
+ * «سماء» design tokens. Source: docs/DESIGN.md.
+ * The Tailwind defaults for colour, radius, shadow and text size are cleared
+ * first, so a class outside the design system produces no CSS at all (D252).
+ */
+@theme static {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --text-*: initial;
+  --font-*: initial;
+  --font-weight-*: initial;
+  --tracking-*: initial;
+  --leading-*: initial;
+
+  --font-sans: "IBM Plex Sans Arabic", sans-serif;
+  --font-sans--font-feature-settings: "locl" 0;
+  --default-font-family: var(--font-sans);
+  --default-font-feature-settings: "locl" 0;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Brand */
+  --color-brand: #146ee2;
+  --color-brand-link: #0f57b8;
+  --color-brand-hover: #105dc2;
+  --color-brand-pressed: #0c4a9c;
+  --color-on-brand: #ffffff;
+  --color-brand-tint: #e3effd;
+  --color-brand-line: #bfdbfd;
+
+  /* Neutral */
+  --color-background: #fafafc;
+  --color-surface: #ffffff;
+  --color-border: #e6e6ec;
+  --color-grid: #eaeaee;
+  --color-control: #83838f;
+  --color-ink: #1f1e24;
+  --color-ink-secondary: #5c5c66;
+  --color-ink-disabled: #a3a3ad;
+
+  /* States */
+  --color-correct: #26795f;
+  --color-correct-tint: #ddf6ec;
+  --color-wrong: #c50220;
+  --color-wrong-tint: #fde7e7;
+  --color-warning: #8a5700;
+  --color-warning-tint: #fff1d0;
+  --color-info: #0c62b8;
+  --color-info-tint: #e1f0fe;
+
+  /* Subjects: tint = background, edge = icon or border, text = text on tint */
+  --color-arabic-tint: #fedeec;
+  --color-arabic-edge: #b71f7b;
+  --color-arabic-text: #5f1840;
+  --color-math-tint: #d9fae4;
+  --color-math-edge: #1d8f4e;
+  --color-math-text: #044421;
+  --color-islamic-tint: #def0ee;
+  --color-islamic-edge: #054742;
+  --color-islamic-text: #1d3f3b;
+  --color-history-tint: #fce7dd;
+  --color-history-edge: #532305;
+  --color-history-text: #4f2f1f;
+  --color-physics-tint: #d8e9fd;
+  --color-physics-edge: #0679f8;
+  --color-physics-text: #09366f;
+  --color-chemistry-tint: #fee6d4;
+  --color-chemistry-edge: #cc5a06;
+  --color-chemistry-text: #5c2502;
+  --color-english-tint: #e9dffd;
+  --color-english-edge: #6116df;
+  --color-english-text: #372a6c;
+  --color-biology-tint: #fce3fb;
+  --color-biology-edge: #a862a9;
+  --color-biology-text: #4e264f;
+  --color-digital-tint: #e8ebf9;
+  --color-digital-edge: #252b4c;
+  --color-digital-text: #32364c;
+  --color-review-tint: #fef9d0;
+  --color-review-edge: #674d00;
+  --color-review-text: #45360f;
+
+  /* Type scale: size / line height / weight */
+  --text-equation: 34px;
+  --text-equation--line-height: 52px;
+  --text-equation--font-weight: 600;
+  --text-current-task: 28px;
+  --text-current-task--line-height: 40px;
+  --text-current-task--font-weight: 700;
+  --text-title: 24px;
+  --text-title--line-height: 36px;
+  --text-title--font-weight: 700;
+  --text-question: 20px;
+  --text-question--line-height: 32px;
+  --text-question--font-weight: 500;
+  --text-section: 17px;
+  --text-section--line-height: 26px;
+  --text-section--font-weight: 600;
+  --text-subject: 17px;
+  --text-subject--line-height: 24px;
+  --text-subject--font-weight: 600;
+  --text-body: 17px;
+  --text-body--line-height: 28px;
+  --text-body--font-weight: 400;
+  --text-meta: 14px;
+  --text-meta--line-height: 22px;
+  --text-meta--font-weight: 400;
+
+  /* Radii */
+  --radius-sheet: 32px;
+  --radius-current-task: 28px;
+  --radius-button: 20px;
+  --radius-answer: 18px;
+  --radius-task: 16px;
+  --radius-chip: 10px;
+
+  /* Shadows: glass bars only */
+  --shadow-glass: inset 0 1px 0 #ffffff, 0 14px 34px rgba(12, 74, 156, 0.2);
+  --shadow-glass-small:
+    inset 0 1px 0 #ffffff, 0 8px 22px rgba(12, 74, 156, 0.12);
+}
+
+/* Gradients: each one has a single job (DESIGN.md section 1). */
+@utility bg-sky {
+  background-image: linear-gradient(
+    180deg,
+    #cfe7fe 0%,
+    #eaf4fe 40%,
+    #fafafc 100%
+  );
+}
+
+@utility bg-hero {
+  background-image: linear-gradient(
+    180deg,
+    #0997fe 0%,
+    #5ab5fd 55%,
+    #c9e4fc 100%
+  );
+}
+
+@utility bg-progress {
+  background-image: linear-gradient(270deg, #0c5cc9 0%, #1b82ee 100%);
+}
+
+/* The colour under the gradient is what shows on hover, when it is removed. */
+@utility bg-button {
+  background-color: var(--color-brand-hover);
+  background-image: linear-gradient(180deg, #1a72e4 0%, #0f5fcb 100%);
+}
+
+/* Tab bar glass. Only floating bars may use it. */
+@utility glass-tabs {
+  border-top: 1px solid rgba(20, 110, 226, 0.14);
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  backdrop-filter: blur(18px) saturate(1.7);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-ink);
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  /* DESIGN.md defines no focus ring; this one uses its link blue. */
+  :focus-visible {
+    outline: 3px solid var(--color-brand-link);
+    outline-offset: 2px;
+  }
+}
+
+/* Outside any layer on purpose: it then wins over every utility class. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none;
+    transition: none;
+    scroll-behavior: auto;
+  }
+}
