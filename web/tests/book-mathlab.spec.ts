@@ -199,6 +199,45 @@ test("it goes on from the place that was saved", async ({ page }) => {
     .toBe(7000)
 })
 
+test("an explanation that changed since says so and begins again", async ({
+  page,
+}) => {
+  await openBook(page)
+  await video(page, "مثال 1").click()
+  await pauseAt(page, 5000)
+  await expect
+    .poll(async () => (await stored(page, "explanation-position")).position_ms)
+    .toBe(5000)
+  const changed = screen(page).getByText(
+    "تغيّر هذا الشرح من آخر مرة، فبدأ من أوله.",
+  )
+  await expect(changed).toHaveCount(0)
+
+  // Its page was loaded again with other content, so its version went up.
+  await page.route("**/library/explanation?**", async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ json: { ...(await answer.json()), version: 2 } })
+  })
+  await page.reload()
+  await expect(changed).toBeVisible()
+  await expect(
+    screen(page).getByRole("button", { name: "إيقاف", exact: true }),
+  ).toBeVisible()
+  await expect
+    .poll(async () => Number(await scrubber(page).inputValue()))
+    .toBeLessThan(4000)
+  await picture(page, "player-changed")
+
+  // The place in the new version is a new one, and it is said only once.
+  await pauseAt(page, 3000)
+  await expect
+    .poll(() => stored(page, "explanation-position"))
+    .toMatchObject({ explanation_version: 2, position_ms: 3000 })
+  await page.reload()
+  await expect(scrubber(page)).toHaveValue("3000")
+  await expect(changed).toHaveCount(0)
+})
+
 for (const [name, at, lines] of [
   ["before the first line is written", WRITING - 100, 0],
   ["half way, with a line half written", 2 * STEP + WRITING - 100, 2],
@@ -444,6 +483,52 @@ test("another sheet is never written over, however slow the server is", async ({
   await page.unroute("**/practice/sheet/restore")
   await press(page, "ارجع لحلّي السابق")
   await expect(page.getByLabel("double")).toHaveValue("حل جديد")
+})
+
+test("every sheet put away can be opened, not the last one alone", async ({
+  page,
+}) => {
+  await openBook(page)
+  const field = page.getByLabel("double")
+  const shown = page.locator("[data-double]")
+  const all = screen(page).getByRole("button", { name: "كل أوراقي السابقة" })
+  const sheets = screen(page)
+    .getByRole("list", { name: "كل أوراقي السابقة" })
+    .getByRole("button")
+  for (const [index, work] of ["أولى", "ثانية", "ثالثة"].entries()) {
+    await video(page, "أتدرّب، السؤال a").click()
+    await press(page, "حلّ لحالك")
+    // With one sheet put away there is nothing to choose among.
+    if (index === 1) await expect(all).toHaveCount(0)
+    await field.fill(work)
+    await expect(shown).toHaveAttribute("data-save", "saved")
+    await press(page, "إغلاق")
+  }
+
+  await mathLab(page, "أتدرّب، السؤال a").click()
+  await expect(field).toHaveValue("ثالثة")
+  await expect(all).toHaveAttribute("aria-expanded", "false")
+  await all.click()
+  await expect(sheets).toHaveCount(2)
+  await expect(sheets.first()).toHaveText(/^ورقة \d+ .+، \d{2}:\d{2}$/)
+  await picture(page, "sheets-put-away")
+
+  // The oldest, which nothing could bring back before.
+  await sheets.nth(1).click()
+  await expect(field).toHaveValue("أولى")
+  // The one that was open is among them now, and none is lost.
+  await all.click()
+  await expect(sheets).toHaveCount(2)
+  await sheets.first().click()
+  await expect(field).toHaveValue("ثالثة")
+  await all.click()
+  await sheets.nth(1).click()
+  await expect(field).toHaveValue("ثانية")
+
+  // The choice lasts after closing.
+  await press(page, "إغلاق")
+  await mathLab(page, "أتدرّب، السؤال a").click()
+  await expect(field).toHaveValue("ثانية")
 })
 
 test("a refused save keeps the writing and leaves a way out", async ({

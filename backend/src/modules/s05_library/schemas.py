@@ -18,6 +18,8 @@ class BookRead(BaseModel):
     page_count: int
     pages_available: tuple[int, int]
     """First and last page with a record. There can be gaps between them."""
+    pages_prepared: int
+    """How many pages have a record."""
     review_status: ReviewStatus
 
 
@@ -41,6 +43,32 @@ class LessonRead(PageLesson):
 
 class LessonList(BaseModel):
     lessons: list[LessonRead]
+
+
+class PreparedPage(BaseModel):
+    page: int
+    printed_page_number: str | None
+
+
+class PreparedPageList(BaseModel):
+    pages: list[PreparedPage]
+
+
+class PageName(PreparedPage):
+    """What a student knows a page by."""
+
+    lesson_name: str | None
+
+
+class LessonActivity(BaseModel):
+    """Something to work on in a lesson: a solved example, or a question the book leaves unsolved."""
+
+    activity_id: str
+    page: int
+    kind: Literal["example", "question"]
+    label: str | None
+    """The words printed over it, or else the heading it stands under."""
+    number: str | None
 
 
 Printed = Annotated[str, Field(min_length=1)]

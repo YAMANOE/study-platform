@@ -15,20 +15,26 @@ from ..infrastructure.composition import Lifecycle, RouterMount
 from ..infrastructure.ratelimit.dependency import api_rate_limit_dependency
 from ..infrastructure.taskiq.lifecycle import lifecycle as taskiq_lifecycle
 from ..interfaces.admin.initialize import install as admin_install
+from ..modules.s01_identity.consent.routes import router as consents_router
+from ..modules.s01_identity.consent.routes import student_router as my_consent_router
 from ..modules.s01_identity.role.routes import permissions_router, user_roles_router
 from ..modules.s01_identity.role.routes import router as roles_router
 from ..modules.s01_identity.student.routes import router as students_router
 from ..modules.s01_identity.user.routes import router as users_router
+from ..modules.s04_entitlements.routes import router as entitlements_router
 from ..modules.s05_library.routes import router as library_router
 from ..modules.s08_practice.routes import router as practice_router
 
 ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(students_router, "/students", throttled=True),
+    RouterMount(my_consent_router, "/students/me/consent", throttled=True),
+    RouterMount(consents_router, "/consents", throttled=True),
     RouterMount(users_router, "/users", throttled=True),
     RouterMount(user_roles_router, "/users", throttled=True),
     RouterMount(auth_router, "/auth", throttled=False),
     RouterMount(permissions_router, "/permissions", throttled=True),
     RouterMount(roles_router, "/roles", throttled=True),
+    RouterMount(entitlements_router, "/entitlements", throttled=True),
     RouterMount(library_router, "/library", throttled=True),
     RouterMount(practice_router, "/practice", throttled=True),
 )

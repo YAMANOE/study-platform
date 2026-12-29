@@ -1,6 +1,6 @@
 # Explanation, MathLab and solution contract
 
-Status: built and running, 2026-12-29 (section 3.1 added the same day, later), on `http://127.0.0.1:8000` (database `platform_night`). Every endpoint and error code below was run with curl on the real lesson, except a loaded solution, which only the automated tests cover with made-up data.
+Status: built and running, 2026-12-29 (section 3.1, then sections 5 to 7, added later the same day), on `http://127.0.0.1:8000` (database `platform_night`). Every endpoint and error code below was run with curl on the real lesson, except a loaded solution, which only the automated tests cover with made-up data.
 
 Source decisions: D253 (the owner's ruling of 29 Dec 2026 on the book page), D97 and D98 (solution under the question, from the teacher's book), D104 and D105 (the solution sheet; pause the explanation and continue from that point with everything heard, written and drawn so far), D109 (autosave and sync; a conflict protects both copies), D180 (the board inside the player), D228 (resume position), and the D200 table: S05 owns "روابط الرسم والنص والمثال والشرح", S08 owns "محاولات التدريب وورقة الحل والمسودات والتلميحات".
 
@@ -60,7 +60,11 @@ Minimum of D228 for now: the last confirmed position per student, activity and e
 - When positions exist for several versions, `GET` answers the highest version.
 - `step_index` is 0 before the first step. `position_ms` is 0 to 86400000; it is not checked against `duration_ms`.
 
-Moving the right to another device, furthest-watched point and mastery are not built yet.
+The server also keeps the furthest `position_ms` a version was saved at. It is not sent here, because it is not the place to return to: section 7 uses it. A student who drags the slider to the end has reached the end, so it does not prove that they watched.
+
+A stored position in an older version is answered as it is, with its own `explanation_version`. The web then starts the new version from its beginning and says «تغيّر هذا الشرح من آخر مرة، فبدأ من أوله.» once. The new version has a position and a `client_sequence` of its own.
+
+Moving the right to another device and mastery are not built yet.
 
 ## 3. MathLab sheet: `GET /practice/sheet?activity=ID` and `PUT /practice/sheet` (S08)
 
@@ -117,7 +121,7 @@ The list, the last one put away first:
 - It carries no strokes, because every sheet can be 2 MiB. An empty list when there are none.
 - `saved_at` is the last save of that work, `archived_at` the last time it was put away, `restored_at` the last time it was brought back, or null.
 - A restored sheet stays in the list. While `restored_at` is not earlier than `archived_at` the student is going on from it. Work put away again unchanged is the same entry with a new `archived_at`; changed work is an entry of its own.
-- The web offers one of them, «ارجع لحلّي السابق»: the last one put away that the student is not going on from. Older ones are kept and listed, and no screen shows them yet.
+- The web offers the last one put away that the student is not going on from, «ارجع لحلّي السابق». When there are more, «كل أوراقي السابقة» lists them all by day and time of their last save, and any of them can be opened. Two saved within the same minute look alike in that list.
 - No limit on how many are kept.
 
 Events: `SheetCleared` and `SheetRestored`, with the sheet's id and its new revision.
@@ -155,3 +159,71 @@ or, when a solution has been loaded:
 ```json
 {"BOOK/p010/q1": {"source": "teacher_guide", "source_reference": "…", "result": "$4$", "steps": [{"index": 1, "text": "$2+2=4$", "reason": "…"}]}}
 ```
+
+## 5. Prepared hints (S08)
+
+D93, D95, D96. A question has two prepared hints or none. The text is never sent before the student asks for it, so what is recorded as opened is what was seen.
+
+`GET /practice/hints?activity=ID`
+
+```json
+{"activity_id": "…", "prepared": 2, "opened": [{"level": 1, "text": "…", "opened_at": "…"}]}
+```
+
+- `prepared` is 2, or 0 when none are prepared. The web then shows no hint button.
+- `opened` holds only the hints this student opened, today or before. Leaving the question does not start the count again.
+
+`POST /practice/hints/open` with `{"activity_id": "…", "level": 1}` opens one and answers 200 with the same shape.
+
+- Level 2 before level 1 is 409 `hint_out_of_order`. There is no level 3: 422. A question without hints is 404 `no_hints`.
+- Opening one again changes nothing and answers the same.
+- When the hints were changed since, the student sees them as they are now; the record keeps the version that was opened.
+- Not built, because it needs a model: offering a hint when the student is stuck on one step (D94, «بدّك تلميح صغير يساعدك تكمّل؟»), and choosing the kind of hint, or the second one, by what the student did (D95, D96).
+
+### The hints file
+
+`--hints FILE` on the loader: a JSON object from question id to exactly two objects, level 1 then level 2. Maths in `$...$`.
+
+```json
+{"BOOK/p010/q1": [{"level": 1, "text": "…"}, {"level": 2, "text": "…"}]}
+```
+
+The rules are those of the solutions file: checked whole before anything is written, the same content changes nothing, changed content gets the next version, and a question the file does not name keeps what it has. A question the book itself solves is refused. The loader hands the hints to S08, which writes its own table in the same transaction.
+
+## 6. Solutions a student had shown (S08)
+
+`POST /practice/solutions/opened` with `{"activity_ids": ["…"]}`, 1 to 100 of them, answers 200 with `{"recorded": 1}`, the number not opened before. One question without a solution refuses the whole request with 404 `no_solution`.
+
+The web sends it on «إظهار الحل» and «إظهار حلول كل الفروع». The student does not wait for it: the solution came with the page. If it does not arrive it is sent again while the site stays open.
+
+The first opening of each hint and solution is an event, `HelpOpened`, with the id of its record. It is evidence for S11 later, and no proof of weakness (D100). Loading hints records `HintsPublished`.
+
+## 7. Place in each book, and the lesson's end (S08)
+
+`PUT /practice/book-place`
+
+```json
+{"book_id": "MT12_SE1", "page": 105, "activity_id": "MT12_SE1/p105/pr1.a", "view": "question"}
+```
+
+- One place per student and book (D54). `page` is the PDF sheet, as in the page address.
+- `activity_id` and `view` go together, and both can be null. `view` says how the activity was open: `question` (its panel), `explanation` or `sheet`. The activity must be on that page: 422 otherwise.
+- The last write that arrives wins. There is no `client_sequence`: the place is where the student read last, on whichever device.
+- 404 `book_not_found`, `page_not_prepared` or `activity_not_found`.
+
+`GET /practice/book-places` answers `{"places": [...]}`, the last book read first. Each has the fields above with `printed_page_number`, `lesson_name` and `saved_at`. `PUT` answers one of these.
+
+`GET /practice/lesson-work?book=ID&first_page=103` is what the student did in the lesson that starts on that page:
+
+```json
+{"book_id": "MT12_SE1", "first_page": 103, "activities": [{
+  "activity_id": "MT12_SE1/p104/ex1", "page": 104, "kind": "example", "label": "مثال 1", "number": null,
+  "explanation": "finished", "hints_opened": 0, "solution_opened": false, "sheet_written": true
+}]}
+```
+
+- One entry for each example and each unsolved question on the prepared pages, in reading order: the same ones that have the two buttons on the page. One that runs over two pages is listed once, where it starts.
+- `explanation`: null, `opened` (a position is saved), or `finished` (the furthest position reached the end of the explanation as it is now).
+- `sheet_written`: there is work on the sheet or on one put away. An empty sheet does not count.
+- It carries no mastery and no right or wrong: that comes from correcting the work (D120), which is not built.
+- 404 `lesson_not_found` when no lesson known here starts on that page.

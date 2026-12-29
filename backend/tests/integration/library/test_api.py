@@ -11,7 +11,7 @@ from tests.integration.skeleton.test_students import register, sign_in
 
 LIBRARY = "/api/v1/library"
 PAGES = f"{LIBRARY}/books/{BOOK}/pages"
-EVERY_PATH = [f"{LIBRARY}/books", f"{LIBRARY}/books/{BOOK}/lessons", f"{PAGES}/10", f"{PAGES}/10/image"]
+EVERY_PATH = [f"{LIBRARY}/books", f"{LIBRARY}/books/{BOOK}/lessons", PAGES, f"{PAGES}/10", f"{PAGES}/10/image"]
 
 pytestmark = pytest.mark.usefixtures("fresh_login_lockout")
 
@@ -55,6 +55,7 @@ async def test_the_books(student: AsyncClient, db_session: AsyncSession):
         "semester": 1,
         "page_count": 40,
         "pages_available": [10, 12],
+        "pages_prepared": 3,
         "review_status": "unreviewed",
     }
     assert (await student.get(f"{LIBRARY}/books")).json() == {"books": [expected]}
@@ -66,6 +67,14 @@ async def test_the_books(student: AsyncClient, db_session: AsyncSession):
     await db_session.execute(update(BookPage).values(review_status="reviewed"))
     await db_session.commit()
     assert (await student.get(f"{LIBRARY}/books")).json()["books"][0]["review_status"] == "reviewed"
+
+
+async def test_the_prepared_pages(student: AsyncClient):
+    pages = [{"page": page, "printed_page_number": str(page - 2)} for page in (10, 11, 12)]
+    assert (await student.get(PAGES)).json() == {"pages": pages}
+
+    nowhere = await student.get(f"{LIBRARY}/books/NOPE/pages")
+    assert (nowhere.status_code, nowhere.json()["code"]) == (404, "book_not_found")
 
 
 async def test_the_lessons(student: AsyncClient):

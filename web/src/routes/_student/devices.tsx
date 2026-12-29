@@ -25,6 +25,7 @@ import { ApiError, addDevice, type Device, removeDevice } from "@/lib/api"
 import { devicesQuery, forgetStudent, meQuery } from "@/lib/student"
 import { useOperationId } from "@/lib/use-operation-id"
 import { usePageTitle } from "@/lib/use-page-title"
+import { dayAndTime } from "@/lib/utils"
 import {
   addDeviceSchema,
   apiErrorMessage,
@@ -120,19 +121,6 @@ function DeviceRow({
       )}
     </div>
   )
-}
-
-function dayAndTime(iso: string) {
-  const at = new Date(iso)
-  const day = at.toLocaleDateString("ar-JO-u-nu-latn", {
-    day: "numeric",
-    month: "long",
-  })
-  const time = at.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  })
-  return `${day}، ${time}`
 }
 
 function RemoveDevice({

@@ -1,7 +1,7 @@
 # Platform backend
 
 One FastAPI program, one PostgreSQL database, sixteen modules with one schema each (D200, D250).
-S01 (identity), S05 (library) and S08 (practice and MathLab) have tables and routes. S06 (content preparation) holds the page record and the code of
+S01 (identity), S04 (plans and entitlements), S05 (library) and S08 (practice and MathLab) have tables and routes. S06 (content preparation) holds the page record and the code of
 `../tools`. The others are empty packages with their schema created.
 
 ## Run
@@ -20,7 +20,7 @@ and `uv run taskiq scheduler src.infrastructure.taskiq.scheduler:scheduler`. Eve
 ## Load book pages
 
 ```
-POSTGRES_DB=platform uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE [--solutions FILE]
+POSTGRES_DB=platform uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE [--solutions FILE] [--hints FILE]
 ```
 
 `FILE` is a JSON list, one object per book: `id`, `title`, `kind` (`student_book` or `workbook`), `grade`, `semester`,
@@ -28,7 +28,7 @@ POSTGRES_DB=platform uv run python -m src.modules.s05_library.load --records DIR
 `LIBRARY_STORAGE_DIR`, by default `data/library` at the root of the repository, which git ignores. Loading the same files
 again changes nothing. A changed page replaces the old one, gets the next version number and is unreviewed again. One bad file
 stops the whole load. `--solutions` takes a JSON object from question id to its solution (`docs/api-practice.md`, section 4);
-a solution whose content changed replaces the old one and gets the next version number. This stands in for the approved release of S07, which does not exist yet.
+a solution whose content changed replaces the old one and gets the next version number. `--hints` takes a JSON object from question id to its two hints, with the same rules (section 5 there). This stands in for the approved release of S07, which does not exist yet.
 
 ## Test
 

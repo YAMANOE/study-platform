@@ -1,6 +1,6 @@
 """Load page records and page images into the library.
 
-    uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE [--solutions FILE]
+    uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE [--solutions FILE] [--hints FILE]
 
 It stands in for the approved release S07 will send (D200) until S07 exists, so every page it writes is
 ``unreviewed``. ``FILE`` is a JSON list with one ``BookMeta`` per book. The image of a page is
@@ -8,6 +8,9 @@ It stands in for the approved release S07 will send (D200) until S07 exists, so 
 
 The solutions file is optional: a JSON object from question id to ``schemas.Solution``. A question it does not name keeps
 the solution it has.
+
+The hints file is optional too, with the same rules: a JSON object from question id to its two hints. Hints are S08's
+(D200), which writes them itself, in this transaction.
 
 Everything is checked before anything is written, and one transaction holds the whole load.
 """
@@ -32,6 +35,8 @@ from ...infrastructure.database.session import dispose_engine, local_session
 from ..common.events import record_event
 from ..common.schemas import refuse_unencodable_text
 from ..s06_content_prep.page_record import PageRecord
+from ..s08_practice.hints import publish_hints
+from ..s08_practice.schemas import PreparedHints
 from .constants import (
     ACTIVITY_ID_MAX_LENGTH,
     ACTIVITY_ID_PATTERN,
@@ -46,6 +51,7 @@ from .constants import (
     UNREVIEWED,
 )
 from .exceptions import LoadError
+from .explanation import start_of_activity
 from .ledger import LEDGER
 from .models import BookEdition, BookPage, QuestionSolution
 from .schemas import Solution
@@ -78,6 +84,9 @@ class LoadReport:
     solutions_added: int = 0
     solutions_replaced: int = 0
     solutions_unchanged: int = 0
+    hints_added: int = 0
+    hints_replaced: int = 0
+    hints_unchanged: int = 0
 
 
 @dataclass(frozen=True)
@@ -148,8 +157,22 @@ def _read_solutions(path: Path) -> dict[str, Solution]:
         raise LoadError(f"{path.name}: {error}") from error
 
 
+def _read_hints(path: Path) -> dict[str, PreparedHints]:
+    try:
+        return TypeAdapter(dict[QuestionId, PreparedHints]).validate_json(path.read_bytes())
+    except (OSError, ValidationError) as error:
+        raise LoadError(f"{path.name}: {error}") from error
+
+
 async def load(
-    db: AsyncSession, *, records: Path, pages: Path, book_meta: Path, storage: Path, solutions: Path | None = None
+    db: AsyncSession,
+    *,
+    records: Path,
+    pages: Path,
+    book_meta: Path,
+    storage: Path,
+    solutions: Path | None = None,
+    hints: Path | None = None,
 ) -> LoadReport:
     """Validate the files, store the images and write the rows, then commit.
 
@@ -167,6 +190,7 @@ async def load(
         raise LoadError("two records are for the same page")
 
     solved = _read_solutions(solutions) if solutions is not None else {}
+    hinted = _read_hints(hints) if hints is not None else {}
 
     for page in read:
         store_image(storage, page.image)
@@ -183,6 +207,7 @@ async def load(
         await db.flush()
         for question_id, solution in solved.items():
             await _write_solution(db, question_id, solution, report)
+        await _write_hints(db, hinted, report)
         await db.commit()
     except BaseException:
         await db.rollback()
@@ -244,16 +269,35 @@ async def _write_page(db: AsyncSession, page: _Page, report: LoadReport) -> None
     await record_event(db, LEDGER, PAGE_PUBLISHED, record_id=record_id, record_version=row.version)
 
 
-async def _write_solution(db: AsyncSession, question_id: str, solution: Solution, report: LoadReport) -> None:
+async def _require_unsolved_question(db: AsyncSession, question_id: str, what: str) -> tuple[str, int]:
+    """The book and the page of a question the book leaves unsolved."""
     book_id, sheet, _ = question_id.split("/")
     pdf_page = int(sheet[1:])
     page = await db.get(BookPage, (book_id, pdf_page))
     elements = {element["id"]: element for element in page.record["elements"]} if page is not None else {}
     if question_id not in elements or elements[question_id]["type"] != "question":
-        raise LoadError(f"a solution is for {question_id}, which is not a question of a loaded page")
+        raise LoadError(f"{what} for {question_id}, which is not a question of a loaded page")
     if any(element["type"] == "solution_step" and element["parent_id"] == question_id for element in elements.values()):
-        raise LoadError(f"a solution is for {question_id}, which the book itself solves (D253)")
+        raise LoadError(f"{what} for {question_id}, which the book itself solves (D253)")
 
+    return book_id, pdf_page
+
+
+async def _write_hints(db: AsyncSession, hinted: dict[str, PreparedHints], report: LoadReport) -> None:
+    named: dict[str, str] = {}
+    for question_id, hints in hinted.items():
+        await _require_unsolved_question(db, question_id, "hints are")
+        # A question on two pages has an id on each, and a student's work is kept under the first.
+        start = await start_of_activity(db, question_id)
+        if start in named:
+            raise LoadError(f"hints are for {named[start]} and for {question_id}, which are one question")
+        named[start] = question_id
+        done = await publish_hints(db, start, hints)
+        setattr(report, f"hints_{done}", getattr(report, f"hints_{done}") + 1)
+
+
+async def _write_solution(db: AsyncSession, question_id: str, solution: Solution, report: LoadReport) -> None:
+    book_id, pdf_page = await _require_unsolved_question(db, question_id, "a solution is")
     content = solution.model_dump(mode="json")
     content_hash = _hash_of(content)
     row = await db.scalar(select(QuestionSolution).where(QuestionSolution.activity_id == question_id))
@@ -286,6 +330,7 @@ async def _run(arguments: argparse.Namespace) -> LoadReport:
                 book_meta=arguments.book_meta,
                 storage=settings.LIBRARY_STORAGE_DIR,
                 solutions=arguments.solutions,
+                hints=arguments.hints,
             )
     finally:
         await dispose_engine()
@@ -297,6 +342,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--pages", type=Path, required=True, help="directory of page images (BOOK-pNNN.png)")
     parser.add_argument("--book-meta", type=Path, required=True, help="JSON list describing the books")
     parser.add_argument("--solutions", type=Path, help="JSON object from question id to its solution")
+    parser.add_argument("--hints", type=Path, help="JSON object from question id to its two hints")
 
     try:
         report = asyncio.run(_run(parser.parse_args(argv)))
@@ -308,7 +354,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"Books: {report.books_added} added, {report.books_changed} changed, {report.books_unchanged} unchanged. "
         f"Pages: {report.pages_added} added, {report.pages_replaced} replaced, {report.pages_unchanged} unchanged. "
         f"Solutions: {report.solutions_added} added, {report.solutions_replaced} replaced, "
-        f"{report.solutions_unchanged} unchanged."
+        f"{report.solutions_unchanged} unchanged. "
+        f"Hints: {report.hints_added} added, {report.hints_replaced} replaced, {report.hints_unchanged} unchanged."
     )
     return 0
 

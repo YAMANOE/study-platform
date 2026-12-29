@@ -1,0 +1,56 @@
+import { useQueryClient } from "@tanstack/react-query"
+import {
+  type ErrorComponentProps,
+  Link,
+  useRouter,
+} from "@tanstack/react-router"
+import { useEffect } from "react"
+
+import { Button } from "@/components/ui/button"
+import { ApiError } from "@/lib/api"
+import { meQuery } from "@/lib/student"
+import { usePageTitle } from "@/lib/use-page-title"
+import { apiErrorMessage } from "@/lib/validation"
+
+/** What is not there, said plainly: never an empty reader. */
+const MISSING: Record<string, [title: string, text: string] | undefined> = {
+  book_not_found: ["هذا الكتاب غير موجود", "اختر كتابًا من موادك."],
+  page_not_prepared: ["هذه الصفحة غير مجهّزة بعد", "افتح درسًا مجهّزًا من موادك."],
+  lesson_not_found: ["هذا الدرس غير موجود", "اختر درسًا من فهرس الكتاب."],
+}
+
+export function BookError({ error }: ErrorComponentProps) {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const { status, code } =
+    error instanceof ApiError ? error : { status: undefined, code: undefined }
+
+  // Signed out meanwhile: asking who is signed in leads to the log-in page.
+  useEffect(() => {
+    if (status === 401) queryClient.invalidateQueries(meQuery)
+  }, [status, queryClient])
+
+  const missing = MISSING[code ?? ""]
+  const [title, text] = missing ?? ["لم تُفتح الصفحة", apiErrorMessage(error)]
+  usePageTitle(title)
+
+  return (
+    <div className="flex flex-col gap-3 pt-4 lg:pt-0">
+      <h1 className="text-title">{title}</h1>
+      <p role="alert" className="text-body">
+        {text}
+      </p>
+      {!missing && (
+        <Button
+          className="self-start max-lg:self-stretch"
+          onClick={() => router.invalidate()}
+        >
+          حاول مرة ثانية
+        </Button>
+      )}
+      <Button asChild variant="quiet">
+        <Link to="/subjects">افتح موادي</Link>
+      </Button>
+    </div>
+  )
+}

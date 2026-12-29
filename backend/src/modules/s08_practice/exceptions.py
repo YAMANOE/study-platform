@@ -27,6 +27,18 @@ class NoArchivedSheetError(ResourceNotFoundError):
     code = "no_archived_sheet"
 
 
+class NoHintsError(ResourceNotFoundError):
+    public_detail = "No hints are prepared for this question."
+    code = "no_hints"
+
+
+class HintOutOfOrderError(ResourceExistsError):
+    """The second hint counts on the first having been read (D95, D96)."""
+
+    public_detail = "Open the first hint before the second."
+    code = "hint_out_of_order"
+
+
 class StalePositionError(ResourceExistsError):
     """A later write was stored already (D228)."""
 

@@ -8,8 +8,11 @@ import {
   bookPage,
   books,
   explanation,
+  hints,
+  lessonActivities,
   lessons,
   pageImage,
+  preparedPages,
 } from "./synthetic-book.mjs"
 
 const students = new Map() // username -> { password, profile, devices }
@@ -111,6 +114,7 @@ async function handle(request) {
     if (!bookId) return [200, { books }]
     if (!lessons[bookId]) return [404, { code: "book_not_found" }]
     if (kind === "lessons") return [200, { lessons: lessons[bookId] }]
+    if (!page) return [200, { pages: preparedPages(bookId) }]
     const found = bookPage(bookId, Number(page))
     if (!found) return [404, { code: "page_not_prepared" }]
     if (!image) return [200, found]
@@ -122,6 +126,8 @@ async function handle(request) {
   }
 
   const student = students.get(session.username)
+  const flow = lessonFlow(student, request, raw, csrfOk)
+  if (flow) return flow
   const sheets = request.url.match(
     /^\/api\/v1\/practice\/sheet\/(new|restore|archived)(?:\?activity=(.+))?$/,
   )
@@ -141,9 +147,13 @@ async function handle(request) {
     if (!found) return [404, { code: "activity_not_found" }]
     if (kind === "library/explanation") return [200, found]
     student.practice ??= new Map()
-    const key = `${kind} ${found.activity_id}`
-    const stored = student.practice.get(key)
     const position = kind.endsWith("position")
+    const key = `${kind} ${found.activity_id}`
+    // Each version of an explanation has a place of its own (D228).
+    const places = position ? (student.practice.get(key) ?? {}) : undefined
+    const stored = position
+      ? places[sent?.explanation_version ?? Math.max(...Object.keys(places))]
+      : student.practice.get(key)
     if (!sent)
       return stored
         ? [200, stored]
@@ -152,7 +162,11 @@ async function handle(request) {
     if (position) {
       if (stored && sent.client_sequence <= stored.client_sequence)
         return [409, { code: "stale_position", position: stored }]
-      student.practice.set(key, sent)
+      places[sent.explanation_version] = {
+        ...sent,
+        furthest: Math.max(stored?.furthest ?? 0, sent.position_ms),
+      }
+      student.practice.set(key, places)
       return [200, sent]
     }
     // The limits of backend/src/modules/s08_practice/constants.py.
@@ -250,6 +264,7 @@ function sheetReplaced(student, [, kind, asked], request, raw, csrfOk) {
       .sort((a, b) => b.order - a.order)
       .map(({ id, archived_at, restored_at }) => ({
         id,
+        saved_at: archived_at,
         archived_at,
         restored_at,
       }))
@@ -302,6 +317,93 @@ function sheetReplaced(student, [, kind, asked], request, raw, csrfOk) {
   return [200, response]
 }
 let archivedSoFar = 0
+
+/** Hints, opened solutions, places in the books, and the work in a lesson. */
+function lessonFlow(student, request, raw, csrfOk) {
+  const { pathname, searchParams } = new URL(request.url, "http://stub")
+  const what = pathname.replace("/api/v1/practice/", "")
+  const reads = ["hints", "book-places", "lesson-work"]
+  const writes = ["hints/open", "solutions/opened", "book-place"]
+  if (![...reads, ...writes].includes(what)) return undefined
+  student.helped ??= new Map()
+  student.places ??= []
+  const helped = (id) => student.helped.get(id) ?? new Set()
+  const help = (id, one) =>
+    student.helped.set(id, new Set([...helped(id), one]))
+  const list = (id) => ({
+    activity_id: id,
+    prepared: hints[id]?.length ?? 0,
+    opened: (hints[id] ?? [])
+      .map((text, index) => ({ level: index + 1, text }))
+      .filter(({ level }) => helped(id).has(level)),
+  })
+
+  if (what === "hints") return [200, list(searchParams.get("activity"))]
+  if (what === "book-places") return [200, { places: student.places }]
+  if (what === "lesson-work") {
+    const book = searchParams.get("book")
+    const first = Number(searchParams.get("first_page"))
+    const found = lessonActivities(book, first)
+    if (!found) return [404, { code: "lesson_not_found" }]
+    const written = ({ strokes = [], typed = [] } = {}) =>
+      strokes.length + typed.length > 0
+    const activities = found.map((one) => {
+      const id = one.activity_id
+      const places = student.practice?.get(
+        `practice/explanation-position ${id}`,
+      )
+      const end = explanation(id)?.duration_ms
+      return {
+        ...one,
+        explanation: places
+          ? places[1]?.furthest >= end
+            ? "finished"
+            : "opened"
+          : null,
+        hints_opened: [1, 2].filter((level) => helped(id).has(level)).length,
+        solution_opened: helped(id).has("solution"),
+        sheet_written:
+          written(student.practice?.get(`practice/sheet ${id}`)) ||
+          (student.archived ?? []).some(({ activity }) => activity === id),
+      }
+    })
+    return [200, { book_id: book, first_page: first, activities }]
+  }
+
+  if (!csrfOk) return [403, { detail: "CSRF token validation failed" }]
+  if (!request.headers["idempotency-key"])
+    return [400, { code: "operation_id_required" }]
+  const sent = JSON.parse(raw)
+  if (what === "hints/open") {
+    const { activity_id: id, level } = sent
+    if (![1, 2].includes(level)) return [422, { detail: [] }]
+    if (!hints[id]) return [404, { code: "no_hints" }]
+    if (level > list(id).opened.length + 1)
+      return [409, { code: "hint_out_of_order" }]
+    help(id, level)
+    return [200, list(id)]
+  }
+  if (what === "solutions/opened") {
+    if (!sent.activity_ids?.length) return [422, { detail: [] }]
+    for (const id of sent.activity_ids) help(id, "solution")
+    return [200, { recorded: sent.activity_ids.length }]
+  }
+  const page = bookPage(sent.book_id, sent.page)
+  if (!page) return [404, { code: "page_not_prepared" }]
+  const { activity_id } = sent
+  if (activity_id && !page.elements.some(({ id }) => id === activity_id))
+    return [404, { code: "activity_not_found" }]
+  const place = {
+    ...sent,
+    printed_page_number: page.printed_page_number,
+    lesson_name: page.lesson?.lesson_name ?? null,
+  }
+  const others = student.places.filter(
+    ({ book_id }) => book_id !== sent.book_id,
+  )
+  student.places = [place, ...others]
+  return [200, place]
+}
 
 const port = Number(process.env.PORT ?? 8000)
 createServer(async (request, response) => {

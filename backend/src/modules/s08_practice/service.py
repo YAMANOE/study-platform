@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, union_all
+from sqlalchemy import func, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -113,6 +113,7 @@ async def save_position(
         activity_id = await _where_kept(db, student_id, asked.activity_id)
         written = insert(ExplanationPosition).values(
             **asked.model_dump(exclude={"activity_id"}),
+            furthest_ms=asked.position_ms,
             student_id=student_id,
             activity_id=activity_id,
             saved_at=datetime.now(UTC),
@@ -121,7 +122,10 @@ async def save_position(
         done = await db.execute(
             written.on_conflict_do_update(
                 index_elements=["student_id", "activity_id", "explanation_version"],
-                set_={name: written.excluded[name] for name in ("position_ms", "step_index", "client_sequence", "saved_at")},
+                set_={
+                    **{name: written.excluded[name] for name in ("position_ms", "step_index", "client_sequence", "saved_at")},
+                    "furthest_ms": func.greatest(ExplanationPosition.furthest_ms, written.excluded.position_ms),
+                },
                 where=written.excluded.client_sequence > ExplanationPosition.client_sequence,
             ).returning(ExplanationPosition.client_sequence)
         )

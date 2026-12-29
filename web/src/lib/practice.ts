@@ -1,12 +1,20 @@
+import { queryOptions } from "@tanstack/react-query"
+
 import {
   ApiError,
+  type ArchivedSheet,
   type Explanation,
   type ExplanationPosition,
   type ExplanationStep,
   getArchivedSheets,
+  getBookPlaces,
   getExplanation,
   getExplanationPosition,
+  getLessonWork,
   getSheet,
+  type PlaceInBook,
+  postSolutionsOpened,
+  putBookPlace,
   putExplanationPosition,
   putSheet,
   restoreSheet,
@@ -248,8 +256,8 @@ export class SheetKeeper {
   revision = 0
   /** The newer sheet the server holds, when it refused ours. */
   conflict?: StoredSheet
-  /** The last sheet put away that the student is not going on from (D180). */
-  previousId?: string
+  /** The sheets put away that the student is not going on from (D180). */
+  previous: ArchivedSheet[] = []
   /** Of the explanation the work goes on from, when it does. */
   explanation: Explanation | null = null
   /** The same id for the same request until something else is done. */
@@ -266,16 +274,21 @@ export class SheetKeeper {
   async load() {
     const stored = await getSheet(this.activityId)
     // Where nothing was ever saved, nothing was put away.
-    const archived = stored ? await getArchivedSheets(this.activityId) : []
+    const previous = stored ? await this.putAway() : []
     const work =
       stored && (hasWork(stored) || stored.started_from) ? stored : null
     await this.explain(work)
     this.work = work
     this.revision = stored?.revision ?? 0
-    this.previousId = archived.find(
+    this.previous = previous
+  }
+
+  /** The last one put away comes first. */
+  private async putAway() {
+    return (await getArchivedSheets(this.activityId)).filter(
       ({ archived_at, restored_at }) =>
         !restored_at || Date.parse(archived_at) > Date.parse(restored_at),
-    )?.id
+    )
   }
 
   /** The board's lines are not in the sheet: they come from here (D104). */
@@ -307,12 +320,12 @@ export class SheetKeeper {
   /** Only when the student says so: the stored copy is put away for ours. */
   async keepMine() {
     if (!this.conflict) return
-    const { revision, archived_sheet_id } = await startNewSheet(
+    const { revision } = await startNewSheet(
       this.activityId,
       this.operationId("new"),
     )
+    this.previous = await this.putAway()
     this.revision = revision
-    this.previousId = archived_sheet_id ?? this.previousId
     this.conflict = undefined
     if (this.work) this.save(this.work)
     this.outbox.resume()
@@ -342,12 +355,10 @@ export class SheetKeeper {
   }
 
   /** The work here is put away in its turn, so it can come back too. */
-  async backToPrevious() {
-    const { previousId } = this
-    if (!previousId) return
+  async backTo(id: string) {
     await this.outbox.settled()
     if (this.pending) throw this.outbox.error
-    await restoreSheet(previousId, this.operationId(previousId))
+    await restoreSheet(id, this.operationId(id))
     await this.load()
     this.operation = undefined
   }
@@ -361,12 +372,89 @@ function storedIn<T>(error: unknown, field: string): T | undefined {
   )
 }
 
+/** The place in one book: of the ones waiting, only the newest is sent. */
+class PlaceKeeper {
+  readonly outbox = new Outbox(
+    async (body, operationId) => {
+      await putBookPlace(body, operationId)
+    },
+    () => false,
+  )
+  private last = ""
+
+  save(place: PlaceInBook) {
+    const body = JSON.stringify(place)
+    if (body === this.last) return
+    this.last = body
+    this.outbox.put(() => body)
+  }
+}
+
+/** Which solutions the student had shown, each one told to the server once. */
+class ShownSolutions {
+  readonly outbox = new Outbox(
+    async (body, operationId) => {
+      await postSolutionsOpened(body, operationId)
+      for (const id of JSON.parse(body).activity_ids) this.waiting.delete(id)
+    },
+    () => false,
+  )
+  private readonly known = new Set<string>()
+  private readonly waiting = new Set<string>()
+
+  add(ids: string[]) {
+    const fresh = ids.filter((id) => !this.known.has(id))
+    if (fresh.length === 0) return
+    for (const id of fresh) {
+      this.known.add(id)
+      this.waiting.add(id)
+    }
+    this.outbox.put(() => JSON.stringify({ activity_ids: [...this.waiting] }))
+  }
+}
+
 /**
  * Closing does not wait for the last save. Opening again does, and takes the
  * same keeper back when that save could not leave, so nothing is lost.
  */
 const positions = new Map<string, PositionKeeper>()
 const sheets = new Map<string, SheetKeeper>()
+const places = new Map<string, PlaceKeeper>()
+let solutions = new ShownSolutions()
+
+/** The place in a book is saved behind the student's back (D54, D120). */
+export function savePlace(place: PlaceInBook) {
+  const keeper = places.get(place.book_id) ?? new PlaceKeeper()
+  places.set(place.book_id, keeper)
+  keeper.save(place)
+}
+
+/** Showing does not wait for this: the solution came with the page (D253). */
+export function solutionsShown(ids: string[]) {
+  solutions.add(ids)
+}
+
+const settled = (kept: Iterable<{ outbox: Outbox }>) =>
+  Promise.all([...kept].map(({ outbox }) => outbox.settled()))
+
+/** Where the student stopped in each book, the page just left included. */
+export const placesQuery = queryOptions({
+  queryKey: ["places"],
+  queryFn: async () => {
+    await settled(places.values())
+    return getBookPlaces()
+  },
+})
+
+/** What the student did in a lesson, with what was done a moment ago. */
+export const lessonWorkQuery = (bookId: string, firstPage: number) =>
+  queryOptions({
+    queryKey: ["lesson-work", bookId, firstPage],
+    queryFn: async () => {
+      await settled([...positions.values(), ...sheets.values(), solutions])
+      return getLessonWork(bookId, firstPage)
+    },
+  })
 
 async function unsaved<T extends { outbox: Outbox; pending: boolean }>(
   kept: Map<string, T>,
@@ -379,10 +467,12 @@ async function unsaved<T extends { outbox: Outbox; pending: boolean }>(
 
 /** Siblings share devices (D157). */
 export function forgetWork() {
-  for (const kept of [positions, sheets]) {
+  for (const kept of [positions, sheets, places]) {
     for (const { outbox } of kept.values()) outbox.close()
     kept.clear()
   }
+  solutions.outbox.close()
+  solutions = new ShownSolutions()
 }
 
 export type OpenExplanation = {

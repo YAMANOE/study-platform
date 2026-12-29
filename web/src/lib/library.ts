@@ -1,4 +1,4 @@
-import { type QueryClient, queryOptions } from "@tanstack/react-query"
+import { queryOptions } from "@tanstack/react-query"
 
 import {
   type Book,
@@ -8,6 +8,9 @@ import {
   getBookPage,
   getBooks,
   getLessons,
+  getPreparedPages,
+  type Lesson,
+  type PreparedPage,
 } from "@/lib/api"
 
 export const booksQuery = queryOptions({
@@ -28,12 +31,62 @@ export const bookPageQuery = (bookId: string, page: number) =>
     staleTime: 10 * 60_000,
   })
 
-export async function loadLibrary(queryClient: QueryClient) {
-  const books = await queryClient.ensureQueryData(booksQuery)
-  await Promise.all(
-    books.map(({ id }) => queryClient.ensureQueryData(lessonsQuery(id))),
-  )
+export const pagesQuery = (bookId: string) =>
+  queryOptions({
+    queryKey: ["books", bookId, "pages"],
+    queryFn: () => getPreparedPages(bookId),
+  })
+
+/** One subject with its books: the student's first, each with its own index. */
+export type Subject = { title: string; grade: number; books: Book[] }
+
+/** The subjects of one grade (D09, D14), in the order the books come. */
+export function subjectsOf(books: Book[], grade: number): Subject[] {
+  const found = new Map<string, Book[]>()
+  for (const book of books)
+    if (book.grade === grade)
+      found.set(book.title, [...(found.get(book.title) ?? []), book])
+  return [...found].map(([title, own]) => ({
+    title,
+    grade,
+    books: own.sort(
+      (a, b) =>
+        a.semester - b.semester ||
+        Number(b.kind === "student_book") - Number(a.kind === "student_book"),
+    ),
+  }))
 }
+
+export const GRADES: Record<number, string> = {
+  11: "الصف الحادي عشر",
+  12: "الصف الثاني عشر",
+}
+export const SEMESTERS: Record<number, string> = {
+  1: "الفصل الأول",
+  2: "الفصل الثاني",
+}
+
+export const lessonTitle = ({
+  lesson_name,
+  lesson_number,
+}: Pick<Lesson, "lesson_name" | "lesson_number">) =>
+  lesson_name ?? `الدرس ${lesson_number ?? ""}`.trim()
+
+/** The lesson a page is in. Where two share it, the one that starts first. */
+export const lessonAt = (lessons: Lesson[], page: number) =>
+  lessons.find(
+    ({ first_page, last_page }) => first_page <= page && page <= last_page,
+  )
+
+/** The pages of a lesson that can be opened. */
+export const pagesOf = (
+  { first_page, last_page }: Lesson,
+  pages: PreparedPage[],
+) => pages.filter(({ page }) => first_page <= page && page <= last_page)
+
+/** What the student knows a page by: the number printed on it. */
+export const printedNumber = ({ page, printed_page_number }: PreparedPage) =>
+  printed_page_number ?? String(page)
 
 export const BOOK_KIND: Record<Book["kind"], string> = {
   student_book: "كتاب الطالب",

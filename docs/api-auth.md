@@ -116,5 +116,8 @@ Not for students, and no longer open. Needs a signed-in account with the `user.c
 Body: `{"name", "username", "email", "password"}`. `201` with the account, which has no role and no permission.
 Errors: `401` not signed in, `403` without the permission, `409` email or username taken, the operation id errors, `422`.
 
+### Consent and plans
+A guardian's consent, a student's own from 18 (D246), and what each plan opens are in `docs/api-entitlements.md`. No study endpoint asks for them yet.
+
 ## Health
 `GET /health` gives `200 {"status": "healthy"}`. `GET /ready` gives `200 {"status": "ready"}` or `503 {"status": "not ready"}` (database, schema version, Redis).

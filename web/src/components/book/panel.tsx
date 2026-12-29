@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 
+import { Hints } from "@/components/book/hints"
 import { PageRegion, PrintedRegion } from "@/components/book/page-image"
 import { Statement, Unsettled } from "@/components/book/printed"
 import { Solutions } from "@/components/book/solution"
 import { RichText } from "@/components/rich-text"
-import { Button } from "@/components/ui/button"
 import type { Box } from "@/lib/api"
 import { elementKey, partName, type Reading, type Spot } from "@/lib/library"
 import { cn } from "@/lib/utils"
@@ -73,50 +73,18 @@ export function Panel({
 function PracticePanel({ spot, reading }: PanelProps) {
   const placed = reading.get(spot.id)
   if (!placed) return null
-  const { hints } = placed.element
   return (
     <>
       <Statement id={spot.id} reading={reading} />
+      <Hints
+        key={spot.id}
+        id={spot.id}
+        original={
+          <PrintedRegion page={placed.page} box={placed.element.bbox} />
+        }
+      />
       <Solutions id={spot.id} reading={reading} />
-      {hints && hints.length > 0 && (
-        <Hints
-          hints={hints}
-          original={
-            <PrintedRegion page={placed.page} box={placed.element.bbox} />
-          }
-        />
-      )}
     </>
-  )
-}
-
-/** Two at most (D96), each one only when asked for. */
-function Hints({
-  hints,
-  original,
-}: {
-  hints: string[]
-  original: React.ReactNode
-}) {
-  const [shown, setShown] = useState(0)
-  const all = hints.slice(0, 2)
-  const titles = ["التلميح", "التلميح الثاني والأخير"]
-  return (
-    <div className="flex flex-col rounded-task bg-brand-tint px-3.5 py-1">
-      <div aria-live="polite">
-        {all.slice(0, shown).map((hint, index) => (
-          <div key={index} data-hint className="py-2">
-            <h3 className="text-section text-brand-link">{titles[index]}</h3>
-            <RichText text={hint} fallback={original} className="text-body" />
-          </div>
-        ))}
-      </div>
-      {shown < all.length && (
-        <Button variant="quiet" onClick={() => setShown(shown + 1)}>
-          {titles[shown]}
-        </Button>
-      )}
-    </div>
   )
 }
 

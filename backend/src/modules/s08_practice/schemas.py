@@ -2,14 +2,16 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from ..common.schemas import EncodableText
-from ..s05_library.constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
+from ..s05_library.constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN, BOOK_ID_MAX_LENGTH, BOOK_ID_PATTERN
+from ..s05_library.schemas import LessonActivity
 from .constants import (
     MAX_CLIENT_SEQUENCE,
+    MAX_OPENED_AT_ONCE,
     MAX_POSITION_MS,
     MAX_STEP_INDEX,
     MAX_VERSION,
@@ -120,3 +122,105 @@ class RejectedCopyRead(SheetContent):
     activity_id: str
     base_revision: int
     rejected_at: datetime
+
+
+class PreparedHint(Asked):
+    level: Literal[1, 2]
+    text: Annotated[str, Field(min_length=1, pattern=r"\S")]
+
+    @model_validator(mode="after")
+    def _closes_its_formulas(self) -> Self:
+        if self.text.count("$") % 2:
+            raise ValueError("a formula is not closed")
+
+        return self
+
+
+def _first_then_second(hints: list[PreparedHint]) -> list[PreparedHint]:
+    if [hint.level for hint in hints] != [1, 2]:
+        raise ValueError("a question has two hints, level 1 then level 2 (D96)")
+
+    return hints
+
+
+PreparedHints = Annotated[list[PreparedHint], AfterValidator(_first_then_second)]
+"""What the loader accepts for one question."""
+
+
+class HintOpen(Asked):
+    activity_id: ActivityId
+    level: Literal[1, 2]
+    """There is no third (D96)."""
+
+
+class HintRead(BaseModel):
+    level: int
+    text: str
+    opened_at: datetime
+
+
+class HintList(BaseModel):
+    activity_id: str
+    prepared: int
+    """How many hints the question has: 2, or 0 when none are prepared."""
+    opened: list[HintRead]
+    """Only the ones the student asked for. The others are not sent."""
+
+
+class SolutionsOpened(Asked):
+    activity_ids: Annotated[list[ActivityId], Field(min_length=1, max_length=MAX_OPENED_AT_ONCE)]
+
+
+class SolutionsRecorded(BaseModel):
+    recorded: int
+    """How many of them were not opened before."""
+
+
+BookId = Annotated[str, Field(pattern=BOOK_ID_PATTERN, max_length=BOOK_ID_MAX_LENGTH)]
+
+
+class PlaceWrite(Asked):
+    book_id: BookId
+    page: Annotated[int, Field(ge=1, le=MAX_VERSION)]
+    activity_id: ActivityId | None = None
+    view: Literal["question", "explanation", "sheet"] | None = None
+
+    @model_validator(mode="after")
+    def _holds_together(self) -> Self:
+        if (self.activity_id is None) != (self.view is None):
+            raise ValueError("an activity and how it was open go together")
+        if self.activity_id is not None and not self.activity_id.startswith(f"{self.book_id}/p{self.page:03d}/"):
+            raise ValueError("the activity is not on this page")
+
+        return self
+
+
+class PlaceRead(BaseModel):
+    book_id: str
+    page: int
+    printed_page_number: str | None
+    lesson_name: str | None
+    activity_id: str | None
+    view: Literal["question", "explanation", "sheet"] | None
+    saved_at: datetime
+
+
+class PlaceList(BaseModel):
+    places: list[PlaceRead]
+
+
+class ActivityWork(LessonActivity):
+    """What a student did on an activity, as far as it was recorded. Nothing here says whether it was right."""
+
+    explanation: Literal["opened", "finished"] | None
+    """``finished`` when the student reached the end of the explanation as it is now."""
+    hints_opened: int
+    solution_opened: bool
+    sheet_written: bool
+    """Whether there is work on the sheet, or on one put away."""
+
+
+class LessonWork(BaseModel):
+    book_id: str
+    first_page: int
+    activities: list[ActivityWork]

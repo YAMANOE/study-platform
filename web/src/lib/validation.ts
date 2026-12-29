@@ -3,7 +3,7 @@ import { z } from "zod"
 import { ApiError } from "@/lib/api"
 
 /** Arabic keyboards type ٠-٩ (and Persian ones ۰-۹); the API takes 0-9. */
-function westernDigits(value: string) {
+export function westernDigits(value: string) {
   return value.replace(/[٠-٩۰-۹]/g, (digit) =>
     String((digit.codePointAt(0) ?? 0) & 0xf),
   )

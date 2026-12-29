@@ -1,6 +1,6 @@
 // A made-up book for the tests, following docs/api-library.md. Not one word or
 // line of it comes from a real book. Page 3 carries solutions, hints and a
-// meaning, which no real page has yet. Page 4 is as crowded as a page gets. Page 5
+// meaning. Page 6 begins a second lesson, of which nothing more is there. Page 4 is as crowded as a page gets. Page 5
 // has a note beside an example, and a frame that no element records.
 import { crc32, deflateSync } from "node:zlib"
 
@@ -15,7 +15,8 @@ export const books = [
     grade: 12,
     semester: 1,
     page_count: 40,
-    pages_available: [1, 5],
+    pages_available: [1, 6],
+    pages_prepared: 6,
     review_status: "unreviewed",
   },
   {
@@ -26,7 +27,20 @@ export const books = [
     semester: 1,
     page_count: 20,
     pages_available: [5, 5],
+    pages_prepared: 1,
     review_status: "reviewed",
+  },
+  // Of another grade: not among the subjects of a student in the twelfth.
+  {
+    id: "TEST_H11",
+    title: "تاريخ الأردن",
+    kind: "student_book",
+    grade: 11,
+    semester: 1,
+    page_count: 10,
+    pages_available: [1, 1],
+    pages_prepared: 1,
+    review_status: "unreviewed",
   },
 ]
 
@@ -40,6 +54,15 @@ const lesson = {
 export const lessons = {
   TEST_SE1: [
     { unit_number: "1", unit_name: "وحدة تجريبية", ...lesson, prepared: true },
+    {
+      unit_number: "1",
+      unit_name: "وحدة تجريبية",
+      lesson_number: "2",
+      lesson_name: "درس تالٍ",
+      first_page: 6,
+      last_page: 8,
+      prepared: false,
+    },
   ],
   TEST_WB1: [
     {
@@ -52,6 +75,7 @@ export const lessons = {
       prepared: false,
     },
   ],
+  TEST_H11: [],
 }
 
 /** `[key, parent key, type, box, fields]`, in reading order. */
@@ -220,7 +244,6 @@ const PAGES = {
             ],
             platform_explanation: null,
           },
-          hints: ["تلميح أول", "تلميح ثانٍ", "تلميح لا يظهر"],
         },
       ],
       [
@@ -354,10 +377,43 @@ const PAGES = {
     // The line under the box of the practice.
     frames: [[0.07, 0.611, 0.7, 0.614]],
   },
+  6: {
+    elements: [
+      ["p1", null, "paragraph", [0.1, 0.1, 0.9, 0.2], { text: "فقرة" }],
+      ["q1", null, "question", [0.1, 0.3, 0.9, 0.34], { text: "$v=5+5$" }],
+    ],
+  },
+}
+const WORKBOOK_PAGES = {
+  5: {
+    elements: [
+      [
+        "q1",
+        null,
+        "question",
+        [0.1, 0.1, 0.9, 0.14],
+        { text: "$u=9-1$", number: "1" },
+      ],
+    ],
+  },
+}
+const pagesOf = (bookId) =>
+  ({ TEST_SE1: PAGES, TEST_WB1: WORKBOOK_PAGES })[bookId] ?? {}
+
+/** Two prepared hints, as in the loader's file (D96). */
+export const hints = {
+  "TEST_SE1/p003/pr1.q1": ["تلميح أول: ابدأ من $6$", "تلميح ثانٍ"],
 }
 
+export const preparedPages = (bookId) =>
+  Object.keys(pagesOf(bookId)).map((page) => ({
+    page: Number(page),
+    printed_page_number: String(Number(page) + 10),
+  }))
+
 export function bookPage(bookId, page) {
-  const found = bookId === "TEST_SE1" && PAGES[page]
+  const PAGES = pagesOf(bookId)
+  const found = PAGES[page]
   if (!found) return undefined
   const id = (key, on = page) =>
     `${bookId}/p${String(on).padStart(3, "0")}/${key}`
@@ -371,7 +427,10 @@ export function bookPage(bookId, page) {
     image_url: `/api/v1/library/books/${bookId}/pages/${page}/image`,
     previous_page: PAGES[page - 1] ? page - 1 : null,
     next_page: PAGES[page + 1] ? page + 1 : null,
-    lesson,
+    lesson:
+      lessons[bookId].find(
+        ({ first_page, last_page }) => first_page <= page && page <= last_page,
+      ) ?? null,
     review_status: "unreviewed",
     elements: found.elements.map(
       ([key, parent, type, bbox, fields], order) => ({
@@ -404,10 +463,48 @@ export function bookPage(bookId, page) {
 }
 
 const everything = () =>
-  Object.keys(PAGES).flatMap((page) => {
-    const { elements, relations } = bookPage("TEST_SE1", Number(page))
-    return elements.map((element) => ({ ...element, relations }))
+  ["TEST_SE1", "TEST_WB1"].flatMap((bookId) =>
+    Object.keys(pagesOf(bookId)).flatMap((page) => {
+      const { elements, relations } = bookPage(bookId, Number(page))
+      return elements.map((element) => ({ ...element, relations }))
+    }),
+  )
+
+/** The examples and the unsolved questions of a lesson, where each starts. */
+export function lessonActivities(bookId, firstPage) {
+  const lesson = lessons[bookId]?.find((one) => one.first_page === firstPage)
+  if (!lesson) return undefined
+  const pages = preparedPages(bookId)
+    .filter(({ page }) => page >= firstPage && page <= lesson.last_page)
+    .map(({ page }) => bookPage(bookId, page))
+  const tails = pages.flatMap(({ relations }) =>
+    relations
+      .filter(({ type }) => type === "continues_on_next_page")
+      .map(({ target }) => target),
+  )
+  return pages.flatMap(({ page, elements }) => {
+    const around = (one) =>
+      one
+        ? [one, ...around(elements.find(({ id }) => id === one.parent_id))]
+        : []
+    return elements
+      .filter(({ type }) => type === "example" || type === "question")
+      .filter(({ id }) => !tails.includes(id))
+      .filter(
+        (one) =>
+          one.type === "example" ||
+          !around(one).some(({ type }) => type === "example"),
+      )
+      .map((one) => ({
+        activity_id: one.id,
+        page,
+        kind: one.type,
+        label:
+          around(one).find((each) => each.printed_label)?.printed_label ?? null,
+        number: one.type === "question" ? one.number : null,
+      }))
   })
+}
 
 /** docs/api-practice.md section 1, with two seconds for every step. */
 export function explanation(asked) {
@@ -485,7 +582,7 @@ export function pageImage(bookId, page) {
         y * WIDTH + Math.round(x1 * WIDTH),
       )
   }
-  for (const [x0, y0, x1, y1] of PAGES[page].frames ?? [])
+  for (const [x0, y0, x1, y1] of pagesOf(bookId)[page].frames ?? [])
     for (let y = Math.round(y0 * HEIGHT); y < y1 * HEIGHT; y++)
       pixels.fill(60, y * WIDTH + x0 * WIDTH, y * WIDTH + x1 * WIDTH)
   const rows = Buffer.alloc((WIDTH + 1) * HEIGHT)

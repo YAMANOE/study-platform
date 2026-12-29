@@ -39,12 +39,14 @@ Decisions behind it: D45 (the original page is kept untouched; the student reads
   "semester": 1,
   "page_count": 198,
   "pages_available": [103, 120],
+  "pages_prepared": 18,
   "review_status": "unreviewed"
 }]}
 ```
 
 - `kind`: `student_book` or `workbook`.
 - `pages_available`: first and last page that has a record. Pages outside it answer 404 `page_not_prepared`, and so do pages inside it that have no record: the four sample books have gaps.
+- `pages_prepared`: how many pages have a record, to say plainly how much of the book is there.
 - Only books with at least one prepared page are listed, whatever the student's own grade.
 - `review_status`: `unreviewed` (read by one reader, no teacher yet), `reviewed` (every prepared page of the book is reviewed). Everything is `unreviewed` today. The web shows a visible note on unreviewed content.
 
@@ -59,6 +61,16 @@ Decisions behind it: D45 (the original page is kept untouched; the student reads
 ```
 
 Only lessons the records know about are listed, in page order. `prepared` is true when every page from `first_page` to `last_page` has a record. The unit and lesson numbers and names can be null when the page did not settle them.
+
+The web calls the page at a lesson's end by the lesson's `first_page` (`docs/api-practice.md`, section 7). Two lessons that start on the same page could not be told apart there; no loaded book has that.
+
+## `GET /library/books/{book_id}/pages`
+
+```json
+{"pages": [{"page": 103, "printed_page_number": "103"}]}
+```
+
+Every page that can be opened, in order. The web uses it to open a page by the number printed on it (D121) and to say which pages of a lesson are missing. 404 `book_not_found`.
 
 ## `GET /library/books/{book_id}/pages/{page}`
 
@@ -124,7 +136,9 @@ Sent only on the types that have them:
 
 Never returned to the student: anchor lists, text-layer strings, source line numbers, how a position was found, the reader's name and notes. A new field in the page record stays unsent until `ElementRead` names it.
 
-Since D253, each `question` element also carries `solution` (null today for every real question). Its shape and rules are in `docs/api-practice.md`, section 4.
+Hints are not on the page. They come one at a time, when the student asks: `docs/api-practice.md`, section 5.
+
+Since D253, each `question` element also carries `solution` (null where none is loaded). Its shape and rules are in `docs/api-practice.md`, section 4.
 
 ## `GET /library/books/{book_id}/pages/{page}/image`
 

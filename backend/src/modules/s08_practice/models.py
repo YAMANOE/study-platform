@@ -6,8 +6,9 @@ from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from ...infrastructure.database.models import TimestampMixin
 from ...infrastructure.database.session import Base
-from ..s05_library.constants import ACTIVITY_ID_MAX_LENGTH
+from ..s05_library.constants import ACTIVITY_ID_MAX_LENGTH, BOOK_ID_MAX_LENGTH
 from . import SCHEMA
 
 # ``student_id`` is S01's and ``activity_id`` is S05's. Neither is a foreign key: a module's tables stand alone (D250).
@@ -16,12 +17,13 @@ from . import SCHEMA
 class ExplanationPosition(Base):
     """Where a student stopped in one version of an activity's explanation (D228).
 
-    Only the place to return to. The furthest point watched and mastery are other facts, kept elsewhere.
+    The furthest point reached is a fact of its own, and neither says anything about mastery.
     """
 
     __tablename__ = "explanation_position"
     __table_args__ = (
         CheckConstraint("position_ms >= 0", name="position_ms"),
+        CheckConstraint("furthest_ms >= position_ms", name="furthest_ms"),
         CheckConstraint("step_index >= 0", name="step_index"),
         {"schema": SCHEMA},
     )
@@ -30,6 +32,7 @@ class ExplanationPosition(Base):
     activity_id: Mapped[str] = mapped_column(String(ACTIVITY_ID_MAX_LENGTH), primary_key=True)
     explanation_version: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     position_ms: Mapped[int]
+    furthest_ms: Mapped[int]
     step_index: Mapped[int]
     client_sequence: Mapped[int] = mapped_column(BigInteger)
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -86,3 +89,56 @@ class RejectedSheetCopy(Base):
     content: Mapped[dict[str, Any]] = mapped_column(JSONB)
     content_hash: Mapped[str] = mapped_column(String(64))
     rejected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class QuestionHints(Base, TimestampMixin):
+    """The two prepared hints of a question the book leaves unsolved (D96)."""
+
+    __tablename__ = "question_hints"
+    __table_args__ = {"schema": SCHEMA}
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default_factory=uuid.uuid4, init=False)
+    activity_id: Mapped[str] = mapped_column(String(ACTIVITY_ID_MAX_LENGTH), unique=True)
+    content: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    """A ``schemas.PreparedHints``."""
+    content_hash: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(default=1)
+
+
+class HelpOpening(Base):
+    """The first time a student opened a hint or a solution. Opening it is no proof of weakness (D100)."""
+
+    __tablename__ = "help_opening"
+    __table_args__ = (
+        UniqueConstraint("student_id", "activity_id", "help"),
+        CheckConstraint("help IN ('hint_1', 'hint_2', 'solution')", name="help"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default_factory=uuid.uuid4, init=False)
+    student_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    activity_id: Mapped[str] = mapped_column(String(ACTIVITY_ID_MAX_LENGTH))
+    help: Mapped[str] = mapped_column(String(10))
+    content_version: Mapped[int]
+    """Of the hints or the solution, as they were when opened."""
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BookPlace(Base):
+    """Where a student stopped in one book. Each book has its own (D54)."""
+
+    __tablename__ = "book_place"
+    __table_args__ = (
+        CheckConstraint("pdf_page > 0", name="pdf_page"),
+        CheckConstraint("view IN ('question', 'explanation', 'sheet')", name="view"),
+        CheckConstraint("(activity_id IS NULL) = (view IS NULL)", name="activity_and_view"),
+        {"schema": SCHEMA},
+    )
+
+    student_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    book_id: Mapped[str] = mapped_column(String(BOOK_ID_MAX_LENGTH), primary_key=True)
+    pdf_page: Mapped[int]
+    activity_id: Mapped[str | None] = mapped_column(String(ACTIVITY_ID_MAX_LENGTH))
+    """The question that was open on the page, or whose explanation or sheet filled the screen (D121)."""
+    view: Mapped[str | None] = mapped_column(String(20))
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

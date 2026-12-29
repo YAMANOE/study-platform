@@ -6,6 +6,7 @@ import { StepBlock } from "@/components/step-block"
 import { Button } from "@/components/ui/button"
 import type { Solution, SolutionStep } from "@/lib/api"
 import type { Placed, Reading } from "@/lib/library"
+import { solutionsShown } from "@/lib/practice"
 import { cn } from "@/lib/utils"
 
 /**
@@ -42,7 +43,13 @@ export function Solutions({ id, reading }: { id: string; reading: Reading }) {
             </section>
           ))
         ) : (
-          <Button variant="quiet" onClick={() => setAll(true)}>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setAll(true)
+              solutionsShown(branches.map(({ element }) => element.id))
+            }}
+          >
             إظهار حلول كل الفروع
           </Button>
         ))}
@@ -80,6 +87,7 @@ function HiddenSolution({
             type="button"
             onClick={() => {
               setShown(true)
+              solutionsShown([placed.element.id])
               requestAnimationFrame(() => box.current?.focus())
             }}
             className="min-h-12 rounded-button border border-brand bg-surface px-5 text-section text-brand-link active:text-brand-pressed"

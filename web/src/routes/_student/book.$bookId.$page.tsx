@@ -1,35 +1,30 @@
-import {
-  useQuery,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query"
-import {
-  createFileRoute,
-  type ErrorComponentProps,
-  Link,
-  useRouter,
-} from "@tanstack/react-router"
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import { Arrow } from "@/components/book/arrow"
+import { BookError } from "@/components/book/book-error"
 import { InteractivePage } from "@/components/book/book-page"
 import { FullScreen } from "@/components/book/full-screen"
-import { Button } from "@/components/ui/button"
-import { ApiError } from "@/lib/api"
+import { ApiError, type BookPage } from "@/lib/api"
 import {
   activitiesOf,
   BOOK_KIND,
   bookPageQuery,
   booksQuery,
   elementKey,
+  lessonAt,
+  lessonsQuery,
   Reading,
   subjectColours,
 } from "@/lib/library"
+import { savePlace } from "@/lib/practice"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
 import { cn } from "@/lib/utils"
-import { apiErrorMessage } from "@/lib/validation"
 
 const ZOOMS = [1, 1.5, 2]
+const LESSON_END = "ختام الدرس"
 
 /** Each is an element's key on the open page. */
 type Search = {
@@ -54,6 +49,7 @@ export const Route = createFileRoute("/_student/book/$bookId/$page")({
         bookPageQuery(params.bookId, Number(params.page)),
       ),
       queryClient.ensureQueryData(booksQuery),
+      queryClient.ensureQueryData(lessonsQuery(params.bookId)),
     ])
   },
   pendingComponent: () => (
@@ -74,6 +70,7 @@ function BookRoute() {
     bookPageQuery(bookId, Number(pageParam)),
   )
   const { data: books } = useSuspenseQuery(booksQuery)
+  const { data: lessons } = useSuspenseQuery(lessonsQuery(bookId))
   const { data: me } = useQuery(meQuery)
   // The pages beside this one: an example can start on one and end on another.
   const previous = useQuery({
@@ -131,6 +128,29 @@ function BookRoute() {
     })
   }
 
+  const idOf = (key: string) =>
+    `${page.elements[0]?.id.replace(/[^/]+$/, "") ?? ""}${key}`
+
+  // D54, D121: where the book opens next time, with what is open on the page.
+  const opened = video ?? mathlab ?? open
+  const at =
+    opened && activitiesOf(reading).find(({ id }) => id === idOf(opened))
+  const placeId = at ? at.id : null
+  useEffect(() => {
+    savePlace({
+      book_id: bookId,
+      page: page.page,
+      activity_id: placeId,
+      view: !placeId
+        ? null
+        : video
+          ? "explanation"
+          : mathlab
+            ? "sheet"
+            : "question",
+    })
+  }, [bookId, page.page, placeId, video, mathlab])
+
   // The full screen is a step forward, so the phone's back button closes it.
   const entered = useRef(false)
   const enter = (search: Search) => {
@@ -141,8 +161,6 @@ function BookRoute() {
     if (entered.current) router.history.back()
     else navigate({ search: { open }, replace: true, resetScroll: false })
   }
-  const idOf = (key: string) =>
-    `${page.elements[0]?.id.replace(/[^/]+$/, "") ?? ""}${key}`
   const active = video ?? mathlab
   const activity =
     active && reading.get(idOf(active))
@@ -163,6 +181,11 @@ function BookRoute() {
     lastActive.current = undefined
   })
 
+  // D120, D25: the lesson's end page comes after its last page, before the next.
+  const here = lessonAt(lessons, page.page)
+  const endOf = here?.last_page === page.page ? here.first_page : undefined
+  const sides = { bookId, page, pageCount: book?.page_count ?? 0, endOf }
+
   return (
     <div className="flex flex-col">
       {activity && (
@@ -179,7 +202,12 @@ function BookRoute() {
       )}
       <div className="flex flex-wrap items-center gap-x-3">
         <Link
-          to="/subjects"
+          {...(book
+            ? {
+                to: "/subjects/$grade/$title",
+                params: { grade: String(book.grade), title: book.title },
+              }
+            : { to: "/subjects" })}
           aria-label="رجوع"
           className="-ms-2.5 grid size-11 flex-none place-items-center rounded-chip"
         >
@@ -201,13 +229,9 @@ function BookRoute() {
         </div>
         <div className="flex items-center max-lg:w-full max-lg:justify-between lg:gap-5">
           <div className="flex items-center gap-1">
-            <PageLink
-              bookId={bookId}
-              page={page.previous_page}
-              side="previous"
-            />
+            <PageLink {...sides} side="previous" />
             <p className="whitespace-nowrap text-meta">صفحة&nbsp;{number}</p>
-            <PageLink bookId={bookId} page={page.next_page} side="next" />
+            <PageLink {...sides} side="next" />
           </div>
           <fieldset
             aria-label="حجم الصفحة"
@@ -253,13 +277,8 @@ function BookRoute() {
         aria-label="صفحات الكتاب"
         className="flex justify-between gap-5 py-2.5"
       >
-        <PageLink
-          bookId={bookId}
-          page={page.previous_page}
-          side="previous"
-          named
-        />
-        <PageLink bookId={bookId} page={page.next_page} side="next" named />
+        <PageLink {...sides} side="previous" named />
+        <PageLink {...sides} side="next" named />
       </nav>
     </div>
   )
@@ -267,92 +286,71 @@ function BookRoute() {
 
 /** Right to left: the page before is on the right, the one after on the left. */
 const SIDES = {
-  previous: { label: "الصفحة السابقة", icon: "M10 6l6 6-6 6" },
-  next: { label: "الصفحة التالية", icon: "M14 6l-6 6 6 6" },
+  previous: {
+    label: "الصفحة السابقة",
+    missing: "الصفحة السابقة غير مجهّزة بعد.",
+    icon: "M10 6l6 6-6 6",
+  },
+  next: {
+    label: "الصفحة التالية",
+    missing: "الصفحة التالية غير مجهّزة بعد.",
+    icon: "M14 6l-6 6 6 6",
+  },
 }
 
 function PageLink({
   bookId,
   page,
+  pageCount,
+  endOf,
   side,
   named = false,
 }: {
   bookId: string
-  page: number | null
+  page: BookPage
+  pageCount: number
+  /** The first page of the lesson that ends here. */
+  endOf?: number
   side: keyof typeof SIDES
   named?: boolean
 }) {
-  const { label, icon } = SIDES[side]
-  if (page === null) return <span className={named ? undefined : "size-11"} />
+  const { label, missing, icon } = SIDES[side]
+  const next = side === "next"
+  const className =
+    "flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-chip text-section text-brand-link active:text-brand-pressed"
+  if (next && endOf !== undefined)
+    return (
+      <Link
+        to="/book/$bookId/lesson/$first"
+        params={{ bookId, first: String(endOf) }}
+        aria-label={LESSON_END}
+        className={className}
+      >
+        {named && LESSON_END}
+        <Arrow d={icon} />
+      </Link>
+    )
+  const to = next ? page.next_page : page.previous_page
+  if (to === null) {
+    if (!named) return <span className="size-11" />
+    // The book goes on, and what comes there is not prepared: said, not hidden.
+    const more = next ? page.page < pageCount : page.page > 1
+    return (
+      <p className="self-center text-meta text-ink-secondary">
+        {more && missing}
+      </p>
+    )
+  }
   return (
     <Link
       to="/book/$bookId/$page"
-      params={{ bookId, page: String(page) }}
+      params={{ bookId, page: String(to) }}
       aria-label={label}
-      className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-chip text-section text-brand-link active:text-brand-pressed"
+      className={className}
     >
-      {side === "previous" && <Arrow d={icon} />}
+      {!next && <Arrow d={icon} />}
       {named && label}
-      {side === "next" && <Arrow d={icon} />}
+      {next && <Arrow d={icon} />}
     </Link>
-  )
-}
-
-function Arrow({ d }: { d: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={d} />
-    </svg>
-  )
-}
-
-function BookError({ error }: ErrorComponentProps) {
-  const router = useRouter()
-  const queryClient = useQueryClient()
-  const { status, code } =
-    error instanceof ApiError ? error : { status: undefined, code: undefined }
-
-  // Signed out meanwhile: asking who is signed in leads to the log-in page.
-  useEffect(() => {
-    if (status === 401) queryClient.invalidateQueries(meQuery)
-  }, [status, queryClient])
-
-  const missing =
-    code === "book_not_found"
-      ? ["هذا الكتاب غير موجود", "اختر كتابًا من موادك."]
-      : code === "page_not_prepared"
-        ? ["هذه الصفحة غير مجهّزة بعد", "افتح درسًا مجهّزًا من موادك."]
-        : undefined
-  const [title, text] = missing ?? ["لم تُفتح الصفحة", apiErrorMessage(error)]
-  usePageTitle(title)
-
-  return (
-    <div className="flex flex-col gap-3 pt-4 lg:pt-0">
-      <h1 className="text-title">{title}</h1>
-      <p role="alert" className="text-body">
-        {text}
-      </p>
-      {!missing && (
-        <Button
-          className="self-start max-lg:self-stretch"
-          onClick={() => router.invalidate()}
-        >
-          حاول مرة ثانية
-        </Button>
-      )}
-      <Button asChild variant="quiet">
-        <Link to="/subjects">افتح موادي</Link>
-      </Button>
-    </div>
   )
 }

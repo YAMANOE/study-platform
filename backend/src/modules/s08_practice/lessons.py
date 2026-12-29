@@ -1,0 +1,164 @@
+"""Where a student stopped in each book (D54), and what they did in a lesson (D120)."""
+
+import uuid
+from collections import defaultdict
+from datetime import UTC, datetime
+from typing import Literal
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..common.operations import OperationResult, run_once
+from ..s05_library.explanation import read_explanation, start_of_activity
+from ..s05_library.service import list_activities, name_pages, require_page
+from .ledger import LEDGER
+from .models import ArchivedSheet, BookPlace, ExplanationPosition, HelpOpening, Sheet
+from .schemas import ActivityWork, LessonWork, PlaceList, PlaceRead, PlaceWrite
+
+
+async def list_places(db: AsyncSession, student_id: uuid.UUID) -> PlaceList:
+    """The student's place in every book they opened, the last one read first."""
+    return PlaceList(places=await _places(db, student_id))
+
+
+async def _places(db: AsyncSession, student_id: uuid.UUID, book_id: str | None = None) -> list[PlaceRead]:
+    wanted = select(BookPlace).where(BookPlace.student_id == student_id)
+    if book_id is not None:
+        wanted = wanted.where(BookPlace.book_id == book_id)
+    rows = (
+        await db.scalars(
+            wanted.order_by(BookPlace.saved_at.desc(), BookPlace.book_id).execution_options(populate_existing=True)
+        )
+    ).all()
+    names = await name_pages(db, [(row.book_id, row.pdf_page) for row in rows])
+
+    return [
+        PlaceRead(
+            book_id=row.book_id,
+            page=row.pdf_page,
+            printed_page_number=name.printed_page_number,
+            lesson_name=name.lesson_name,
+            activity_id=row.activity_id,
+            view=row.view,
+            saved_at=row.saved_at,
+        )
+        for row in rows
+        if (name := names.get((row.book_id, row.pdf_page))) is not None
+    ]
+
+
+async def save_place(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: PlaceWrite) -> OperationResult:
+    """The last place that arrives is the student's place in that book. The other book's place is not touched.
+
+    Raises:
+        BookNotFoundError: No such book.
+        PageNotPreparedError: The book has no record for this page.
+        ActivityNotFoundError: The page has no such example or question.
+    """
+
+    async def work() -> PlaceRead:
+        await require_page(db, asked.book_id, asked.page)
+        if asked.activity_id is not None:
+            await start_of_activity(db, asked.activity_id)
+
+        written = insert(BookPlace).values(
+            student_id=student_id,
+            book_id=asked.book_id,
+            pdf_page=asked.page,
+            activity_id=asked.activity_id,
+            view=asked.view,
+            saved_at=datetime.now(UTC),
+        )
+        await db.execute(
+            written.on_conflict_do_update(
+                index_elements=["student_id", "book_id"],
+                set_={name: written.excluded[name] for name in ("pdf_page", "activity_id", "view", "saved_at")},
+            )
+        )
+        return (await _places(db, student_id, asked.book_id))[0]
+
+    return await run_once(
+        db,
+        LEDGER,
+        actor=f"student:{student_id}",
+        operation_id=operation_id,
+        action="practice.place.save",
+        body=asked,
+        status_code=200,
+        work=work,
+    )
+
+
+async def read_lesson_work(db: AsyncSession, student_id: uuid.UUID, book_id: str, first_page: int) -> LessonWork:
+    """What the student opened and wrote on every activity of a lesson.
+
+    It estimates no mastery: that comes from correcting the work (D120), which nothing does yet.
+
+    Raises:
+        BookNotFoundError: No such book.
+        LessonNotFoundError: No lesson known here starts on that page.
+    """
+    activities = await list_activities(db, book_id, first_page)
+    ids = [activity.activity_id for activity in activities]
+
+    helped: dict[str, set[str]] = defaultdict(set)
+    for row in await db.execute(
+        select(HelpOpening.activity_id, HelpOpening.help).where(
+            HelpOpening.student_id == student_id, HelpOpening.activity_id.in_(ids)
+        )
+    ):
+        helped[row.activity_id].add(row.help)
+
+    written = set(
+        await db.scalars(
+            select(Sheet.activity_id).where(
+                Sheet.student_id == student_id,
+                Sheet.activity_id.in_(ids),
+                or_(
+                    func.jsonb_array_length(Sheet.content["strokes"]) > 0,
+                    func.jsonb_array_length(Sheet.content["typed"]) > 0,
+                    # Only work is ever put away, never a clean sheet.
+                    select(ArchivedSheet.id).where(ArchivedSheet.sheet_id == Sheet.id).exists(),
+                ),
+            )
+        )
+    )
+    watched = await _explanations(db, student_id, ids)
+
+    return LessonWork(
+        book_id=book_id,
+        first_page=first_page,
+        activities=[
+            ActivityWork(
+                **activity.model_dump(),
+                explanation=watched.get(activity.activity_id),
+                hints_opened=len(helped[activity.activity_id] & {"hint_1", "hint_2"}),
+                solution_opened="solution" in helped[activity.activity_id],
+                sheet_written=activity.activity_id in written,
+            )
+            for activity in activities
+        ],
+    )
+
+
+async def _explanations(
+    db: AsyncSession, student_id: uuid.UUID, activity_ids: list[str]
+) -> dict[str, Literal["opened", "finished"]]:
+    found = await db.scalars(
+        select(ExplanationPosition).where(
+            ExplanationPosition.student_id == student_id, ExplanationPosition.activity_id.in_(activity_ids)
+        )
+    )
+    reached: dict[str, Literal["opened", "finished"]] = {}
+    for position in found:
+        now = await read_explanation(db, position.activity_id)
+        finished = (
+            now.version == position.explanation_version
+            and now.duration_ms is not None
+            and position.furthest_ms >= now.duration_ms
+        )
+        if finished or position.activity_id not in reached:
+            reached[position.activity_id] = "finished" if finished else "opened"
+
+    return reached

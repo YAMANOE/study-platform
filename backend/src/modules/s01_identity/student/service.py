@@ -146,6 +146,11 @@ async def read_student(db: AsyncSession, account_id: int) -> StudentRead:
     return _read(row.Student, row.username, row.name)
 
 
+async def student_exists(db: AsyncSession, student_id: uuid.UUID) -> bool:
+    """Whether a student has this id, for a module that is about to keep a record under it."""
+    return await db.scalar(select(Student.id).where(Student.id == student_id)) is not None
+
+
 async def touch_device(db: AsyncSession, student_id: uuid.UUID, browser_key: str) -> None:
     """Record that this device is in use, if it is a registered one."""
     now = datetime.now(UTC)

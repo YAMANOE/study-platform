@@ -45,7 +45,16 @@ export type Book = {
   kind: "student_book" | "workbook"
   grade: number
   semester: number
+  page_count: number
+  /** The first and the last page that can be opened, with gaps between them. */
+  pages_available: [number, number]
+  pages_prepared: number
   review_status: ReviewStatus
+}
+
+export type PreparedPage = {
+  page: number
+  printed_page_number: string | null
 }
 
 export type Lesson = {
@@ -81,11 +90,7 @@ export type BookElement = {
   /** `"unsettled"` when the reader could not settle something, else null. */
   unresolved?: string | null
   solution?: Solution | null
-  /**
-   * The two below are not in the contract yet, because nothing has been
-   * prepared. The page shows each of them only when it arrives.
-   */
-  hints?: string[] | null
+  /** Not in the contract yet: the page shows it only when it arrives. */
   meaning?: string | null
 }
 
@@ -183,9 +188,44 @@ export type ReplacedSheet = {
 }
 export type ArchivedSheet = {
   id: string
+  saved_at: string
   archived_at: string
   /** Later than `archived_at` while the student goes on from it. */
   restored_at: string | null
+}
+
+export type HintList = {
+  activity_id: string
+  /** How many the question has: 2, or 0. */
+  prepared: number
+  /** The ones this student asked for. */
+  opened: { level: number; text: string }[]
+}
+
+/** Where the student stopped in one book (D54). */
+export type PlaceInBook = {
+  book_id: string
+  page: number
+  /** What was open there: an example or a question, and how (D121). */
+  activity_id: string | null
+  view: "question" | "explanation" | "sheet" | null
+}
+export type StoredPlace = PlaceInBook & {
+  printed_page_number: string | null
+  lesson_name: string | null
+}
+
+/** What was recorded of the student's work. It says nothing about mastery. */
+export type ActivityWork = {
+  activity_id: string
+  page: number
+  kind: "example" | "question"
+  label: string | null
+  number: string | null
+  explanation: "opened" | "finished" | null
+  hints_opened: number
+  solution_opened: boolean
+  sheet_written: boolean
 }
 
 /** `status` is 0 when no answer arrived at all. */
@@ -263,6 +303,11 @@ export async function getBooks() {
 export async function getLessons(bookId: string) {
   const path = `/library/books/${encodeURIComponent(bookId)}/lessons`
   return (await request<{ lessons: Lesson[] }>(path)).lessons
+}
+
+export async function getPreparedPages(bookId: string) {
+  const path = `/library/books/${encodeURIComponent(bookId)}/pages`
+  return (await request<{ pages: PreparedPage[] }>(path)).pages
 }
 
 export async function getBookPage(bookId: string, page: number) {
@@ -347,6 +392,36 @@ export async function getArchivedSheets(id: string) {
   const path = `/practice/sheet/archived?${activity(id)}`
   return (await request<{ archived_sheets: ArchivedSheet[] }>(path))
     .archived_sheets
+}
+
+export function getHints(id: string) {
+  return request<HintList>(`/practice/hints?${activity(id)}`)
+}
+
+export function openHint(id: string, level: number, operationId: string) {
+  const body = JSON.stringify({ activity_id: id, level })
+  return write<HintList>("POST", "/practice/hints/open", body, operationId)
+}
+
+export function postSolutionsOpened(body: string, operationId: string) {
+  const path = "/practice/solutions/opened"
+  return write("POST", path, body, operationId, { keepalive: true })
+}
+
+export async function getBookPlaces() {
+  const path = "/practice/book-places"
+  return (await request<{ places: StoredPlace[] }>(path)).places
+}
+
+export function putBookPlace(body: string, operationId: string) {
+  const init = { keepalive: true }
+  return write("PUT", "/practice/book-place", body, operationId, init)
+}
+
+export async function getLessonWork(bookId: string, firstPage: number) {
+  const book = encodeURIComponent(bookId)
+  const path = `/practice/lesson-work?book=${book}&first_page=${firstPage}`
+  return (await request<{ activities: ActivityWork[] }>(path)).activities
 }
 
 /** Registers this browser. The server recognises it by a cookie. */

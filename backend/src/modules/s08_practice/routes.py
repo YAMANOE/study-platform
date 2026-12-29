@@ -6,13 +6,21 @@ from fastapi import APIRouter, Query, Response
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.bodies import route_with_body_limit
 from ..common.operations import OperationIdDep
+from ..common.pagination import MAX_INTEGER_ID
 from ..s01_identity.student.routes import CurrentStudentDep
-from . import service
+from . import hints, lessons, service
 from .constants import SHEET_MAX_BYTES
 from .exceptions import SheetTooLargeError
 from .schemas import (
     ActivityId,
     ArchivedSheetList,
+    BookId,
+    HintList,
+    HintOpen,
+    LessonWork,
+    PlaceList,
+    PlaceRead,
+    PlaceWrite,
     PositionRead,
     PositionWrite,
     RejectedCopyRead,
@@ -22,6 +30,8 @@ from .schemas import (
     SheetRestore,
     SheetSaved,
     SheetWrite,
+    SolutionsOpened,
+    SolutionsRecorded,
 )
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
@@ -138,3 +148,79 @@ async def restore_sheet(
 )
 async def read_rejected_copy(copy_id: uuid.UUID, caller: CurrentStudentDep, db: AsyncSessionDep) -> RejectedCopyRead:
     return await service.read_rejected_copy(db, caller.student.id, copy_id)
+
+
+@router.get("/hints", summary="Read the hints I opened on a question", responses={404: {"description": "No such activity"}})
+async def read_hints(activity_id: ActivityQuery, caller: CurrentStudentDep, db: AsyncSessionDep) -> HintList:
+    """How many there are, and the text of the opened ones alone."""
+    return await hints.read_hints(db, caller.student.id, activity_id)
+
+
+@router.post(
+    "/hints/open",
+    response_model=HintList,
+    summary="Open the next hint",
+    responses={
+        **BAD_OPERATION,
+        404: {"description": "No such activity, or no hints prepared for it"},
+        409: {"description": "The second before the first, or operation id reused with different content"},
+    },
+)
+async def open_hint(asked: HintOpen, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep) -> Response:
+    """One at a time, two at most, and only when the student asks (D93, D96)."""
+    return (await hints.open_hint(db, caller.student.id, operation_id, asked)).as_response()
+
+
+@router.post(
+    "/solutions/opened",
+    response_model=SolutionsRecorded,
+    summary="Record that I had solutions shown",
+    responses={
+        **BAD_OPERATION,
+        404: {"description": "One of the questions has no solution"},
+        409: {"description": "Operation id reused with different content"},
+    },
+)
+async def record_solutions(
+    asked: SolutionsOpened, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep
+) -> Response:
+    """Opening a solution is no proof of weakness (D100)."""
+    return (await hints.record_solutions(db, caller.student.id, operation_id, asked)).as_response()
+
+
+@router.get("/book-places", summary="List where I stopped in each book")
+async def list_places(caller: CurrentStudentDep, db: AsyncSessionDep) -> PlaceList:
+    """The last book read comes first."""
+    return await lessons.list_places(db, caller.student.id)
+
+
+@router.put(
+    "/book-place",
+    response_model=PlaceRead,
+    summary="Save where I am in a book",
+    responses={
+        **BAD_OPERATION,
+        404: {"description": "No such book, page or activity"},
+        409: {"description": "Operation id reused with different content"},
+    },
+)
+async def save_place(
+    asked: PlaceWrite, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep
+) -> Response:
+    """Each book keeps its own (D54)."""
+    return (await lessons.save_place(db, caller.student.id, operation_id, asked)).as_response()
+
+
+@router.get(
+    "/lesson-work",
+    summary="Read what I did in a lesson",
+    responses={404: {"description": "No such book, or no lesson that starts on this page"}},
+)
+async def read_lesson_work(
+    book_id: Annotated[BookId, Query(alias="book")],
+    first_page: Annotated[int, Query(ge=1, le=MAX_INTEGER_ID, description="The lesson's first sheet in the PDF")],
+    caller: CurrentStudentDep,
+    db: AsyncSessionDep,
+) -> LessonWork:
+    """For the page at the lesson's end (D120). It holds no mastery, which only corrected work can show."""
+    return await lessons.read_lesson_work(db, caller.student.id, book_id, first_page)

@@ -57,7 +57,7 @@ async function picture(page: Page, name: string) {
   })
 }
 
-test("my subjects: two books, and a lesson opens its first page", async ({
+test("a lesson of the index opens its first page, with nothing from outside", async ({
   page,
   baseURL,
 }) => {
@@ -67,16 +67,8 @@ test("my subjects: two books, and a lesson opens its first page", async ({
     if (!url.startsWith(`${baseURL}/`) && !url.startsWith("data:"))
       outside.push(url)
   })
-  await openBook(page, "/subjects")
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-    "الرياضيات · كتاب الطالب",
-    "الرياضيات · كتاب التمارين",
-  ])
-  await expect(page.getByText("لم يُجهَّز درس من هذا الكتاب بعد.")).toBeVisible()
-  await expect(page.getByRole("link", { name: "درس ناقص" })).toHaveCount(0)
-  await picture(page, "subjects")
-
-  await page.getByRole("link", { name: "درس تجريبي" }).click()
+  await openBook(page, "/subjects/12/الرياضيات")
+  await page.getByRole("link", { name: /^درس تجريبي/ }).click()
   await expect(page).toHaveURL("/book/TEST_SE1/1")
   await expect(
     page.getByRole("heading", { level: 1, name: "درس تجريبي" }),
@@ -373,19 +365,6 @@ test("a solution stays blurred until it is asked for", async ({ page }) => {
   await expect(solution.locator(".katex").first()).toBeVisible()
   await picture(page, "solution-shown")
 
-  // Two hints at most, each when asked for (D96).
-  const hints = panel(page).locator("[data-hint]")
-  await expect(hints).toHaveCount(0)
-  await panel(page)
-    .getByRole("button", { name: "التلميح", exact: true })
-    .click()
-  await expect(hints).toHaveCount(1)
-  await panel(page)
-    .getByRole("button", { name: "التلميح الثاني والأخير" })
-    .click()
-  await expect(hints).toHaveCount(2)
-  await expect(page.getByText("تلميح لا يظهر")).toHaveCount(0)
-
   // Another question starts blurred again, with the guide's answer first.
   await spot(page, "السؤال 2").click()
   await expect(solution).toHaveCSS("filter", "blur(9px)")
@@ -614,9 +593,9 @@ test("missing pages and books, a lost connection, and signed out", async ({
   await page.goto("/book/NOTHING/1")
   await expect(title).toHaveText("هذا الكتاب غير موجود")
 
-  await page.goto("/subjects")
+  await page.goto("/subjects/12/الرياضيات")
   await page.route("**/pages/1", (route) => route.abort())
-  await page.getByRole("link", { name: "درس تجريبي" }).click()
+  await page.getByRole("link", { name: /^درس تجريبي/ }).click()
   await expect(title).toHaveText("لم تُفتح الصفحة")
   await expect(page.getByRole("alert").last()).toHaveText(/لم يصل الطلب/)
   await page.unroute("**/pages/1")

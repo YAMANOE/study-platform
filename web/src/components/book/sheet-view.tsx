@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query"
+import type * as React from "react"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { flushSync } from "react-dom"
 
 import { Failed, type FromVideo, Loading } from "@/components/book/full-screen"
+import { Hints } from "@/components/book/hints"
 import { PrintedRegion } from "@/components/book/page-image"
 import { SolutionSheet } from "@/components/mathlab"
 import { Button } from "@/components/ui/button"
+import type { ArchivedSheet } from "@/lib/api"
 import type { Reading } from "@/lib/library"
 import {
   linesAt,
@@ -14,6 +17,7 @@ import {
   type SheetKeeper,
   type writtenSteps,
 } from "@/lib/practice"
+import { dayAndTime } from "@/lib/utils"
 import { apiErrorMessage, refusedSheet } from "@/lib/validation"
 
 /** MathLab on the whole screen, with the student's own saved work in it. */
@@ -50,6 +54,7 @@ export function SheetView({
   const question = from
     ? questionOf(from.explanation)
     : reading.questionText(pageId)
+  const placed = reading.get(pageId)
   return (
     <>
       <Figures id={pageId} reading={reading} />
@@ -58,6 +63,17 @@ export function SheetView({
         id={id}
         question={question || reading.questionText(pageId)}
         from={from}
+        hints={
+          placed &&
+          !reading.isExample(pageId) && (
+            <Hints
+              id={pageId}
+              original={
+                <PrintedRegion page={placed.page} box={placed.element.bbox} />
+              }
+            />
+          )
+        }
       />
     </>
   )
@@ -69,6 +85,7 @@ function OpenedSheet({
   id,
   question,
   from,
+  hints,
 }: {
   keeper: SheetKeeper
   /** The student asked for a clean sheet, and this is it. */
@@ -76,6 +93,8 @@ function OpenedSheet({
   id: string
   question: string
   from?: FromVideo
+  /** Here too, because this is where the student is trying (D93). */
+  hints: React.ReactNode
 }) {
   const { outbox } = keeper
   const state = useSyncExternalStore(outbox.watch, () => outbox.state)
@@ -189,20 +208,21 @@ function OpenedSheet({
               </Button>
             )}
           </div>
-        ) : keeper.previousId && !asked.leaving ? (
-          <p className="flex flex-wrap items-center gap-x-3">
-            {!draft && "ورقة جديدة. "}حلّك السابق محفوظ.
-            <Button
-              variant="quiet"
-              onClick={() => replace(() => keeper.backToPrevious())}
-            >
-              ارجع لحلّي السابق
-            </Button>
-          </p>
+        ) : keeper.previous.length > 0 && !asked.leaving ? (
+          <PreviousSheets
+            key={turn}
+            fresh={!draft}
+            sheets={keeper.previous}
+            onOpen={(id) => replace(() => keeper.backTo(id))}
+          />
         ) : null}
         {!!asked.error && <p role="alert">{apiErrorMessage(asked.error)}</p>}
       </div>
       <div data-sheet className="min-h-0 flex-1 overflow-y-auto">
+        {/* They scroll away with the question, and leave the paper its room. */}
+        <div className="mx-auto w-full max-w-160 px-4 pt-2 empty:hidden">
+          {hints}
+        </div>
         {asked.leaving ? (
           <Loading />
         ) : (
@@ -220,6 +240,62 @@ function OpenedSheet({
           />
         )}
       </div>
+    </>
+  )
+}
+
+/** The last sheet put away in one tap, and all of them when there are more. */
+function PreviousSheets({
+  fresh,
+  sheets,
+  onOpen,
+}: {
+  /** The sheet on the screen is a clean one. */
+  fresh: boolean
+  sheets: ArchivedSheet[]
+  onOpen: (id: string) => void
+}) {
+  const [listed, setListed] = useState(false)
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <p>{fresh && "ورقة جديدة. "}حلّك السابق محفوظ.</p>
+        <Button variant="quiet" onClick={() => onOpen(sheets[0].id)}>
+          ارجع لحلّي السابق
+        </Button>
+        {sheets.length > 1 && (
+          <Button
+            variant="quiet"
+            aria-expanded={listed}
+            onClick={() => setListed(!listed)}
+          >
+            كل أوراقي السابقة
+          </Button>
+        )}
+      </div>
+      {listed && (
+        <div className="pb-2">
+          <p className="text-meta text-ink-secondary">
+            اختر ورقة لتفتحها. الورقة المفتوحة الآن تبقى محفوظة مع أوراقك.
+          </p>
+          <ul
+            aria-label="كل أوراقي السابقة"
+            className="mt-1 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto"
+          >
+            {sheets.map(({ id, saved_at }) => (
+              <li key={id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(id)}
+                  className="min-h-11 w-full rounded-task bg-brand-tint px-3.5 text-start text-body text-brand-link active:text-brand-pressed"
+                >
+                  ورقة {dayAndTime(saved_at)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </>
   )
 }

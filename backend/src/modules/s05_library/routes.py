@@ -9,7 +9,7 @@ from ..common.pagination import MAX_INTEGER_ID
 from ..s01_identity.student.routes import get_current_student
 from . import explanation, service
 from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
-from .schemas import BookList, ExplanationRead, LessonList, PageRead
+from .schemas import BookList, ExplanationRead, LessonList, PageRead, PreparedPageList
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 NO_BOOK: dict[int | str, dict[str, Any]] = {404: {"description": "No such book"}}
@@ -42,6 +42,12 @@ async def list_books(db: AsyncSessionDep) -> BookList:
 async def list_lessons(book_id: BookIdDep, db: AsyncSessionDep) -> LessonList:
     """The lessons the prepared pages name."""
     return await service.list_lessons(db, book_id)
+
+
+@router.get("/books/{book_id}/pages", summary="List a book's prepared pages", responses=NO_BOOK)
+async def list_pages(book_id: BookIdDep, db: AsyncSessionDep) -> PreparedPageList:
+    """Which pages can be opened, and the number printed on each: a student knows a page by that one (D121)."""
+    return await service.list_pages(db, book_id)
 
 
 @router.get("/books/{book_id}/pages/{page}", summary="Read a page", responses=NO_PAGE, response_model_exclude_unset=True)
