@@ -1,10 +1,13 @@
 """Load page records and page images into the library.
 
-    uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE
+    uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE [--solutions FILE]
 
 It stands in for the approved release S07 will send (D200) until S07 exists, so every page it writes is
 ``unreviewed``. ``FILE`` is a JSON list with one ``BookMeta`` per book. The image of a page is
 ``BOOK-pNNN.png`` in the pages directory, as ``tools/extract_pages.py`` names it.
+
+The solutions file is optional: a JSON object from question id to ``schemas.Solution``. A question it does not name keeps
+the solution it has.
 
 Everything is checked before anything is written, and one transaction holds the whole load.
 """
@@ -30,18 +33,22 @@ from ..common.events import record_event
 from ..common.schemas import refuse_unencodable_text
 from ..s06_content_prep.page_record import PageRecord
 from .constants import (
+    ACTIVITY_ID_MAX_LENGTH,
+    ACTIVITY_ID_PATTERN,
     BOOK_ID_MAX_LENGTH,
     BOOK_ID_PATTERN,
     BOOK_PUBLISHED,
     CURRICULUM_VERSION_MAX_LENGTH,
     PAGE_PUBLISHED,
     PRINTED_NUMBER_MAX_LENGTH,
+    SOLUTION_PUBLISHED,
     TITLE_MAX_LENGTH,
     UNREVIEWED,
 )
 from .exceptions import LoadError
 from .ledger import LEDGER
-from .models import BookEdition, BookPage
+from .models import BookEdition, BookPage, QuestionSolution
+from .schemas import Solution
 from .storage import PageImage, read_png, store_image
 
 
@@ -68,6 +75,9 @@ class LoadReport:
     pages_added: int = 0
     pages_replaced: int = 0
     pages_unchanged: int = 0
+    solutions_added: int = 0
+    solutions_replaced: int = 0
+    solutions_unchanged: int = 0
 
 
 @dataclass(frozen=True)
@@ -112,19 +122,35 @@ def _read_page(path: Path, pages: Path, books: dict[str, BookMeta]) -> _Page:
     except (OSError, ValueError) as error:
         raise LoadError(f"{path.name}: {error}") from error
 
-    canonical = json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-
     return _Page(
         book_id=book.id,
         pdf_page=source.pdf_page_index,
         printed_page_number=source.printed_page_number,
         record=record,
-        record_hash=hashlib.sha256(canonical.encode()).hexdigest(),
+        record_hash=_hash_of(record),
         image=image,
     )
 
 
-async def load(db: AsyncSession, *, records: Path, pages: Path, book_meta: Path, storage: Path) -> LoadReport:
+def _hash_of(content: dict[str, Any]) -> str:
+    canonical = json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+QuestionId = Annotated[str, Field(pattern=ACTIVITY_ID_PATTERN, max_length=ACTIVITY_ID_MAX_LENGTH)]
+
+
+def _read_solutions(path: Path) -> dict[str, Solution]:
+    try:
+        return TypeAdapter(dict[QuestionId, Solution]).validate_json(path.read_bytes())
+    except (OSError, ValidationError) as error:
+        raise LoadError(f"{path.name}: {error}") from error
+
+
+async def load(
+    db: AsyncSession, *, records: Path, pages: Path, book_meta: Path, storage: Path, solutions: Path | None = None
+) -> LoadReport:
     """Validate the files, store the images and write the rows, then commit.
 
     A page whose record and image are already there is left alone. One that differs is replaced, goes back to
@@ -140,6 +166,8 @@ async def load(db: AsyncSession, *, records: Path, pages: Path, book_meta: Path,
     if len({(page.book_id, page.pdf_page) for page in read}) != len(read):
         raise LoadError("two records are for the same page")
 
+    solved = _read_solutions(solutions) if solutions is not None else {}
+
     for page in read:
         store_image(storage, page.image)
 
@@ -152,6 +180,9 @@ async def load(db: AsyncSession, *, records: Path, pages: Path, book_meta: Path,
         await db.flush()
         for page in read:
             await _write_page(db, page, report)
+        await db.flush()
+        for question_id, solution in solved.items():
+            await _write_solution(db, question_id, solution, report)
         await db.commit()
     except BaseException:
         await db.rollback()
@@ -213,6 +244,38 @@ async def _write_page(db: AsyncSession, page: _Page, report: LoadReport) -> None
     await record_event(db, LEDGER, PAGE_PUBLISHED, record_id=record_id, record_version=row.version)
 
 
+async def _write_solution(db: AsyncSession, question_id: str, solution: Solution, report: LoadReport) -> None:
+    book_id, sheet, _ = question_id.split("/")
+    pdf_page = int(sheet[1:])
+    page = await db.get(BookPage, (book_id, pdf_page))
+    elements = {element["id"]: element for element in page.record["elements"]} if page is not None else {}
+    if question_id not in elements or elements[question_id]["type"] != "question":
+        raise LoadError(f"a solution is for {question_id}, which is not a question of a loaded page")
+    if any(element["type"] == "solution_step" and element["parent_id"] == question_id for element in elements.values()):
+        raise LoadError(f"a solution is for {question_id}, which the book itself solves (D253)")
+
+    content = solution.model_dump(mode="json")
+    content_hash = _hash_of(content)
+    row = await db.scalar(select(QuestionSolution).where(QuestionSolution.activity_id == question_id))
+    if row is None:
+        row = QuestionSolution(
+            activity_id=question_id, book_id=book_id, pdf_page=pdf_page, content=content, content_hash=content_hash
+        )
+        db.add(row)
+        report.solutions_added += 1
+    elif row.content_hash == content_hash:
+        report.solutions_unchanged += 1
+        return
+    else:
+        row.content = content
+        row.content_hash = content_hash
+        row.version += 1
+        row.updated_at = datetime.now(UTC)
+        report.solutions_replaced += 1
+
+    await record_event(db, LEDGER, SOLUTION_PUBLISHED, record_id=row.id, record_version=row.version)
+
+
 async def _run(arguments: argparse.Namespace) -> LoadReport:
     try:
         async with local_session() as db:
@@ -222,6 +285,7 @@ async def _run(arguments: argparse.Namespace) -> LoadReport:
                 pages=arguments.pages,
                 book_meta=arguments.book_meta,
                 storage=settings.LIBRARY_STORAGE_DIR,
+                solutions=arguments.solutions,
             )
     finally:
         await dispose_engine()
@@ -232,6 +296,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--records", type=Path, required=True, help="directory of page records (*.json)")
     parser.add_argument("--pages", type=Path, required=True, help="directory of page images (BOOK-pNNN.png)")
     parser.add_argument("--book-meta", type=Path, required=True, help="JSON list describing the books")
+    parser.add_argument("--solutions", type=Path, help="JSON object from question id to its solution")
 
     try:
         report = asyncio.run(_run(parser.parse_args(argv)))
@@ -241,7 +306,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(
         f"Books: {report.books_added} added, {report.books_changed} changed, {report.books_unchanged} unchanged. "
-        f"Pages: {report.pages_added} added, {report.pages_replaced} replaced, {report.pages_unchanged} unchanged."
+        f"Pages: {report.pages_added} added, {report.pages_replaced} replaced, {report.pages_unchanged} unchanged. "
+        f"Solutions: {report.solutions_added} added, {report.solutions_replaced} replaced, "
+        f"{report.solutions_unchanged} unchanged."
     )
     return 0
 

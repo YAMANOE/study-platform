@@ -5,7 +5,8 @@ feature chooses the client-facing message by setting ``public_detail`` on its ow
 subclass, so the mapping never has to name a feature's errors.
 """
 
-from typing import ClassVar
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 
 class DomainError(Exception):
@@ -14,6 +15,8 @@ class DomainError(Exception):
     public_detail: ClassVar[str | None] = None
     code: ClassVar[str | None] = None
     """A stable name for the failure, sent beside ``detail`` so a client never matches on the sentence."""
+    extra: Mapping[str, Any] = {}
+    """More fields for the answer, set on the instance. Only what this caller may read, as plain JSON values."""
 
 
 class BadRequestError(DomainError):
@@ -36,6 +39,12 @@ class ResourceExistsError(DomainError):
 
 class ValidationError(DomainError):
     """Raised when data validation fails."""
+
+    pass
+
+
+class ContentTooLargeError(DomainError):
+    """Raised when a request's body is larger than its route accepts."""
 
     pass
 

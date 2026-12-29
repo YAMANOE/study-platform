@@ -1,0 +1,120 @@
+# Explanation, MathLab and solution contract
+
+Status: built and running, 2026-12-29 08:30 UTC, on `http://127.0.0.1:8000` (database `platform_night`). Every endpoint and error code below was run with curl on the real lesson, except a loaded solution, which only the automated tests cover with made-up data.
+
+Source decisions: D253 (the owner's ruling of 29 Dec 2026 on the book page), D97 and D98 (solution under the question, from the teacher's book), D104 and D105 (the solution sheet; pause the explanation and continue from that point with everything heard, written and drawn so far), D109 (autosave and sync; a conflict protects both copies), D180 (the board inside the player), D228 (resume position), and the D200 table: S05 owns "روابط الرسم والنص والمثال والشرح", S08 owns "محاولات التدريب وورقة الحل والمسودات والتلميحات".
+
+All paths start with `/api/v1`. A signed-in student session is required. Writes need `X-CSRF-Token` and `Idempotency-Key`, as in `docs/api-auth.md`. Errors have the same shape too; the fields an error adds are named below. Not signed in is 401 without a `code`.
+
+An "activity" is a tappable unit on a book page: a solved example (or one of its numbered questions) or an unsolved question. Its id is the page element id, for example `MT12_SE1/p104/ex1.q1`. Because ids contain `/`, they travel as a query parameter, never in the path. Only `example` and `question` elements are activities: any other id answers 404 `activity_not_found`, and an id of the wrong shape answers 422.
+
+An activity that runs onto the next page has an id on each page. Every endpoint accepts either one, and the `activity_id` in an answer is always the id on the page where it starts, so the student has one position and one sheet whichever page they open it from. Compare with the `activity_id` in the answer, not with the one you sent.
+
+## 1. Explanation: `GET /library/explanation?activity=ID` (S05)
+
+What the full-screen «فيديو الشرح» player plays. The approved product is a teacher's voice with a synchronized board (D180). No voice, persona or video exists yet, so tonight's content is a board-only draft built from the solution steps the book itself prints, with made-up timings. It is always labelled as such.
+
+```json
+{
+  "activity_id": "MT12_SE1/p104/ex1.q1",
+  "status": "board_draft",
+  "not_prepared_reason": null,
+  "version": 1,
+  "review_status": "unreviewed",
+  "duration_ms": 16640,
+  "question": "أجد مشتقة كل اقتران ممّا يأتي: $f(x)=\\cos 2x$",
+  "has_voice": false,
+  "questions": [],
+  "steps": [
+    {"id": "MT12_SE1/p104/ex1.q1.s1", "question_id": "MT12_SE1/p104/ex1.q1", "index": 1, "text": "$f(x)=\\cos 2x$", "reason": "الاقتران المعطى", "unresolved": null, "start_ms": 0, "end_ms": 4800}
+  ],
+  "result": "$-2\\sin 2x$"
+}
+```
+
+(The real answer has 3 steps; one is shown.)
+
+- `status`: `board_draft` (steps from the book, no voice), `published` (reserved for the real thing), `not_prepared`. With `not_prepared`, `not_prepared_reason` says why, `questions` and `steps` are empty and the other fields are null (`has_voice` is false):
+  - `no_steps`: the book prints no steps for it. All unsolved questions today, also those with a loaded solution.
+  - `page_missing`: part of it is on a page that is not prepared. An activity is never shown in part (D200, S05). None in the real lesson; ten in the sample pages of the other books.
+- An example with several numbered questions: asking for the example id returns all its questions' steps in printed order, each step carrying `question_id`, and `questions` lists them: `{"id", "number", "text", "result"}`. The top-level `result` is then null, because each question has its own. Asking for one question id returns only that question, its `question` text being the example's statement followed by its own.
+- An example without numbered questions: `question_id` is null on every step, `questions` is empty.
+- An example that continues on the next page returns the steps of both pages. A question that continues is one entry, under the id it starts with.
+- `question` is null when the book prints no statement above the steps (a worked derivation), or when only the numbered questions have one («مثال 4»).
+- `index` counts the steps in this answer from 1. `step_index` in sections 2 and 3 is this number.
+- `reason` is null when the book prints none. `unresolved` is `"unsettled"` when the reader could not settle the step, as in `docs/api-library.md`: do not present it as certain.
+- `review_status` is `reviewed` only when every page it is built from is (D244).
+- `version` changes when a page of the activity is loaded with new content or the timing rule changes. When a stored position or a sheet's `started_from` names another version, its time no longer fits this explanation (D228).
+- Timing is made up, not measured: a step lasts 3000 ms, plus 150 ms per symbol of `text` (a LaTeX command counts as one), plus 40 ms per character of `reason`, never under 4000 or over 20000 ms. Steps follow each other without gaps.
+
+## 2. Resume position: `PUT /practice/explanation-position` and `GET /practice/explanation-position?activity=ID` (S08)
+
+```json
+{"activity_id": "…", "explanation_version": 1, "position_ms": 12400, "step_index": 2, "client_sequence": 7}
+```
+
+Minimum of D228 for now: the last confirmed position per student, activity and explanation version. A write whose `client_sequence` is not greater than the stored one is refused with 409 `stale_position` and the stored value in the body, under `position`. `PUT` answers 200 with the stored position, which is the same object plus `saved_at`. `GET` returns it, or 404 `no_position`.
+
+- `client_sequence` starts from 1 and belongs to the position, not to the page or the device: read the position first and go on from its `client_sequence`.
+- The position may move backwards. It is the place to return to, not the furthest point.
+- When positions exist for several versions, `GET` answers the highest version.
+- `step_index` is 0 before the first step. `position_ms` is 0 to 86400000; it is not checked against `duration_ms`.
+
+Moving the right to another device, furthest-watched point and mastery are not built yet.
+
+## 3. MathLab sheet: `GET /practice/sheet?activity=ID` and `PUT /practice/sheet` (S08)
+
+One sheet per student and activity.
+
+```json
+{
+  "activity_id": "…",
+  "base_revision": 3,
+  "started_from": {"explanation_version": 1, "position_ms": 12400, "step_index": 2},
+  "strokes": [{"tool": "pen", "points": [{"x": 0.12, "y": 0.30, "p": 0.5}]}],
+  "typed": ["$-2\\sin 2x$"]
+}
+```
+
+- `started_from` is null when the student opened MathLab directly (a clean sheet with the question, D180), and set when the student paused the explanation and chose «بدي أكمّل لحالي» (D104, D253). The lines written on the board up to that point are NOT stored in the sheet: the web rebuilds them from the explanation and `started_from`, so the sheet holds only the student's own work.
+- `PUT` replaces the whole sheet. `base_revision` is 0 for the first save. Any other number when nothing is stored answers 404 `no_sheet`.
+- `x` and `y` are fractions of the sheet's width, so `y` passes 1 on a tall sheet. Accepted: `x` from -1 to 2, `y` from -1 to 100, `p` from 0 to 1. `tool` is `pen` or `eraser`. A stroke has at least one point. Unknown fields are refused with 422.
+- `PUT` answers 200 with `{"revision": 4, "saved_at": "…"}`. If `base_revision` is not the stored revision it answers 409 `sheet_conflict` with the stored sheet under `sheet`, and the server keeps the refused work too (D109: both copies are protected) and names it in the same body as `rejected_copy_id`. The same work refused twice is kept once.
+- `GET /practice/sheet/rejected-copies/{rejected_copy_id}` returns that work: `id`, `activity_id`, `base_revision`, `rejected_at`, `started_from`, `strokes`, `typed`; or 404 `no_rejected_copy`, also for another student's copy.
+- `GET` answers the stored sheet with `revision`, or 404 `no_sheet`.
+- Limits: 2000 strokes, 30000 points over all strokes, 200 typed lines, 1000 characters in a line. Past one: 422 `sheet_limit` with `limit` (`strokes`, `points`, `typed_lines` or `typed_line_length`), `maximum` and `received`. The body is at most 2 MiB (2097152 bytes): past it, 413 `sheet_too_large` with `maximum_bytes`. Round `x`, `y` and `p` to four decimals, or the body limit comes before the point limit.
+- Not built yet: correction («خلصت، صحّحلي»), photo of a paper solution, sync between two devices open at once beyond the conflict rule.
+
+## 4. Solutions under unsolved questions (S05, in the page API)
+
+Each `question` element in `GET /library/books/{book}/pages/{page}` gains:
+
+```json
+"solution": null
+```
+
+or, when a solution has been loaded:
+
+```json
+"solution": {
+  "source": "teacher_guide",
+  "source_reference": "دليل المعلّم، صفحة 87",
+  "result": "$6x\\sec^2 3x^2$",
+  "steps": [{"index": 1, "text": "…", "reason": "…"}],
+  "platform_explanation": null
+}
+```
+
+- `source`: `teacher_guide` (shown as it is written there, D97) or `platform` (steps prepared and checked by the platform, shown apart and labelled «شرح المنصة», D98). When the guide gives only a result, `steps` is empty and `platform_explanation` may carry the platform's steps, a list of the same shape as `steps`.
+- `source_reference` is always there for `teacher_guide` and can be null for `platform`. A solution has a `result`, or `steps`, or both. `reason` can be null.
+- Only `question` elements have the field. A question the book itself solves (inside a solved example) always has null: the loader refuses a solution for it (D253).
+- No teacher's book has been provided yet, so every real question has `solution: null` today. The loader accepts a solutions file so the path can be tested with synthetic data.
+- The solution is sent with the page; the web keeps it blurred until the student asks (D253). This is acceptable for practice. It must NOT be used for the independent exam, which is a different module.
+
+### The solutions file
+
+`--solutions FILE` on the loader (`backend/README.md`): a JSON object from question id to the object above, without unknown fields. It is checked whole before anything is written; the same content again changes nothing, a changed solution replaces the old one with the next version number, and a question the file does not name keeps what it has.
+
+```json
+{"BOOK/p010/q1": {"source": "teacher_guide", "source_reference": "…", "result": "$4$", "steps": [{"index": 1, "text": "$2+2=4$", "reason": "…"}]}}
+```

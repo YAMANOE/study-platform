@@ -96,6 +96,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             content={
                 "detail": http_exception.detail,
                 **({"code": exc.code} if exc.code is not None else {}),
+                **exc.extra,
                 "support_id": support_id,
             },
         )

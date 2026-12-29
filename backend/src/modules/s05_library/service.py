@@ -9,8 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .constants import REVIEWED, UNREVIEWED, UNSETTLED
 from .exceptions import BookNotFoundError, PageNotPreparedError
-from .models import BookEdition, BookPage
-from .schemas import BookList, BookRead, ElementRead, LessonList, LessonRead, PageLesson, PageRead, RelationRead
+from .models import BookEdition, BookPage, QuestionSolution
+from .schemas import (
+    BookList,
+    BookRead,
+    ElementRead,
+    LessonList,
+    LessonRead,
+    PageLesson,
+    PageRead,
+    RelationRead,
+)
 
 COMMON_FIELDS: Mapping[str, None] = dict.fromkeys(
     ("printed_label", "number", "step_number", "reason", "result", "label", "unresolved")
@@ -127,6 +136,12 @@ async def read_page(db: AsyncSession, book_id: str, pdf_page: int, image_url: st
             select(BookPage.pdf_page).where(BookPage.book_id == book_id, BookPage.pdf_page.in_((pdf_page - 1, pdf_page + 1)))
         )
     )
+    solutions = await db.execute(
+        select(QuestionSolution.activity_id, QuestionSolution.content).where(
+            QuestionSolution.book_id == book_id, QuestionSolution.pdf_page == pdf_page
+        )
+    )
+    solution_of = {row.activity_id: row.content for row in solutions}
 
     return PageRead(
         book_id=book_id,
@@ -140,7 +155,8 @@ async def read_page(db: AsyncSession, book_id: str, pdf_page: int, image_url: st
         lesson=_lesson_of_page(pdf_page, page.record["sections"]),
         review_status=page.review_status,
         elements=[
-            _element(element) for element in sorted(page.record["elements"], key=lambda element: element["reading_order"])
+            _element(element, solution_of)
+            for element in sorted(page.record["elements"], key=lambda element: element["reading_order"])
         ],
         relations=[RelationRead(**relation) for relation in page.record["relations"]],
     )
@@ -154,13 +170,15 @@ def _lesson_of_page(pdf_page: int, sections: list[dict[str, Any]]) -> PageLesson
     return PageLesson(**lessons[0].model_dump(include=set(PageLesson.model_fields)))
 
 
-def _element(element: dict[str, Any]) -> ElementRead:
+def _element(element: dict[str, Any], solution_of: Mapping[str, dict[str, Any]]) -> ElementRead:
     shown = {**COMMON_FIELDS, **element}
     if element["type"] == "figure_part" and element["part_kind"] == "label":
         # A printed label is its own name. An axis or a curve has none, and its text can be a row of tick numbers.
         shown["label"] = element["text"] or None
     if element["unresolved"] is not None:
         shown["unresolved"] = UNSETTLED
+    if element["type"] == "question":
+        shown["solution"] = solution_of.get(element["id"])
 
     return ElementRead.model_validate(shown)
 

@@ -1,14 +1,15 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 
 from ...infrastructure.config.settings import settings
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.pagination import MAX_INTEGER_ID
 from ..s01_identity.student.routes import get_current_student
-from . import service
-from .schemas import BookList, LessonList, PageRead
+from . import explanation, service
+from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
+from .schemas import BookList, ExplanationRead, LessonList, PageRead
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 NO_BOOK: dict[int | str, dict[str, Any]] = {404: {"description": "No such book"}}
@@ -18,6 +19,17 @@ router = APIRouter(tags=["Library"], dependencies=[Depends(get_current_student)]
 
 BookIdDep = Annotated[str, Path(description="Book id", examples=["MT12_SE1"])]
 PageDep = Annotated[int, Path(ge=1, le=MAX_INTEGER_ID, description="Order of the sheet in the PDF, starting at 1")]
+
+ActivityIdQuery = Annotated[
+    str,
+    Query(
+        alias="activity",
+        pattern=ACTIVITY_ID_PATTERN,
+        max_length=ACTIVITY_ID_MAX_LENGTH,
+        description="Id of an example or a question on a page",
+        examples=["MT12_SE1/p104/ex1.q1"],
+    ),
+]
 
 
 @router.get("/books", summary="List the books")
@@ -59,3 +71,11 @@ async def read_page_image(book_id: BookIdDep, page: PageDep, request: Request, d
     headers["Content-Encoding"] = "identity"
 
     return FileResponse(settings.LIBRARY_STORAGE_DIR / image.file, media_type="image/png", headers=headers)
+
+
+@router.get(
+    "/explanation", summary="Read an activity's explanation", responses={404: {"description": "No such example or question"}}
+)
+async def read_explanation(activity_id: ActivityIdQuery, db: AsyncSessionDep) -> ExplanationRead:
+    """What the full-screen player shows. Today a board draft: the book's printed steps with made-up times, no voice."""
+    return await explanation.read_explanation(db, activity_id)

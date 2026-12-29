@@ -12,6 +12,7 @@ from ...infrastructure.http_exceptions import (
 )
 from .exceptions import (
     BadRequestError,
+    ContentTooLargeError,
     DomainError,
     PermissionDeniedError,
     PersistenceError,
@@ -32,6 +33,7 @@ EXCEPTION_MAPPING: dict[type[DomainError], Callable[[str], HTTPException]] = {
     ResourceNotFoundError: lambda message: NotFoundException(detail="The requested resource was not found."),
     ResourceExistsError: lambda message: ConflictException(detail="This resource already exists."),
     ValidationError: lambda message: UnprocessableEntityException(detail="The request could not be processed."),
+    ContentTooLargeError: lambda message: HTTPException(status_code=413, detail="The request is too large."),
     PermissionDeniedError: lambda message: ForbiddenException(detail="You don't have permission for this action."),
     PersistenceError: lambda message: HTTPException(status_code=500, detail=GENERIC_ERROR_MESSAGE),
 }

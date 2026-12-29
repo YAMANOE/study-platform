@@ -1,6 +1,7 @@
+import uuid
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, SmallInteger, String
+from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Index, SmallInteger, String, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -8,6 +9,7 @@ from ...infrastructure.database.models import TimestampMixin
 from ...infrastructure.database.session import Base
 from . import SCHEMA
 from .constants import (
+    ACTIVITY_ID_MAX_LENGTH,
     BOOK_ID_MAX_LENGTH,
     CURRICULUM_VERSION_MAX_LENGTH,
     IMAGE_FILE_MAX_LENGTH,
@@ -67,4 +69,24 @@ class BookPage(Base, TimestampMixin):
     record: Mapped[dict[str, Any]] = mapped_column(JSONB)
     record_hash: Mapped[str] = mapped_column(String(SHA256_LENGTH))
     review_status: Mapped[str] = mapped_column(String(20), default=UNREVIEWED)
+    version: Mapped[int] = mapped_column(default=1)
+
+
+class QuestionSolution(Base, TimestampMixin):
+    """The solution of a question the book leaves unsolved, from the teacher's book or the platform (D97, D98)."""
+
+    __tablename__ = "question_solution"
+    __table_args__ = (
+        ForeignKeyConstraint(["book_id", "pdf_page"], [f"{SCHEMA}.book_page.book_id", f"{SCHEMA}.book_page.pdf_page"]),
+        Index("ix_question_solution_page", "book_id", "pdf_page"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default_factory=uuid.uuid4, init=False)
+    activity_id: Mapped[str] = mapped_column(String(ACTIVITY_ID_MAX_LENGTH), unique=True)
+    book_id: Mapped[str] = mapped_column(String(BOOK_ID_MAX_LENGTH))
+    pdf_page: Mapped[int]
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    """A ``schemas.Solution``."""
+    content_hash: Mapped[str] = mapped_column(String(SHA256_LENGTH))
     version: Mapped[int] = mapped_column(default=1)

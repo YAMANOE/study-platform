@@ -124,6 +124,8 @@ Sent only on the types that have them:
 
 Never returned to the student: anchor lists, text-layer strings, source line numbers, how a position was found, the reader's name and notes. A new field in the page record stays unsent until `ElementRead` names it.
 
+Since D253, each `question` element also carries `solution` (null today for every real question). Its shape and rules are in `docs/api-practice.md`, section 4.
+
 ## `GET /library/books/{book_id}/pages/{page}/image`
 
 The original page as `image/png`, untouched (D45). `Cache-Control: private, no-cache` with an `ETag`: the browser may keep the image but asks again before each use, and gets 304 without a body when it is the same. After signing out it gets 401. 404 `page_not_prepared` when there is no record for that page.

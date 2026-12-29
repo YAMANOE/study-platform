@@ -1,8 +1,10 @@
 """What the library answers. ``docs/api-library.md`` is the contract."""
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ..common.schemas import EncodableText
 
 ReviewStatus = Literal["unreviewed", "reviewed"]
 
@@ -39,6 +41,44 @@ class LessonRead(PageLesson):
 
 class LessonList(BaseModel):
     lessons: list[LessonRead]
+
+
+Printed = Annotated[str, Field(min_length=1)]
+
+
+class SolutionStep(EncodableText):
+    model_config = ConfigDict(extra="forbid")
+
+    index: Annotated[int, Field(ge=1)]
+    text: Printed
+    reason: Printed | None = None
+
+
+class Solution(EncodableText):
+    """The solution shown under an unsolved question: what the loader accepts, stores and the page sends."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["teacher_guide", "platform"]
+    source_reference: Printed | None = None
+    result: Printed | None = None
+    steps: list[SolutionStep] = []
+    platform_explanation: list[SolutionStep] | None = None
+    """The platform's own steps beside a guide that gives less, shown apart and never as the guide's (D98)."""
+
+    @model_validator(mode="after")
+    def _holds_together(self) -> Self:
+        if self.result is None and not self.steps:
+            raise ValueError("a solution needs a result or steps")
+        if self.source == "teacher_guide" and self.source_reference is None:
+            raise ValueError("a teacher's guide solution names its place in the guide")
+        if self.source == "platform" and self.platform_explanation is not None:
+            raise ValueError("the steps of a platform solution belong in steps")
+        for steps in (self.steps, self.platform_explanation or []):
+            if [step.index for step in steps] != list(range(1, len(steps) + 1)):
+                raise ValueError("steps are numbered from 1 without gaps")
+
+        return self
 
 
 class ElementRead(BaseModel):
@@ -101,6 +141,8 @@ class ElementRead(BaseModel):
     reason_bbox: tuple[float, float, float, float] | None = None
     # practice
     shared_content: list[str] | None = None
+    # question
+    solution: Solution | None = None
 
 
 class RelationRead(BaseModel):
@@ -122,3 +164,41 @@ class PageRead(BaseModel):
     review_status: ReviewStatus
     elements: list[ElementRead]
     relations: list[RelationRead]
+
+
+class ExplanationQuestion(BaseModel):
+    """A numbered question of the activity, as printed."""
+
+    id: str
+    number: str | None
+    text: str
+    result: str | None
+
+
+class ExplanationStep(BaseModel):
+    """A step the book prints, with the reason it prints beside it."""
+
+    id: str
+    question_id: str | None
+    """The question it solves. Null when the example has no numbered questions."""
+    index: int
+    text: str
+    reason: str | None
+    unresolved: str | None
+    start_ms: int
+    end_ms: int
+
+
+class ExplanationRead(BaseModel):
+    activity_id: str
+    """Where the activity starts: the id its position and its sheet are kept under."""
+    status: Literal["board_draft", "published", "not_prepared"]
+    not_prepared_reason: Literal["no_steps", "page_missing"] | None = None
+    version: int | None = None
+    review_status: ReviewStatus | None = None
+    duration_ms: int | None = None
+    question: str | None = None
+    has_voice: bool = False
+    questions: list[ExplanationQuestion] = []
+    steps: list[ExplanationStep] = []
+    result: str | None = None
