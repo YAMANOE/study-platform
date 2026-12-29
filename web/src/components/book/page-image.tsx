@@ -21,7 +21,8 @@ export function PageRegion({
   const height = y1 - y0
   return (
     <div
-      className={cn("relative overflow-hidden", className)}
+      // Clipped and not hidden: a focus inside must never scroll the print.
+      className={cn("relative isolate overflow-clip", className)}
       style={{
         aspectRatio: `${width * page.width} / ${height * page.height}`,
       }}

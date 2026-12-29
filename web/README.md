@@ -1,6 +1,6 @@
 # واجهة الطالب
 
-React 19 وVite وTailwind CSS 4 بنظام التصميم «سماء» (`docs/DESIGN.md`). عقد الدخول في `docs/api-auth.md`، وعقد الكتب في `docs/api-library.md`.
+React 19 وVite وTailwind CSS 4 بنظام التصميم «سماء» (`docs/DESIGN.md`). عقد الدخول في `docs/api-auth.md`، وعقد الكتب في `docs/api-library.md`، وعقد الشرح وMathLab في `docs/api-practice.md`.
 
 ```bash
 bun install
@@ -18,5 +18,7 @@ bun run dev      # http://localhost:5173 ويحوّل /api إلى http://localho
 كل الألوان والأحجام والزوايا في `src/index.css`. الأصناف خارجها لا تعمل عن قصد (D252).
 الإعدادات في `.env.example`.
 
-صفحة الكتاب في `src/components/book` على المسار `/book/$bookId/$page`، و`?open=ex1.q1` يفتح موضعًا بعينه.
-اختباراتها على كتاب مصنوع في `tests/synthetic-book.mjs`. لا تضع صفحة أو نصًا من كتاب حقيقي في المستودع.
+صفحة الكتاب في `src/components/book` على المسار `/book/$bookId/$page`. و`?open=pr1.a` يفتح سؤالًا في مكانه، و`?video=ex1` يفتح شرحه، و`?mathlab=ex1` يفتح ورقته بملء الشاشة (D253).
+الحفظ وقواعد التعارض في `src/lib/practice.ts`، وMathLab نفسها في `src/components/mathlab`.
+اختباراتها على كتاب مصنوع في `tests/synthetic-book.mjs`. و`tests/book-mathlab.spec.ts` يعمل على نسخة تُبنى بـ`--mode double`، تحلّ فيها `tests/sheet-double.tsx` محل MathLab وتعرض ما وصلها.
+لتشغيل اختبارين معًا أعطِ كلًّا منهما `WEB_PORT` و`STUB_PORT` و`TEST_DIST` و`TEST_MODE` خاصة به. لا تضع صفحة أو نصًا من كتاب حقيقي في المستودع.

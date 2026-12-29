@@ -16,6 +16,7 @@ import { Route as StudentIndexRouteImport } from './routes/_student/index'
 import { Route as StudentDevicesRouteImport } from './routes/_student/devices'
 import { Route as StudentProgressRouteImport } from './routes/_student/progress'
 import { Route as StudentSubjectsRouteImport } from './routes/_student/subjects'
+import { Route as DevMathlabRouteImport } from './routes/dev.mathlab'
 import { Route as StudentBookBookIdPageRouteImport } from './routes/_student/book.$bookId.$page'
 
 const StudentRoute = StudentRouteImport.update({
@@ -52,6 +53,11 @@ const StudentSubjectsRoute = StudentSubjectsRouteImport.update({
   path: '/subjects',
   getParentRoute: () => StudentRoute,
 } as any)
+const DevMathlabRoute = DevMathlabRouteImport.update({
+  id: '/dev/mathlab',
+  path: '/dev/mathlab',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StudentBookBookIdPageRoute = StudentBookBookIdPageRouteImport.update({
   id: '/book/$bookId/$page',
   path: '/book/$bookId/$page',
@@ -65,6 +71,7 @@ export interface FileRoutesByFullPath {
   '/devices': typeof StudentDevicesRoute
   '/progress': typeof StudentProgressRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/dev/mathlab': typeof DevMathlabRoute
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
 }
 export interface FileRoutesByTo {
@@ -73,6 +80,7 @@ export interface FileRoutesByTo {
   '/devices': typeof StudentDevicesRoute
   '/progress': typeof StudentProgressRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/dev/mathlab': typeof DevMathlabRoute
   '/': typeof StudentIndexRoute
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
 }
@@ -84,6 +92,7 @@ export interface FileRoutesById {
   '/_student/devices': typeof StudentDevicesRoute
   '/_student/progress': typeof StudentProgressRoute
   '/_student/subjects': typeof StudentSubjectsRoute
+  '/dev/mathlab': typeof DevMathlabRoute
   '/_student/': typeof StudentIndexRoute
   '/_student/book/$bookId/$page': typeof StudentBookBookIdPageRoute
 }
@@ -96,6 +105,7 @@ export interface FileRouteTypes {
     | '/devices'
     | '/progress'
     | '/subjects'
+    | '/dev/mathlab'
     | '/book/$bookId/$page'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -104,6 +114,7 @@ export interface FileRouteTypes {
     | '/devices'
     | '/progress'
     | '/subjects'
+    | '/dev/mathlab'
     | '/'
     | '/book/$bookId/$page'
   id:
@@ -114,6 +125,7 @@ export interface FileRouteTypes {
     | '/_student/devices'
     | '/_student/progress'
     | '/_student/subjects'
+    | '/dev/mathlab'
     | '/_student/'
     | '/_student/book/$bookId/$page'
   fileRoutesById: FileRoutesById
@@ -122,6 +134,7 @@ export interface RootRouteChildren {
   StudentRoute: typeof StudentRouteWithChildren
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
+  DevMathlabRoute: typeof DevMathlabRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -175,6 +188,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentSubjectsRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/dev/mathlab': {
+      id: '/dev/mathlab'
+      path: '/dev/mathlab'
+      fullPath: '/dev/mathlab'
+      preLoaderRoute: typeof DevMathlabRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_student/book/$bookId/$page': {
       id: '/_student/book/$bookId/$page'
       path: '/book/$bookId/$page'
@@ -208,6 +228,7 @@ const rootRouteChildren: RootRouteChildren = {
   StudentRoute: StudentRouteWithChildren,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
+  DevMathlabRoute: DevMathlabRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

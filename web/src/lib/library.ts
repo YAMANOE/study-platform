@@ -131,10 +131,9 @@ export class Reading {
       .filter((one) => one !== undefined)
   }
 
-  steps(id: string) {
-    return this.parts(id).flatMap(({ element }) =>
-      this.childrenOf(element.id, "solution_step"),
-    )
+  /** Where the activity starts, when this is its part on a later page. */
+  start(id: string) {
+    return this.parts(id)[0]?.element.id ?? id
   }
 
   /** The numbered questions of an example, wherever they are printed. */
@@ -142,12 +141,6 @@ export class Reading {
     return this.parts(id).flatMap(({ element }) =>
       this.childrenOf(element.id, "question"),
     )
-  }
-
-  result(id: string) {
-    return this.parts(id)
-      .filter(({ element }) => element.result)
-      .at(-1)
   }
 
   /** What to read before solving: the shared text first, then the question. */
@@ -158,9 +151,25 @@ export class Reading {
     })
   }
 
+  /** The whole question as text: shared part, questions, and any options. */
+  questionText(id: string) {
+    const lines = this.statement(id).map(({ element }) => element.text)
+    for (const { element } of this.questions(id))
+      lines.push(
+        element.number
+          ? `السؤال ${element.number}: ${element.text}`
+          : element.text,
+      )
+    for (const { element } of this.childrenOf(id, "option"))
+      lines.push(
+        element.label ? `${element.label}: ${element.text}` : element.text,
+      )
+    return [...new Set(lines.filter(Boolean))].join("\n")
+  }
+
   figures(id: string): Placed[] {
     const ids = new Set(
-      this.chain(id).flatMap(({ element }) =>
+      [...this.chain(id), ...this.questions(id)].flatMap(({ element }) =>
         this.parts(element.id).map((one) => one.element.id),
       ),
     )
@@ -188,12 +197,98 @@ export class Reading {
   }
 }
 
+/** Something to work on: it has its own video and its own MathLab (D253). */
+export type Activity = {
+  id: string
+  kind: "example" | "practice"
+  /** The accessible name, from the printed label where there is one. */
+  name: string
+  /** The printed number, to tell the buttons of neighbours apart. */
+  number: string | null
+  box: Box
+  /** Whether its line starts from the right, as Arabic does. */
+  rtl: boolean
+}
+
+/** Every example and every unsolved question on the page, in reading order. */
+export function activitiesOf(reading: Reading): Activity[] {
+  const found: Activity[] = []
+  let heading = ""
+  for (const { element } of reading.elements) {
+    const { id, type, bbox: box, number = null } = element
+    // The lesson's own title names no question in particular.
+    if (type === "heading")
+      heading = element.level === 1 ? "" : (element.text ?? "")
+    if (type === "example") {
+      const name = reading.label(id) ?? "مثال"
+      found.push({ id, kind: "example", name, number: null, box, rtl: true })
+    } else if (type === "question" && !reading.isExample(id)) {
+      const name =
+        [reading.label(id) ?? heading, number && `السؤال ${number}`]
+          .filter(Boolean)
+          .join("، ") || "سؤال"
+      const rtl = /\p{Script=Arabic}/u.test(element.text ?? "")
+      found.push({ id, kind: "practice", name, number, box, rtl })
+    }
+  }
+  return found
+}
+
+/** Blank paper across the whole page, as fractions of its height. */
+export type Band = { top: number; bottom: number }
+
+/** Boxes hug the ink, so two lines may touch by this much. */
+const TOUCH = 0.004
+/** Past the last box there may be decoration that no element records. */
+const EDGE = { top: 0.02, bottom: 0.004 }
+
+/** The bands where the page can open without cutting print or a figure. */
+export function bandsOf(reading: Reading): Band[] {
+  const inside = new Map<string, number>()
+  for (const { element } of reading.elements) {
+    if (!element.parent_id) continue
+    const top = inside.get(element.parent_id) ?? 1
+    inside.set(element.parent_id, Math.min(top, element.bbox[1]))
+  }
+  const printed = reading.elements
+    .filter(({ element }) => element.type !== "figure_part")
+    .map(({ element: { id, type, bbox } }) => ({
+      top: bbox[1],
+      // Of an example or a group of questions, only its first lines: the rest
+      // is what stands inside it, which is counted on its own.
+      bottom:
+        type === "example" || type === "practice"
+          ? (inside.get(id) ?? bbox[3])
+          : bbox[3],
+    }))
+    .sort((a, b) => a.top - b.top)
+  if (printed.length === 0) return [{ top: 0, bottom: 1 }]
+
+  const bands = [
+    { top: Math.max(printed[0].top - EDGE.top, 0), bottom: printed[0].top },
+  ]
+  let end = printed[0].bottom
+  for (const { top, bottom } of printed) {
+    if (top > end) bands.push({ top: end, bottom: top })
+    end = Math.max(end, bottom)
+  }
+  return [...bands, { top: end, bottom: Math.min(end + EDGE.bottom, 1) }]
+}
+
+export const bandAbove = (bands: Band[], y: number) =>
+  bands.filter(({ bottom }) => bottom <= y + TOUCH).at(-1) ?? bands[0]
+
+export const bandBelow = (bands: Band[], y: number) =>
+  bands.find(({ top }) => top >= y - TOUCH) ?? bands[bands.length - 1]
+
+export const middle = ({ top, bottom }: Band) => (top + bottom) / 2
+
+/** What answers a tap on the page itself: a question, or a figure's part. */
 export type Spot = {
   id: string
-  kind: "example" | "practice" | "part"
+  kind: "practice" | "part"
   /** What the tint covers and the finger aims at. */
   box: Box
-  /** The accessible name, from the printed label where there is one. */
   name: string
   /** Where the page opens, as a fraction of its height. */
   cut: number
@@ -201,62 +296,33 @@ export type Spot = {
   marker: "right" | "left" | "low"
 }
 
-type FoundSpot = Omit<Spot, "marker">
-
-/** Below this share of the page height nothing useful is left to tap. */
-const LEAST_STRIP = 0.012
-
-/** Everything on the page that answers a tap, in reading order. */
-export function spotsOf(reading: Reading): Spot[] {
-  const cut = cutter(reading)
-  const spots: FoundSpot[] = []
-  let heading = ""
-  for (const { element } of reading.elements) {
-    const { id, type, bbox } = element
-    // The lesson's own title names no question in particular.
-    if (type === "heading")
-      heading = element.level === 1 ? "" : (element.text ?? "")
-    if (type === "example") {
-      const [x0, y0, x1, y1] = bbox
-      const first = reading
-        .childrenOf(id, "question")
-        .reduce((top, one) => Math.min(top, one.element.bbox[1]), 1)
-      const bottom = Math.min(y1, first)
-      if (bottom - y0 < LEAST_STRIP) continue
-      const box: Box = [x0, y0, x1, bottom]
-      const name = reading.label(id) ?? "مثال"
-      spots.push({ id, kind: "example", box, name, cut: cut(bottom) })
-    } else if (
-      type === "question" ||
-      (type === "practice" &&
-        reading.childrenOf(id, "question").length === 0 &&
-        reading.childrenOf(id, "practice").length === 0)
-    ) {
-      const example = reading.isExample(id)
-      const label = reading.label(id) ?? (example ? "مثال" : heading)
-      const number = element.number && `السؤال ${element.number}`
-      spots.push({
-        id,
-        kind: example ? "example" : "practice",
-        box: bbox,
-        name: [label, number].filter(Boolean).join("، ") || "سؤال",
-        cut: cut(bbox[3]),
-      })
-    } else if (type === "figure_part") {
-      // The page opens under the whole figure, so the figure stays in one piece.
-      const figure = element.parent_id && reading.get(element.parent_id)
-      const bottom = figure ? figure.element.bbox[3] : bbox[3]
-      const name = partName(element).replaceAll("$", "")
-      spots.push({ id, kind: "part", box: bbox, name, cut: cut(bottom) })
+export function spotsOf(
+  reading: Reading,
+  activities: Activity[],
+  bands: Band[],
+): Spot[] {
+  const questions = new Map(activities.map((one) => [one.id, one]))
+  return reading.elements.flatMap(({ element }): Spot[] => {
+    const { id, type, bbox: box, parent_id } = element
+    const question = questions.get(id)
+    if (question?.kind === "practice") {
+      const cut = middle(bandBelow(bands, box[3]))
+      const marker = markerSide(reading, id, box)
+      return [{ id, kind: "practice", box, name: question.name, cut, marker }]
     }
-  }
-  return spots.map((spot) => ({ ...spot, marker: markerSide(reading, spot) }))
+    if (type !== "figure_part") return []
+    // The page opens under the whole figure, which stays in one piece.
+    const figure = parent_id ? reading.get(parent_id)?.element : undefined
+    const cut = middle(bandBelow(bands, (figure ?? element).bbox[3]))
+    const name = partName(element).replaceAll("$", "")
+    return [{ id, kind: "part", box, name, cut, marker: "right" }]
+  })
 }
 
 /** The marker is 22px wide with its gap, on a page 390px wide or more. */
 const MARKER = 0.056
 
-function markerSide(reading: Reading, { id, box }: FoundSpot) {
+function markerSide(reading: Reading, id: string, box: Box) {
   const around = new Set(reading.chain(id).map(({ element }) => element.id))
   const covers = (from: number, to: number, top: number) =>
     reading.elements.some(
@@ -271,49 +337,6 @@ function markerSide(reading: Reading, { id, box }: FoundSpot) {
   if (!covers(right, right + MARKER, top)) return "right"
   if (!covers(left - MARKER, left, top)) return "left"
   return covers(right, right + MARKER, bottom - 0.03) ? "right" : "low"
-}
-
-/** Moving the cut by less than this is a few pixels, and not noticed. */
-const NUDGE = 0.015
-/** How much of a figure's empty frame may stay below the cut. */
-const FRAME = 0.008
-
-/**
- * Finds where to open the page under an element: at its bottom edge, moved a
- * few pixels when that avoids slicing a line of print beside it.
- */
-function cutter(reading: Reading) {
-  const parents = new Set(
-    reading.elements.map(({ element }) => element.parent_id),
-  )
-  const leaves = reading.elements
-    .map(({ element }) => element)
-    .filter(
-      ({ id, type }) =>
-        type === "figure" || (type !== "figure_part" && !parents.has(id)),
-    )
-    .map(({ type, bbox: [, top, , bottom] }) => ({
-      top,
-      bottom: type === "figure" ? bottom - FRAME : bottom,
-    }))
-  const sliced = (y: number) =>
-    leaves.filter(({ top, bottom }) => top < y && y < bottom).length
-
-  return (bottom: number) => {
-    const edges = leaves.flatMap(({ top, bottom: end }) => [
-      ...(top < bottom && top >= bottom - FRAME ? [top] : []),
-      ...(end > bottom && end <= bottom + NUDGE ? [end] : []),
-    ])
-    const best = [bottom, ...edges].reduce((a, b) =>
-      sliced(b) < sliced(a) ? b : a,
-    )
-    // Halfway to the next line, because the boxes hug the ink.
-    const next = leaves.reduce(
-      (y, { top }) => (top >= best ? Math.min(y, top) : y),
-      1,
-    )
-    return Math.min(best + Math.min((next - best) / 2, 0.006), 1)
-  }
 }
 
 const PART_KIND: Record<string, string> = {

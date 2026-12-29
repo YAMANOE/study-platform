@@ -1,38 +1,52 @@
-import { useId, useLayoutEffect, useRef, useState } from "react"
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import {
+  ActivityButtons,
+  layStrips,
+  type Strip,
+} from "@/components/book/activity-buttons"
 import { PageRegion } from "@/components/book/page-image"
 import { Panel } from "@/components/book/panel"
 import { Spots } from "@/components/book/spots"
 import { Watermark } from "@/components/book/watermark"
 import { Button } from "@/components/ui/button"
 import type { Box } from "@/lib/api"
-import { type Reading, spotsOf } from "@/lib/library"
+import {
+  activitiesOf,
+  bandsOf,
+  middle,
+  type Reading,
+  spotsOf,
+} from "@/lib/library"
 
-/** Wide enough on a computer for the print to be its natural size. */
-const FULL_WIDTH = "min(100cqw, 896px)"
+/** On a computer, about the natural size of the print. */
+const FULL_WIDTH = 896
 
 /**
- * The original page with its spots. Opening one cuts the page under it and
- * puts the panel in between, so the rest of the page moves down (D24, D25).
+ * The original page (D45) with the two buttons of every example and question,
+ * and its spots. Opening a spot cuts the page under it and puts the panel in
+ * between, so the rest of the page moves down (D24, D25, D253).
  */
 export function InteractivePage({
   reading,
-  waiting,
   alt,
   subject,
   zoom,
   watermark,
   openId,
   onOpen,
+  onVideo,
+  onSheet,
 }: {
   reading: Reading
-  waiting: boolean
   alt: string
   subject: string
   zoom: number
   watermark?: string | null
   openId?: string
   onOpen: (id?: string) => void
+  onVideo: (id: string) => void
+  onSheet: (id: string) => void
 }) {
   const panelId = useId()
   const stage = useRef<HTMLDivElement>(null)
@@ -40,7 +54,29 @@ export function InteractivePage({
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
   const { page } = reading
-  const spots = spotsOf(reading)
+  const scroller = useRef<HTMLDivElement>(null)
+  const [available, setAvailable] = useState(0)
+  useLayoutEffect(() => {
+    const node = scroller.current
+    if (!node) return
+    const measure = () => setAvailable(Math.min(node.clientWidth, FULL_WIDTH))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const width = available * zoom
+  const height = (width * page.height) / page.width
+
+  const { activities, bands, spots } = useMemo(() => {
+    const activities = activitiesOf(reading)
+    const bands = bandsOf(reading)
+    return { activities, bands, spots: spotsOf(reading, activities, bands) }
+  }, [reading])
+  const strips = useMemo(
+    () => layStrips(activities, bands, width, height),
+    [activities, bands, width, height],
+  )
   const open = spots.find(({ id }) => id === openId)
 
   const spotTop = (id: string) =>
@@ -83,12 +119,16 @@ export function InteractivePage({
     }
   }, [openId])
 
-  const slices: Box[] = open
-    ? [
-        [0, 0, 1, open.cut],
-        [0, open.cut, 1, 1],
-      ]
-    : [[0, 0, 1, 1]]
+  const cuts = [
+    ...new Set([
+      ...strips.map(({ band }) => middle(band)),
+      ...(open ? [open.cut] : []),
+      1,
+    ]),
+  ].sort((a, b) => a - b)
+  const slices = cuts.map(
+    (cut, index): Box => [0, cuts[index - 1] ?? 0, 1, cut],
+  )
 
   return (
     <div className="flex flex-col gap-2">
@@ -107,55 +147,71 @@ export function InteractivePage({
         </div>
       )}
       <div
+        ref={scroller}
         data-scroller
-        className="isolate overflow-x-auto [container-type:inline-size] [overflow-anchor:none]"
+        className="isolate overflow-x-auto [overflow-anchor:none]"
       >
         <div
           ref={stage}
           data-stage
           className="relative mx-auto bg-surface"
-          style={{ width: `calc(${FULL_WIDTH} * ${zoom})` }}
+          style={{ width }}
         >
-          {slices.map((slice, index) => (
-            <div key={index} className="contents">
-              <PageRegion
-                key={attempt}
-                page={page}
-                box={slice}
-                alt={index === 0 ? alt : ""}
-                onError={() => setFailed(true)}
-              >
-                <Spots
-                  spots={spots.filter(({ box }) =>
-                    // A spot belongs to the slice its top edge is in.
-                    index === 0 ? box[1] < slice[3] : box[1] >= slice[1],
+          {width > 0 &&
+            slices.map((slice, index) => {
+              const [, top, , cut] = slice
+              const strip = strips.find(({ band }) => middle(band) === cut)
+              return (
+                <div key={cut} className="contents">
+                  <PageRegion
+                    key={attempt}
+                    page={page}
+                    box={slice}
+                    alt={index === 0 ? alt : ""}
+                    onError={() => setFailed(true)}
+                  >
+                    <Spots
+                      // A spot belongs to the slice its top edge is in.
+                      spots={spots.filter(
+                        ({ box }) => box[1] >= top && box[1] < cut,
+                      )}
+                      within={slice}
+                      openId={open?.id}
+                      panelId={panelId}
+                      onOpen={(id) => change(id === open?.id ? undefined : id)}
+                    />
+                  </PageRegion>
+                  {strip && (
+                    <ActivityButtons
+                      strip={strip}
+                      onVideo={onVideo}
+                      onSheet={onSheet}
+                    />
                   )}
-                  within={slice}
-                  openId={open?.id}
-                  panelId={panelId}
-                  onOpen={(id) => change(id === open?.id ? undefined : id)}
-                />
-              </PageRegion>
-              {index === 0 && open && (
-                // As wide as the screen at every zoom, wherever it is scrolled.
-                <div
-                  className="sticky inset-x-0 z-1 mx-auto bg-surface px-2 py-2.5"
-                  style={{ width: FULL_WIDTH }}
-                >
-                  <Panel
-                    key={open.id}
-                    id={panelId}
-                    subject={subject}
-                    spot={open}
-                    reading={reading}
-                    waiting={waiting}
-                    onOpen={change}
-                    onClose={() => change(undefined)}
-                  />
+                  {open?.cut === cut && (
+                    // As wide as the screen at every zoom, wherever scrolled.
+                    <div
+                      className="sticky inset-x-0 z-1 mx-auto bg-surface px-2 py-2.5"
+                      style={{
+                        width: available,
+                        // Clear of buttons that reach below the cut.
+                        marginTop: strip && below(strip, height),
+                      }}
+                    >
+                      <Panel
+                        key={open.id}
+                        id={panelId}
+                        subject={subject}
+                        spot={open}
+                        reading={reading}
+                        onOpen={change}
+                        onClose={() => change(undefined)}
+                      />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
+              )
+            })}
           {watermark && (
             <div className="pointer-events-none absolute inset-0 z-2">
               <Watermark code={watermark} />
@@ -165,4 +221,10 @@ export function InteractivePage({
       </div>
     </div>
   )
+}
+
+/** How far the buttons of a strip reach over the page under it. */
+function below({ band, gap, pairs }: Strip, height: number) {
+  const reach = Math.max(...pairs.map(({ top }) => top + 44)) - gap
+  return Math.min(Math.max(reach, 0), ((band.bottom - band.top) / 2) * height)
 }

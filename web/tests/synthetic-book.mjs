@@ -1,6 +1,6 @@
 // A made-up book for the tests, following docs/api-library.md. Not one word or
-// line of it comes from a real book. Page 3 carries a solution, hints and a
-// meaning, which no real page has yet.
+// line of it comes from a real book. Page 3 carries solutions, hints and a
+// meaning, which no real page has yet. Page 4 is as crowded as a page gets.
 import { crc32, deflateSync } from "node:zlib"
 
 const WIDTH = 1000
@@ -14,7 +14,7 @@ export const books = [
     grade: 12,
     semester: 1,
     page_count: 40,
-    pages_available: [1, 3],
+    pages_available: [1, 4],
     review_status: "unreviewed",
   },
   {
@@ -33,7 +33,7 @@ const lesson = {
   lesson_number: "1",
   lesson_name: "درس تجريبي",
   first_page: 1,
-  last_page: 3,
+  last_page: 4,
 }
 
 export const lessons = {
@@ -181,7 +181,7 @@ const PAGES = {
       [
         "pr1",
         null,
-        "practice",
+        "question",
         [0.1, 0.62, 0.9, 0.7],
         { text: "أصف الشكل.", printed_label: "أتدرّب" },
       ],
@@ -200,11 +200,14 @@ const PAGES = {
           text: "$e=6\\times 7$",
           number: "1",
           solution: {
-            answer: null,
+            source: "platform",
+            source_reference: null,
+            result: null,
             steps: [
-              { text: "$e=6\\times 7$", reason: "المعطى" },
-              { text: "$=42$", reason: null },
+              { index: 1, text: "$e=6\\times 7$", reason: "المعطى" },
+              { index: 2, text: "$=42$", reason: null },
             ],
+            platform_explanation: null,
           },
           hints: ["تلميح أول", "تلميح ثانٍ", "تلميح لا يظهر"],
         },
@@ -217,7 +220,15 @@ const PAGES = {
         {
           text: "$g=8-3$",
           number: "2",
-          solution: { answer: "$5$", steps: [{ text: "$g=8-3=5$" }] },
+          solution: {
+            source: "teacher_guide",
+            source_reference: "دليل تجريبي، صفحة 1",
+            result: "$5$",
+            steps: [],
+            platform_explanation: [
+              { index: 1, text: "$g=8-3=5$", reason: "بالطرح" },
+            ],
+          },
         },
       ],
       ["f1", null, "figure", [0.3, 0.5, 0.7, 0.7], {}],
@@ -228,6 +239,33 @@ const PAGES = {
         [0.32, 0.55, 0.68, 0.6],
         { part_kind: "line", meaning: "خط مستقيم في رسمة تجريبية." },
       ],
+    ],
+  },
+  4: {
+    // Three questions in a row, rows close together, and lines of Arabic: the
+    // spacing of the most crowded kind of page.
+    elements: [
+      ["pr1", null, "practice", [0.07, 0.09, 0.9, 0.8], { text: "أحسب:" }],
+      ...Array.from({ length: 18 }, (_, index) => {
+        const x = [0.07, 0.37, 0.61][index % 3]
+        const y = 0.16 + 0.066 * Math.floor(index / 3)
+        const text = `$x_{${index + 1}}$`
+        const box = [x, y, x + 0.22, y + 0.027]
+        return [
+          `pr1.q${index + 1}`,
+          "pr1",
+          "question",
+          box,
+          { text, number: String(index + 1) },
+        ]
+      }),
+      ...Array.from({ length: 5 }, (_, index) => [
+        `pr1.q${index + 19}`,
+        "pr1",
+        "question",
+        [0.35, 0.62 + 0.0375 * index, 0.9, 0.644 + 0.0375 * index],
+        { text: "سؤال مكتوب", number: String(index + 19) },
+      ]),
     ],
   },
 }
@@ -276,6 +314,73 @@ export function bookPage(bookId, page) {
         relation("uses_figure", id(key), id(figure)),
       ),
     ],
+  }
+}
+
+const everything = () =>
+  Object.keys(PAGES).flatMap((page) => {
+    const { elements, relations } = bookPage("TEST_SE1", Number(page))
+    return elements.map((element) => ({ ...element, relations }))
+  })
+
+/** docs/api-practice.md section 1, with two seconds for every step. */
+export function explanation(asked) {
+  const all = everything()
+  const continued = all
+    .flatMap(({ relations }) => relations)
+    .filter(({ type }) => type === "continues_on_next_page")
+  const id = continued.find(({ target }) => target === asked)?.source ?? asked
+  const next = continued.find(({ source }) => source === id)?.target
+  const whole = all.find((one) => one.id === id)
+  if (!whole || !["example", "question"].includes(whole.type)) return undefined
+  const parts = [id, next].filter(Boolean)
+  const questions = all.filter(
+    ({ parent_id, type }) => parts.includes(parent_id) && type === "question",
+  )
+  const owners = [...parts, ...questions.map((one) => one.id)]
+  const steps = all.filter(
+    ({ parent_id, type }) =>
+      type === "solution_step" && owners.includes(parent_id),
+  )
+  const empty = {
+    activity_id: id,
+    has_voice: false,
+    version: null,
+    duration_ms: null,
+    question: null,
+    questions: [],
+    steps: [],
+    result: null,
+  }
+  if (steps.length === 0) return { ...empty, status: "not_prepared" }
+  const step = 2000
+  return {
+    ...empty,
+    status: "board_draft",
+    version: 1,
+    duration_ms: steps.length * step,
+    question: whole.text,
+    questions: questions.map(({ id: key, number, text, result }) => ({
+      id: key,
+      number,
+      text,
+      result,
+    })),
+    steps: steps.map(
+      ({ id: key, parent_id, text, reason, unresolved }, at) => ({
+        id: key,
+        question_id: parts.includes(parent_id) ? null : parent_id,
+        index: at + 1,
+        text,
+        reason,
+        unresolved: unresolved && "unsettled",
+        start_ms: at * step,
+        end_ms: (at + 1) * step,
+      }),
+    ),
+    result:
+      all.findLast((one) => parts.includes(one.id) && one.result)?.result ??
+      null,
   }
 }
 

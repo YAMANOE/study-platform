@@ -9,11 +9,15 @@ export default defineConfig(({ mode }) => {
   // The browser talks to one origin; /api goes to the backend, as in production.
   const proxy = { "/api": env.API_PROXY_TARGET || "http://localhost:8000" }
 
+  const at = (file: string) => path.resolve(import.meta.dirname, file)
+  // The book page's tests see exactly what MathLab is given.
+  const double: Record<string, string> = mode.startsWith("double")
+    ? { "@/components/mathlab": at("./tests/sheet-double.tsx") }
+    : {}
+
   return {
     build: { outDir: "dist", emptyOutDir: true },
-    resolve: {
-      alias: { "@": path.resolve(import.meta.dirname, "./src") },
-    },
+    resolve: { alias: { ...double, "@": at("./src") } },
     server: { proxy },
     preview: { proxy },
     plugins: [

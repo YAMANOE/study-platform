@@ -1,10 +1,16 @@
-// A stand-in for the backend, following docs/api-auth.md and
-// docs/api-library.md. In memory, for tests and for working on the front end
+// A stand-in for the backend, following docs/api-auth.md, docs/api-library.md
+// and docs/api-practice.md. In memory, for tests and for working on the front end
 // alone. Never deploy it.
 import { randomUUID } from "node:crypto"
 import { createServer } from "node:http"
 
-import { bookPage, books, lessons, pageImage } from "./synthetic-book.mjs"
+import {
+  bookPage,
+  books,
+  explanation,
+  lessons,
+  pageImage,
+} from "./synthetic-book.mjs"
 
 const students = new Map() // username -> { password, profile, devices }
 const sessions = new Map() // session id -> { username, csrf, browser }
@@ -116,6 +122,44 @@ async function handle(request) {
   }
 
   const student = students.get(session.username)
+  const practice = request.url.match(
+    /^\/api\/v1\/(library\/explanation|practice\/explanation-position|practice\/sheet)(?:\?activity=(.+))?$/,
+  )
+  if (practice) {
+    const [, kind, asked] = practice
+    if (request.method === "PUT" && !csrfOk)
+      return [403, { detail: "CSRF token validation failed" }]
+    if (request.method === "PUT" && !request.headers["idempotency-key"])
+      return [400, { code: "operation_id_required" }]
+    const sent = request.method === "PUT" ? JSON.parse(raw) : undefined
+    const found = explanation(sent?.activity_id ?? decodeURIComponent(asked))
+    if (!found) return [404, { code: "activity_not_found" }]
+    if (kind === "library/explanation") return [200, found]
+    student.practice ??= new Map()
+    const key = `${kind} ${found.activity_id}`
+    const stored = student.practice.get(key)
+    const position = kind.endsWith("position")
+    if (!sent)
+      return stored
+        ? [200, stored]
+        : [404, { code: position ? "no_position" : "no_sheet" }]
+    const { base_revision, ...content } = sent
+    if (position) {
+      if (stored && sent.client_sequence <= stored.client_sequence)
+        return [409, { code: "stale_position", position: stored }]
+      student.practice.set(key, sent)
+      return [200, sent]
+    }
+    if ((stored?.revision ?? 0) !== base_revision) {
+      student.rejected = [...(student.rejected ?? []), content]
+      const rejected_copy_id = randomUUID()
+      return [409, { code: "sheet_conflict", sheet: stored, rejected_copy_id }]
+    }
+    const revision = base_revision + 1
+    student.practice.set(key, { ...content, revision })
+    return [200, { revision, saved_at: new Date().toISOString() }]
+  }
+
   const shown = ({ browser, ...device }) => ({
     ...device,
     last_activity_at: new Date().toISOString(),

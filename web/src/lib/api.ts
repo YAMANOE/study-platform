@@ -1,5 +1,6 @@
 /**
- * The whole API layer. Contracts: docs/api-auth.md and docs/api-library.md.
+ * The whole API layer. Contracts: docs/api-auth.md, docs/api-library.md and
+ * docs/api-practice.md.
  * The session lives in an HttpOnly cookie; nothing is kept in localStorage.
  */
 const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")
@@ -79,19 +80,29 @@ export type BookElement = {
   level?: number | null
   /** `"unsettled"` when the reader could not settle something, else null. */
   unresolved?: string | null
+  solution?: Solution | null
   /**
-   * The three below are not in the contract yet, because nothing has been
+   * The two below are not in the contract yet, because nothing has been
    * prepared. The page shows each of them only when it arrives.
    */
-  solution?: Solution | null
   hints?: string[] | null
   meaning?: string | null
 }
 
+export type SolutionStep = {
+  index: number
+  text: string
+  reason?: string | null
+}
+
 export type Solution = {
-  /** The teacher's guide answer as printed, or null when it has none. */
-  answer: string | null
-  steps: { text: string; reason?: string | null }[]
+  /** Whose words `result` and `steps` are (D97, D98). */
+  source: "teacher_guide" | "platform"
+  source_reference?: string | null
+  result?: string | null
+  steps: SolutionStep[]
+  /** The platform's own steps beside a guide that gives less. */
+  platform_explanation?: SolutionStep[] | null
 }
 
 export type BookPage = {
@@ -109,12 +120,69 @@ export type BookPage = {
   relations: { type: string; source: string; target: string }[]
 }
 
+export type ExplanationStep = {
+  id: string
+  /** The numbered question it solves, when the example has several. */
+  question_id?: string | null
+  index: number
+  text: string
+  reason: string | null
+  unresolved?: string | null
+  start_ms: number
+  end_ms: number
+}
+
+export type Explanation = {
+  /** Where the activity starts: its position and sheet are kept under it. */
+  activity_id: string
+  status: "board_draft" | "published" | "not_prepared"
+  version: number | null
+  duration_ms: number | null
+  question: string | null
+  questions?: {
+    id: string
+    number: string | null
+    text: string
+    result: string | null
+  }[]
+  steps: ExplanationStep[] | null
+  result: string | null
+}
+
+export type ExplanationPosition = {
+  activity_id: string
+  explanation_version: number
+  position_ms: number
+  step_index: number
+  /** Grows with every write, so that a late one cannot undo a newer one. */
+  client_sequence: number
+}
+
+export type SheetStart = {
+  explanation_version: number
+  position_ms: number
+  step_index: number
+}
+
+/** The student's own work only: the board's lines are rebuilt from it. */
+export type SheetWork = {
+  started_from: SheetStart | null
+  strokes: {
+    tool: "pen" | "eraser"
+    points: { x: number; y: number; p: number }[]
+  }[]
+  typed: string[]
+}
+export type StoredSheet = SheetWork & { activity_id: string; revision: number }
+
 /** `status` is 0 when no answer arrived at all. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
     readonly retryAfterSeconds?: number,
+    /** What the server sent with its refusal, as it came. */
+    readonly body?: unknown,
   ) {
     super(`API error ${status}${code ? ` (${code})` : ""}`)
     this.name = "ApiError"
@@ -140,6 +208,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       response.status,
       typeof body?.code === "string" ? body.code : undefined,
       retryAfter > 0 ? retryAfter : undefined,
+      body,
     )
   }
   return body as T
@@ -187,6 +256,60 @@ export async function getBookPage(bookId: string, page: number) {
   const path = `/library/books/${encodeURIComponent(bookId)}/pages/${page}`
   const data = await request<BookPage>(path)
   return { ...data, image_url: `${API_URL}${data.image_url}` }
+}
+
+const activity = (id: string) => `activity=${encodeURIComponent(id)}`
+
+export function getExplanation(id: string) {
+  return request<Explanation>(`/library/explanation?${activity(id)}`)
+}
+
+/** Null when nothing is stored yet, which the API answers with a 404. */
+async function orNull<T>(code: string, asked: Promise<T>) {
+  try {
+    return await asked
+  } catch (error) {
+    if (error instanceof ApiError && error.code === code) return null
+    throw error
+  }
+}
+
+export function getExplanationPosition(id: string) {
+  const path = `/practice/explanation-position?${activity(id)}`
+  return orNull("no_position", request<ExplanationPosition>(path))
+}
+
+export function getSheet(id: string) {
+  const path = `/practice/sheet?${activity(id)}`
+  return orNull("no_sheet", request<StoredSheet>(path))
+}
+
+async function put<T>(
+  path: string,
+  body: string,
+  operationId: string,
+  init?: RequestInit,
+) {
+  return request<T>(path, {
+    ...init,
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": operationId,
+      "X-CSRF-Token": await csrfToken(),
+    },
+    body,
+  })
+}
+
+export function putExplanationPosition(body: string, operationId: string) {
+  // It is small, and must still leave when the student closes the page.
+  const init = { keepalive: true }
+  return put("/practice/explanation-position", body, operationId, init)
+}
+
+export function putSheet(body: string, operationId: string) {
+  return put<{ revision: number }>("/practice/sheet", body, operationId)
 }
 
 /** Registers this browser. The server recognises it by a cookie. */

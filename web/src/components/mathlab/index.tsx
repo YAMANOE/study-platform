@@ -1,6 +1,6 @@
 // MathLab (the plan calls it «ورقة الحل», D104 to D112, D253).
 // This file fixes the interface between the book page and the sheet.
-// The sheet's inside is built separately; keep these exported names and props stable.
+// Keep these exported names and props stable; the inside is in sheet.tsx.
 
 export type SheetLine = {
   /** Stable id of the explanation step this line came from. */
@@ -43,6 +43,4 @@ export type SolutionSheetProps = {
   saveState: "idle" | "saving" | "saved" | "failed"
 }
 
-export function SolutionSheet(_props: SolutionSheetProps) {
-  return null
-}
+export { SolutionSheet } from "./sheet"

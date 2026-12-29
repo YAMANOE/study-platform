@@ -1,6 +1,7 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query"
 
 import { getDevices, getMe } from "@/lib/api"
+import { forgetWork } from "@/lib/practice"
 
 export const meQuery = queryOptions({
   queryKey: ["me"],
@@ -21,4 +22,5 @@ export function forgetStudent(queryClient: QueryClient) {
     predicate: ({ queryKey }) => queryKey[0] !== meQuery.queryKey[0],
   })
   queryClient.getMutationCache().clear()
+  forgetWork()
 }

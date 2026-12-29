@@ -12,9 +12,11 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { InteractivePage } from "@/components/book/book-page"
+import { FullScreen } from "@/components/book/full-screen"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api"
 import {
+  activitiesOf,
   BOOK_KIND,
   bookPageQuery,
   booksQuery,
@@ -29,10 +31,21 @@ import { apiErrorMessage } from "@/lib/validation"
 
 const ZOOMS = [1, 1.5, 2]
 
+/** Each is an element's key on the open page. */
+type Search = {
+  /** The question or figure part that is open in its place. */
+  open?: string
+  /** The activity whose explanation, or whose MathLab, fills the screen. */
+  video?: string
+  mathlab?: string
+}
+
 export const Route = createFileRoute("/_student/book/$bookId/$page")({
-  /** `open`: the example, question or figure part that is open on the page. */
-  validateSearch: ({ open }): { open?: string } =>
-    typeof open === "string" ? { open } : {},
+  validateSearch: ({ open, video, mathlab }): Search => ({
+    ...(typeof open === "string" && { open }),
+    ...(typeof video === "string" && { video }),
+    ...(typeof mathlab === "string" && { mathlab }),
+  }),
   loader: async ({ context: { queryClient }, params }) => {
     if (!/^[1-9]\d{0,3}$/.test(params.page))
       throw new ApiError(404, "page_not_prepared")
@@ -54,7 +67,8 @@ export const Route = createFileRoute("/_student/book/$bookId/$page")({
 
 function BookRoute() {
   const { bookId, page: pageParam } = Route.useParams()
-  const { open } = Route.useSearch()
+  const { open, video, mathlab } = Route.useSearch()
+  const router = useRouter()
   const navigate = Route.useNavigate()
   const { data: page } = useSuspenseQuery(
     bookPageQuery(bookId, Number(pageParam)),
@@ -117,8 +131,52 @@ function BookRoute() {
     })
   }
 
+  // The full screen is a step forward, so the phone's back button closes it.
+  const entered = useRef(false)
+  const enter = (search: Search) => {
+    entered.current = true
+    navigate({ search: { open, ...search }, resetScroll: false })
+  }
+  const leave = () => {
+    if (entered.current) router.history.back()
+    else navigate({ search: { open }, replace: true, resetScroll: false })
+  }
+  const idOf = (key: string) =>
+    `${page.elements[0]?.id.replace(/[^/]+$/, "") ?? ""}${key}`
+  const active = video ?? mathlab
+  const activity =
+    active && reading.get(idOf(active))
+      ? activitiesOf(reading).find(({ id }) => id === idOf(active))
+      : undefined
+  // The buttons that opened it take the focus back.
+  const lastActive = useRef<string>(undefined)
+  useEffect(() => {
+    if (active) {
+      lastActive.current = `[data-pair="${idOf(active)}"] [data-open=${video ? "video" : "sheet"}]`
+      return
+    }
+    if (!lastActive.current) return
+    entered.current = false
+    document
+      .querySelector<HTMLElement>(lastActive.current)
+      ?.focus({ preventScroll: true })
+    lastActive.current = undefined
+  })
+
   return (
     <div className="flex flex-col">
+      {activity && (
+        <FullScreen
+          key={`${video ? "video" : "sheet"} ${activity.id}`}
+          view={video ? "video" : "sheet"}
+          id={activity.id}
+          name={activity.name}
+          reading={reading}
+          waiting={previous.isLoading || next.isLoading}
+          watermark={me?.watermark_code}
+          onClose={leave}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-x-3">
         <Link
           to="/subjects"
@@ -181,15 +239,14 @@ function BookRoute() {
         <InteractivePage
           key={`${bookId}/${page.page}`}
           reading={reading}
-          waiting={previous.isLoading || next.isLoading}
           alt={`صفحة ${number}${kind && ` من ${kind}`}`}
           subject={subjectColours(book?.title ?? "")}
           zoom={zoom}
           watermark={me?.watermark_code}
-          openId={
-            open && `${page.elements[0]?.id.replace(/[^/]+$/, "") ?? ""}${open}`
-          }
+          openId={open && idOf(open)}
           onOpen={openElement}
+          onVideo={(id) => enter({ video: elementKey(id) })}
+          onSheet={(id) => enter({ mathlab: elementKey(id) })}
         />
       </div>
       <nav
