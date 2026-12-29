@@ -14,6 +14,7 @@ import type { Box } from "@/lib/api"
 import {
   activitiesOf,
   bandsOf,
+  crowdedFigures,
   printsOf,
   type Reading,
   splitsOf,
@@ -57,6 +58,7 @@ export function InteractivePage({
   const keep = useRef<{ id: string; top: number }>(undefined)
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
+  const [scan, setScan] = useState<HTMLImageElement>()
   const { page } = reading
   const scroller = useRef<HTMLDivElement>(null)
   const [available, setAvailable] = useState(0)
@@ -73,11 +75,11 @@ export function InteractivePage({
   const height = (width * page.height) / page.width
 
   const { activities, bands, splits, spots } = useMemo(() => {
-    const activities = activitiesOf(reading)
+    const activities = [...activitiesOf(reading), ...crowdedFigures(reading)]
     const prints = printsOf(reading)
     const bands = bandsOf(prints)
     const splits = splitsOf(activities, prints, bands)
-    const spots = spotsOf(reading, activities, bands)
+    const spots = spotsOf(reading, activities, bands, splits)
     return { activities, bands, splits, spots }
   }, [reading])
   const layout = useMemo(
@@ -85,6 +87,7 @@ export function InteractivePage({
     [activities, bands, splits, width, height],
   )
   const open = spots.find(({ id }) => id === openId)
+  const tap = (id: string) => change(id === open?.id ? undefined : id)
 
   const spotTop = (id: string) =>
     document
@@ -140,7 +143,8 @@ export function InteractivePage({
     const [left, top, right, bottom] = box
     // A spot belongs to the piece its top edge is in.
     const inside = spots.filter(
-      ({ box: [x, y] }) => y >= top && y < bottom && x >= left && x < right,
+      ({ kind, box: [x, y] }) =>
+        kind !== "figure" && y >= top && y < bottom && x >= left && x < right,
     )
     return (
       <PageRegion
@@ -148,6 +152,7 @@ export function InteractivePage({
         page={page}
         box={box}
         alt={onTop ? alt : ""}
+        onLoad={scan ? undefined : setScan}
         onError={() => {
           setFailed(true)
           onImageFailed()
@@ -158,7 +163,7 @@ export function InteractivePage({
           within={box}
           openId={open?.id}
           panelId={panelId}
-          onOpen={(id) => change(id === open?.id ? undefined : id)}
+          onOpen={tap}
         />
       </PageRegion>
     )
@@ -180,8 +185,12 @@ export function InteractivePage({
           {strip && (
             <ActivityButtons
               strip={strip}
+              scan={scan}
+              column={{ left, right }}
               onVideo={onVideo}
               onSheet={onSheet}
+              onParts={tap}
+              openId={open?.id}
             />
           )}
         </div>
@@ -240,8 +249,11 @@ export function InteractivePage({
                   {strip && (
                     <ActivityButtons
                       strip={strip}
+                      scan={scan}
                       onVideo={onVideo}
                       onSheet={onSheet}
+                      onParts={tap}
+                      openId={open?.id}
                     />
                   )}
                   {open?.cut === cut && (

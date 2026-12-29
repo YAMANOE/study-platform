@@ -67,10 +67,15 @@ In the loader's book list, `"trial_lesson": 103` on a book names the sheet the l
   "unit_number": "3", "unit_name": "التفاضل وتطبيقاته",
   "lesson_number": "3", "lesson_name": "قاعدة السلسلة",
   "first_page": 103, "last_page": 120, "prepared": true
+}], "other_parts": [{
+  "unit_number": "3", "unit_name": "التفاضل وتطبيقاته",
+  "title": "اختبار نهاية الوحدة", "first_page": 146, "last_page": 147
 }]}
 ```
 
 Only lessons the records know about are listed, in page order. `prepared` is true when every page from `first_page` to `last_page` has a record. The unit and lesson numbers and names can be null when the page did not settle them.
+
+`other_parts` are the runs of pages that are in no lesson: the opening of a unit, its test, «أستعد لدراسة الوحدة» in a workbook, the contents, an appendix, in page order. `title` is the first-level heading printed over them, without the English name under it, or the line at the page's top edge where the heading is only the unit's name. It is null where the book prints nothing but the unit itself: that is the unit's opening. `unit_number` and `unit_name` are null for a part of no unit. A page without a heading of its own goes on with the part before it.
 
 The web calls the page at a lesson's end by the lesson's `first_page` (`docs/api-practice.md`, section 7). Two lessons that start on the same page could not be told apart there; no loaded book has that.
 
@@ -101,7 +106,7 @@ Every page that can be opened, in order. The web uses it to open a page by the n
 }
 ```
 
-`previous_page` and `next_page` are the sheets directly before and after, and null when that sheet has no record: a gap is never skipped over. `printed_page_number` is null when the page prints none. `lesson` is null on a page outside any lesson, such as a unit opening. When two lessons share a page, it is the one that starts first.
+`previous_page` and `next_page` are the sheets directly before and after, and null when that sheet has no record: a gap is never skipped over. `printed_page_number` is null when the page prints none. `lesson` is null on a page outside any lesson, such as a unit opening: `other_parts` above names it. When two lessons share a page, it is the one that starts first.
 
 A page number that is not a whole number from 1 up answers 422.
 

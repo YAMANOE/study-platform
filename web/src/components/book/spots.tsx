@@ -1,5 +1,5 @@
 import type { Box } from "@/lib/api"
-import type { Spot } from "@/lib/library"
+import { type Spot, spoken } from "@/lib/library"
 import { cn } from "@/lib/utils"
 
 /** The tappable places over one region of a page. `within` is that region. */
@@ -82,7 +82,7 @@ function SpotButton({
         type="button"
         id={`spot-${spot.id}`}
         data-spot={spot.id}
-        aria-label={spot.name}
+        aria-label={spoken(spot.name)}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={(event) =>

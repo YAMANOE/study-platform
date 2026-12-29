@@ -1,10 +1,12 @@
 """Reading the library: books, lessons and pages."""
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import cast, func, select, tuple_
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .constants import REVIEWED, UNREVIEWED, UNSETTLED
@@ -17,6 +19,7 @@ from .schemas import (
     LessonActivity,
     LessonList,
     LessonRead,
+    OtherPart,
     PageLesson,
     PageName,
     PageRead,
@@ -30,6 +33,12 @@ COMMON_FIELDS: Mapping[str, None] = dict.fromkeys(
     ("printed_label", "number", "step_number", "reason", "result", "label", "unresolved")
 )
 """Sent on every element, null on the types whose record has no such field."""
+
+HEADINGS = '$.elements[*] ? (@.type == "heading" && @.level == 1 || @.type == "paragraph" && @.role == "running_header")'
+"""The headings of a page's first level, and what is printed at its top edge."""
+
+LATIN_TAIL = re.compile(r"\s+[A-Za-z][A-Za-z ,'’()-]*$")
+"""The English name some books print under an Arabic heading, in the same heading."""
 
 
 @dataclass(frozen=True)
@@ -80,19 +89,26 @@ def _trial_of(book: BookEdition) -> TrialLesson | None:
 
 
 async def list_lessons(db: AsyncSession, book_id: str) -> LessonList:
-    """The lessons the book's records name, in the order of their pages.
+    """The lessons the book's records name, in the order of their pages, and the parts that are in no lesson.
 
     Raises:
         BookNotFoundError: No such book.
     """
     await _require_book(db, book_id)
-    found = await db.execute(
-        select(BookPage.pdf_page, BookPage.record["sections"].label("sections"))
-        .where(BookPage.book_id == book_id)
-        .order_by(BookPage.pdf_page)
-    )
+    # Only the headings: a whole book's elements are megabytes.
+    headings = func.jsonb_path_query_array(BookPage.record, cast(HEADINGS, JSONPATH))
+    found = (
+        await db.execute(
+            select(BookPage.pdf_page, BookPage.record["sections"].label("sections"), headings.label("headings"))
+            .where(BookPage.book_id == book_id)
+            .order_by(BookPage.pdf_page)
+        )
+    ).all()
 
-    return LessonList(lessons=_lessons_of([(row.pdf_page, row.sections) for row in found]))
+    return LessonList(
+        lessons=_lessons_of([(row.pdf_page, row.sections) for row in found]),
+        other_parts=_other_parts_of([(row.pdf_page, row.sections, row.headings) for row in found]),
+    )
 
 
 def _lessons_of(pages: Sequence[tuple[int, list[dict[str, Any]]]]) -> list[LessonRead]:
@@ -133,6 +149,43 @@ def _lessons_of(pages: Sequence[tuple[int, list[dict[str, Any]]]]) -> list[Lesso
         )
 
     return sorted(listed, key=lambda lesson: (lesson.first_page, lesson.last_page))
+
+
+def _other_parts_of(pages: Sequence[tuple[int, list[dict[str, Any]], list[dict[str, Any]]]]) -> list[OtherPart]:
+    """The runs of pages that name no lesson, each under the heading printed over it.
+
+    A page without a heading of its own goes on with the part before it. A line at the top edge that was read with
+    doubt counts only when the same words are sure on another page of the book.
+    """
+    sure = {one["text"] for _, _, headings in pages for one in headings if one["type"] == "paragraph" and not one["unresolved"]}
+    parts: list[OtherPart] = []
+    over: str | None = None
+    for pdf_page, sections, headings in pages:
+        if any(section["kind"] == "lesson" for section in sections):
+            continue
+        unit = next((section for section in sections if section["kind"] == "unit"), None)
+        number, name = (unit["number"], unit["name"]) if unit else (None, None)
+        ordered = sorted(headings, key=lambda element: element["reading_order"])
+        heading = next((element["text"] for element in ordered if element["type"] == "heading" and element["text"]), None)
+        running = next((one["text"] for one in ordered if one["type"] == "paragraph" and one["text"] in sure), None)
+
+        last = parts[-1] if parts else None
+        if last and last.last_page == pdf_page - 1 and (last.unit_number, last.unit_name) == (number, name):
+            if heading is None or heading == over:
+                last.last_page = pdf_page
+                if heading is not None and _is_name_of_unit(heading, name):
+                    last.title = last.title or running
+                continue
+        over = heading
+        title = running if heading is None or _is_name_of_unit(heading, name) else LATIN_TAIL.sub("", heading)
+        parts.append(OtherPart(unit_number=number, unit_name=name, title=title, first_page=pdf_page, last_page=pdf_page))
+
+    return parts
+
+
+def _is_name_of_unit(heading: str, unit_name: str | None) -> bool:
+    """Whether it says «الوحدة 1 …» with the unit's name, or that name alone."""
+    return unit_name is not None and (heading.startswith(unit_name) or (heading.startswith("الوحدة") and unit_name in heading))
 
 
 async def list_pages(db: AsyncSession, book_id: str) -> PreparedPageList:
@@ -240,6 +293,8 @@ async def list_activities(db: AsyncSession, book_id: str, first_page: int) -> li
 
 def _activities_of_page(pdf_page: int, elements: list[dict[str, Any]]) -> list[LessonActivity]:
     by_id = {element["id"]: element for element in elements}
+    # Only the words over their branches: each branch is a question itself, read with them.
+    stems = {element["parent_id"] for element in elements if element["type"] == "question"}
 
     def chain(element: dict[str, Any] | None) -> list[dict[str, Any]]:
         """The element and the ones around it, innermost first."""
@@ -259,7 +314,7 @@ def _activities_of_page(pdf_page: int, elements: list[dict[str, Any]]) -> list[L
         if kind not in ("example", "question"):
             continue
         around = chain(element)
-        if kind == "question" and any(one["type"] == "example" for one in around):
+        if kind == "question" and (element["id"] in stems or any(one["type"] == "example" for one in around)):
             continue
         label = next((one["printed_label"] for one in around if one.get("printed_label")), None)
         found.append(

@@ -50,8 +50,21 @@ class LessonRead(PageLesson):
     """Whether every page from the first to the last has a record."""
 
 
+class OtherPart(BaseModel):
+    """Pages in no lesson: a unit's opening or its test, what the workbook prepares a unit with, an appendix."""
+
+    unit_number: str | None
+    unit_name: str | None
+    """Null, with the number, for what belongs to no unit."""
+    title: str | None
+    """The heading printed over the pages. Null where that is the unit's own: they are its opening."""
+    first_page: int
+    last_page: int
+
+
 class LessonList(BaseModel):
     lessons: list[LessonRead]
+    other_parts: list[OtherPart]
 
 
 class PreparedPage(BaseModel):

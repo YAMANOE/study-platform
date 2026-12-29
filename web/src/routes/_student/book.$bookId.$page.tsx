@@ -15,6 +15,8 @@ import {
   elementKey,
   lessonAt,
   lessonsQuery,
+  otherPartsQuery,
+  partTitle,
   Reading,
   subjectColours,
 } from "@/lib/library"
@@ -74,6 +76,7 @@ function BookRoute() {
   } = useSuspenseQuery(bookPageQuery(bookId, Number(pageParam)))
   const { data: books } = useSuspenseQuery(booksQuery)
   const { data: lessons } = useSuspenseQuery(lessonsQuery(bookId))
+  const { data: parts } = useSuspenseQuery(otherPartsQuery(bookId))
   const { data: me } = useQuery(meQuery)
   // The pages beside this one: an example can start on one and end on another.
   const previous = useQuery({
@@ -95,7 +98,13 @@ function BookRoute() {
   const book = books.find(({ id }) => id === bookId)
   const kind = book ? BOOK_KIND[book.kind] : ""
   const number = page.printed_page_number ?? String(page.page)
-  const lesson = page.lesson?.lesson_name ?? book?.title ?? "الكتاب"
+  // Between the lessons a page still has a name: a unit's test, an appendix.
+  const part = lessonAt(parts, page.page)
+  const lesson =
+    page.lesson?.lesson_name ||
+    (part && partTitle(part)) ||
+    book?.title ||
+    "الكتاب"
   usePageTitle(`${lesson}، صفحة ${number}`)
 
   // A new page starts from its top.

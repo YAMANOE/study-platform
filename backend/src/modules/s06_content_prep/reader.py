@@ -24,7 +24,7 @@ GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1"
 _SEPARATOR = "¦"
 _OPTIONS = (
     "label", "number", "level", "reason", "result", "name", "conditions", "givens", "required",
-    "kind", "direction", "cells", "fig", "tab", "unresolved",
+    "kind", "direction", "cells", "fig", "tab", "unresolved", "wrong",
 )  # fmt: skip
 
 INSTRUCTIONS = """You transcribe one page of a school book into elements. Copy what is printed, including its mistakes.
@@ -42,11 +42,13 @@ Return one row per element, in reading order. A parent row comes before its chil
   step with a printed reason, write the anchors of the reason after "+". Leave empty when only the children have a
   position. Use "~x0,y0,x1,y1" (thousandths of the page) only when nothing in the list matches.
 - text: the printed text, with every formula in LaTeX between $ signs. Leave a figure's text empty.
+  Terms struck out are \\cancel{...}, a bold vector \\boldsymbol{a}, a half-arrow over letters \\overrightharpoon{AB}.
 - options: only what is printed or needed: label (such as the example's printed title), number, level (headings: 1 or
   2), reason (of a step), result (final answer printed in the solution), name (of a law), conditions, givens and
   required (lists joined by " || "), kind (figures and parts), direction (tables: rtl or ltr), cells (tables: cells
   joined by " & ", rows by " // ", "#" before a column header, "!" before a row header, nothing for an empty cell),
-  fig and tab (keys of the figure or table used), unresolved (what you could not read or decide).
+  fig and tab (keys of the figure or table used), unresolved (what you could not read or decide),
+  wrong ("yes" on an answer that the page itself crosses out or prints under «خطأ»).
 If you are not sure of a character, write your best reading and say so in unresolved."""
 
 

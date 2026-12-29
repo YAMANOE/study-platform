@@ -6,7 +6,7 @@ give coordinates: they come from the PDF. One element per line, fields separated
     @unit=3 ¦ name
     @lesson=1 ¦ name ¦ first sheet ¦ last sheet
     ex1 ¦ example ¦ 28 29 ¦ statement ¦ label=مثال 1
-    ex1.q1 ¦ question ¦ 30 31 D4 ¦ $f(x)=\\cos 2x$ ¦ number=1; result=$-2\\sin 2x$
+    ex1.q1 ¦ question ¦ 30 31 D4 ¦ $f(x)=\\cos 2x$ ¦ number=1 ;; result=$-2\\sin 2x$
     ex1.q1.s1 ¦ step ¦ 32 + 33 ¦ $f(x)=\\cos 2x$ ¦ reason=الاقتران المعطى
     @continues ex1
 
@@ -16,6 +16,10 @@ thousandths of the page width, ``W10,20,300,40`` all words whose centre lies in 
 ``~x0,y0,x1,y1`` a box judged by eye (thousandths of the page).
 After ``+`` come the anchors of a step's printed reason. A dot in the key makes a child of the key before it.
 ``{=key}`` inside a text is replaced by that child equation, so it is not typed twice.
+``;;`` separates the options of the last field. ``wrong=yes`` marks an answer that the book itself prints as a wrong one
+(crossed out, or under «خطأ»), together with all of its children.
+
+How strokes, bold vectors and half-arrows are written in the maths is at the top of ``page_record.py``.
 """
 
 import re
@@ -195,6 +199,7 @@ def compile_annotation(notes: str, raw: RawPage, *, reader: str) -> PageRecord:
     keys = {r[0] for r in rows}
     texts = {r[0]: r[3] for r in rows}
     kinds = {r[0]: r[1] for r in rows}
+    wrong = {key for key, _, _, _, extras in rows if extras.pop("wrong", "") == "yes"}
     elements: list[dict[str, Any]] = []
     own_boxes: dict[str, list[Box]] = {}
     for order, (key, kind, spec, text, extras) in enumerate(rows):
@@ -222,6 +227,8 @@ def compile_annotation(notes: str, raw: RawPage, *, reader: str) -> PageRecord:
             "segments": [s.model_dump() for s in split_segments(text)],
             "text_layer": "\n".join(raw.segments[i].text for i in lines) or None,
         }
+        if any(key == k or key.startswith(k + ".") for k in wrong):
+            element["shown_as_wrong"] = True
         if estimated:
             source = PositionSource.ESTIMATED
         elif words and (drawings or images):

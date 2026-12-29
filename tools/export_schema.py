@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 
 import _paths  # noqa: F401  (makes `src` importable)
-
 from src.modules.s06_content_prep.page_record import page_record_json_schema
 
 TARGET = Path(__file__).with_name("page_record.schema.json")

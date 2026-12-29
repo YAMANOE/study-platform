@@ -137,33 +137,39 @@ function Line({ html }: { html: string }) {
         dangerouslySetInnerHTML={{ __html: html }}
       />
       {more && (
-        <span
-          data-scroll-hint
-          className="flex items-center gap-1.5 pb-1 text-meta text-ink-secondary"
-        >
-          <svg
-            aria-hidden="true"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="flex-none"
-          >
-            <path d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18" />
-          </svg>
-          المعادلة أطول من الشاشة. اسحبها لتشوف باقيها.
-        </span>
+        <ScrollHint>المعادلة أطول من الشاشة. اسحبها لتشوف باقيها.</ScrollHint>
       )}
     </>
   )
 }
 
+export function ScrollHint({ children }: { children: string }) {
+  return (
+    <span
+      data-scroll-hint
+      className="flex items-center gap-1.5 pb-1 text-meta text-ink-secondary"
+    >
+      <svg
+        aria-hidden="true"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="flex-none"
+      >
+        <path d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18" />
+      </svg>
+      {children}
+    </span>
+  )
+}
+
 /** Runs now, when the maths fonts arrive, and at every change of width. */
-function onSize(node: HTMLElement, measure: () => void) {
+export function onSize(node: HTMLElement, measure: () => void) {
   let width = -1
   const observer = new ResizeObserver(() => {
     if (node.clientWidth === width) return

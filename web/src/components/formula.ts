@@ -1,8 +1,8 @@
 import katex from "katex"
 
 /**
- * A formula as HTML that may go on to another line only before a relation, or
- * before a plus or a minus between two terms. KaTeX alone breaks after any
+ * A formula as HTML that may go on to another line only after a comma between
+ * two formulas, before a relation, or before a plus or a minus between two terms. KaTeX alone breaks after any
  * sign, also inside brackets and in the middle of `2 × (−1)`.
  */
 export function typeset(latex: string) {
@@ -18,7 +18,7 @@ export function typeset(latex: string) {
 }
 
 /** Where a piece of the formula may begin on a new line. */
-type Break = "relation" | "term"
+type Break = "item" | "relation" | "term"
 
 function regroup(formula: Element) {
   const bases = [...formula.children].filter((one) =>
@@ -28,14 +28,21 @@ function regroup(formula: Element) {
   if (bases.length === 0 || bases.length < formula.children.length) return
 
   const pieces: { after: Break; nodes: Element[]; struts: Set<Element> }[] = [
-    { after: "relation", nodes: [], struts: new Set() },
+    { after: "item", nodes: [], struts: new Set() },
   ]
   let depth = 0
+  let listed = false
   for (const base of bases) {
     const strut = base.querySelector(":scope > .katex-strut")
     for (const node of [...base.children]) {
       if (node === strut) continue
-      const at = depth === 0 ? breakBefore(node) : undefined
+      const at =
+        depth > 0 || !isInk(node)
+          ? undefined
+          : listed
+            ? "item"
+            : breakBefore(node)
+      if (isInk(node)) listed = depth === 0 && node.classList.contains("mpunct")
       if (at && pieces[pieces.length - 1].nodes.some(isInk))
         pieces.push({ after: at, nodes: [], struts: new Set() })
       if (node.classList.contains("mopen")) depth += 1
@@ -47,19 +54,25 @@ function regroup(formula: Element) {
     }
   }
 
-  const relations: Element[] = []
+  // `a = 1, b = 2` goes on after its comma, and not before its second sign.
+  const items: Element[] = []
+  let relation: Element | undefined
   for (const { after, nodes, struts } of pieces) {
-    if (after === "relation" || relations.length === 0) {
-      const relation = document.createElement("span")
+    if (after === "item") {
+      items.push(document.createElement("span"))
+      items[items.length - 1].className = "formula-relation"
+    }
+    if (after !== "term" || !relation) {
+      relation = document.createElement("span")
       relation.className = "formula-relation"
-      relations.push(relation)
+      items[items.length - 1].append(relation)
     }
     const piece = document.createElement("span")
     piece.className = "katex-base"
     piece.append(...[...struts].map((one) => one.cloneNode()), ...nodes)
-    relations[relations.length - 1].append(piece)
+    relation.append(piece)
   }
-  bases[0].before(...relations)
+  bases[0].before(...items)
   for (const base of bases) base.remove()
 }
 

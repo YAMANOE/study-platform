@@ -248,6 +248,12 @@
           "title": "Segments",
           "type": "array"
         },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
         "symbols": {
           "default": [],
           "items": {
@@ -409,6 +415,12 @@
           },
           "title": "Segments",
           "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
         },
         "source_lines": {
           "default": [],
@@ -600,6 +612,12 @@
           "title": "Segments",
           "type": "array"
         },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
         "text": {
           "default": "",
           "title": "Text",
@@ -777,6 +795,12 @@
           "title": "Segments",
           "type": "array"
         },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
         "text": {
           "default": "",
           "title": "Text",
@@ -952,6 +976,12 @@
           "title": "Segments",
           "type": "array"
         },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
         "text": {
           "default": "",
           "title": "Text",
@@ -1109,6 +1139,12 @@
           "title": "Segments",
           "type": "array"
         },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
         "text": {
           "default": "",
           "title": "Text",
@@ -1262,6 +1298,12 @@
           },
           "title": "Segments",
           "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
         },
         "text": {
           "default": "",
@@ -1427,6 +1469,12 @@
           },
           "title": "Segments",
           "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
         },
         "text": {
           "default": "",
@@ -1600,6 +1648,12 @@
           "title": "Shared Content",
           "type": "array"
         },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
         "text": {
           "default": "",
           "title": "Text",
@@ -1765,6 +1819,12 @@
           },
           "title": "Segments",
           "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
         },
         "text": {
           "default": "",
@@ -2017,6 +2077,12 @@
           "title": "Segments",
           "type": "array"
         },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
         "step_number": {
           "minimum": 1,
           "title": "Step Number",
@@ -2230,6 +2296,12 @@
           },
           "title": "Segments",
           "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
         },
         "text": {
           "default": "",

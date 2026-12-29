@@ -1,11 +1,14 @@
 """The library over HTTP, against docs/api-library.md."""
 
+from typing import Any
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.s05_library.models import BookPage
+from src.modules.s05_library.service import list_activities
 from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, Shelf, png, record
 from tests.integration.skeleton.test_students import sign_in
@@ -90,7 +93,55 @@ async def test_the_lessons(student: AsyncClient):
         "prepared": True,
     }
 
-    assert (await student.get(f"{LIBRARY}/books/{BOOK}/lessons")).json() == {"lessons": [lesson]}
+    assert (await student.get(f"{LIBRARY}/books/{BOOK}/lessons")).json() == {"lessons": [lesson], "other_parts": []}
+
+
+async def test_the_parts_of_a_book_that_are_in_no_lesson(client: AsyncClient, shelf: Shelf, db_session: AsyncSession):
+    unit = {"kind": "unit", "number": "1", "name": "وحدة"}
+
+    def outside(page: int, sections: list[dict[str, Any]], heading: str = "", top: str = "", doubt: str | None = None):
+        content = record(page)
+        example, paragraph = content["elements"][:2]
+        blank = {name: value for name, value in example.items() if name not in ("printed_label", "result")}
+        shelf.put(
+            page,
+            {
+                **content,
+                "sections": sections,
+                "elements": [
+                    {**paragraph, "role": "running_header" if top else "body", "text": top or "نص", "unresolved": doubt},
+                    {**blank, "type": "heading", "level": 1 if heading else 2, "text": heading or "عنوان فرعي"},
+                ],
+                "relations": [],
+            },
+        )
+
+    outside(1, [], "المقدمة")
+    outside(2, [], "الفهرس")
+    outside(3, [], "الفهرس")
+    outside(6, [unit], "الوحدة 1 وحدة Unit")
+    outside(7, [unit])
+    outside(8, [unit], "الوحدة 1: وحدة", top="أستعد", doubt="حروف مشوّهة")
+    outside(9, [unit], "الوحدة 1: وحدة", top="أستعد")
+    outside(13, [unit], "اختبار الوحدة Unit Test")
+    outside(14, [unit], "اختبار الوحدة Unit Test")
+    outside(15, [], "ملحقات")
+    await shelf.load(db_session)
+    await subscribed(client, db_session)
+    await sign_in(client)
+
+    answer = (await client.get(f"{LIBRARY}/books/{BOOK}/lessons")).json()
+
+    parts = [(part["unit_number"], part["title"], part["first_page"], part["last_page"]) for part in answer["other_parts"]]
+    assert parts == [
+        (None, "المقدمة", 1, 1),
+        (None, "الفهرس", 2, 3),
+        ("1", None, 6, 7),
+        ("1", "أستعد", 8, 9),
+        ("1", "اختبار الوحدة", 13, 14),
+        (None, "ملحقات", 15, 15),
+    ]
+    assert [lesson["first_page"] for lesson in answer["lessons"]] == [10]
 
 
 async def test_a_lesson_missing_a_page_is_not_prepared(client: AsyncClient, shelf: Shelf, db_session: AsyncSession):
@@ -187,3 +238,19 @@ async def test_the_image_is_the_original_and_private(student: AsyncClient):
 
     other = await student.get(f"{PAGES}/11/image", headers={"If-None-Match": answer.headers["etag"]})
     assert other.status_code == 200
+
+
+async def test_words_over_branches_are_no_activity(shelf: Shelf, db_session: AsyncSession):
+    content = record(11)
+    question = next(element for element in content["elements"] if element["type"] == "question")
+    branches = [
+        {**question, "id": f"{question['id']}.{letter}", "parent_id": question["id"], "number": letter, "reading_order": order}
+        for order, letter in ((8, "a"), (9, "b"))
+    ]
+    content["elements"] += branches
+    shelf.put(11, content)
+    await shelf.load(db_session)
+
+    listed = [one.activity_id for one in await list_activities(db_session, BOOK, 10) if one.page == 11]
+
+    assert listed == [f"{BOOK}/p011/ex1", f"{BOOK}/p011/q1.a", f"{BOOK}/p011/q1.b"]

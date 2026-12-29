@@ -12,8 +12,10 @@ import {
   elementKey,
   lessonsQuery,
   lessonTitle,
+  otherPartsQuery,
   pagesOf,
   pagesQuery,
+  partTitle,
   printedNumber,
   subjectColours,
 } from "@/lib/library"
@@ -27,7 +29,7 @@ import { cn } from "@/lib/utils"
  */
 export const Route = createFileRoute("/_student/book/$bookId/lesson/$first")({
   loader: async ({ context: { queryClient }, params: { bookId, first } }) => {
-    const [, lessons] = await Promise.all([
+    const [, { lessons }] = await Promise.all([
       queryClient.ensureQueryData(booksQuery),
       queryClient.ensureQueryData(lessonsQuery(bookId)),
       queryClient.ensureQueryData(pagesQuery(bookId)),
@@ -58,6 +60,7 @@ function LessonEnd() {
   const { bookId, first } = Route.useParams()
   const { data: books } = useSuspenseQuery(booksQuery)
   const { data: lessons } = useSuspenseQuery(lessonsQuery(bookId))
+  const { data: parts } = useSuspenseQuery(otherPartsQuery(bookId))
   const { data: pages } = useSuspenseQuery(pagesQuery(bookId))
   const { data: work } = useSuspenseQuery(
     lessonWorkQuery(bookId, Number(first)),
@@ -71,6 +74,8 @@ function LessonEnd() {
   // What comes after in the book itself: a lesson, or a page between two.
   const after = pages.find(({ page }) => page === lesson.last_page + 1)
   const next = lessons.find(({ first_page }) => first_page === after?.page)
+  // A unit's last lesson is followed by its test, which has a name too.
+  const part = parts.find(({ first_page }) => first_page === after?.page)
   const last = pagesOf(lesson, pages).at(-1)
   const number = (page: number) => {
     const found = pages.find((one) => one.page === page)
@@ -117,7 +122,11 @@ function LessonEnd() {
               to="/book/$bookId/$page"
               params={{ bookId, page: String(after.page) }}
             >
-              {next ? `الدرس التالي: ${lessonTitle(next)}` : "تابع في الكتاب"}
+              {next
+                ? `الدرس التالي: ${lessonTitle(next)}`
+                : part
+                  ? `التالي: ${partTitle(part)}`
+                  : "تابع في الكتاب"}
             </Link>
           </Button>
         ) : (

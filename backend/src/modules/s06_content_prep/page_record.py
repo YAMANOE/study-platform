@@ -8,13 +8,23 @@ right and y down, whatever the reading direction.
 
 Text: ``text`` holds the element as printed, in reading order, with maths between ``$`` signs as LaTeX. ``segments`` is
 the same content cut into runs with language, direction, function and order (D102).
+
+What is drawn over or through the print is written in the LaTeX, with commands that KaTeX renders:
+
+- terms struck out when they cancel: ``\\cancel{x+3}``, on every struck term;
+- a vector in bold: ``\\boldsymbol{a}`` (slanted) or ``\\mathbf{v}`` (upright);
+- a half-arrow (a vector): ``\\overrightharpoon{AB}``, or ``\\overset{\\rightharpoonup}{\\mathbf{v}}`` over one letter. It is
+  not the full arrow ``\\overrightarrow{AB}``, which these books keep for a ray.
+
+An answer that the book prints as a WRONG one (crossed out, or under the word «خطأ») is recorded as printed, with
+``shown_as_wrong`` set on it and on every part of it. Nothing may teach it, quote it as a rule or use it as a solution.
 """
 
 import re
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 SCHEMA_VERSION = "1"
 
@@ -81,6 +91,9 @@ class ElementBase(RecordModel):
     segments: list[ContentSegment] = []
     text_layer: str | None = Field(None, description="The original text-layer string of the anchored lines, unedited.")
     unresolved: str | None = Field(None, description="What the reader could not settle (D37); nothing may rely on it.")
+    shown_as_wrong: bool = Field(
+        False, description="The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false."
+    )
 
     @model_validator(mode="after")
     def _box_has_area(self) -> "ElementBase":
@@ -88,6 +101,14 @@ class ElementBase(RecordModel):
         if x0 >= x1 or y0 >= y1:
             raise ValueError(f"{self.id}: empty or inverted box")
         return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_the_usual_case(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A loaded page is recognised by the hash of its record, so a new field must not change the old records."""
+        data: dict[str, Any] = handler(self)
+        if not data.get("shown_as_wrong"):
+            data.pop("shown_as_wrong", None)
+        return data
 
 
 # --- one class per row of the table -------------------------------------------------------------------------------

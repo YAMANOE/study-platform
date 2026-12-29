@@ -70,6 +70,16 @@ export type Lesson = {
   prepared: boolean
 }
 
+/** Pages in no lesson: a unit's opening or its test, an appendix. */
+export type OtherPart = {
+  unit_number: string | null
+  unit_name: string | null
+  /** The heading over the pages, or null for the opening of the unit itself. */
+  title: string | null
+  first_page: number
+  last_page: number
+}
+
 /** `[x0, y0, x1, y1]`, fractions of the page from its top left corner. */
 export type Box = [number, number, number, number]
 
@@ -87,6 +97,13 @@ export type BookElement = {
   result?: string | null
   label?: string | null
   part_kind?: string | null
+  /** Of a figure: the title printed on it. */
+  title?: string | null
+  /** Of a figure: `map`, `graph`, `photo` and so on. */
+  figure_kind?: string | null
+  /** Of a table: which side its first column is on. */
+  direction?: string | null
+  cells?: TableCell[] | null
   /** Of a heading: 1 is the title of the lesson. */
   level?: number | null
   /** `"unsettled"` when the reader could not settle something, else null. */
@@ -94,6 +111,16 @@ export type BookElement = {
   solution?: Solution | null
   /** Not in the contract yet: the page shows it only when it arrives. */
   meaning?: string | null
+}
+
+export type TableCell = {
+  row: number
+  column: number
+  row_span: number
+  column_span: number
+  /** `column` or `row` when it heads one, else null. */
+  header: string | null
+  text: string
 }
 
 export type SolutionStep = {
@@ -367,9 +394,9 @@ export async function getBooks() {
   return (await request<{ books: Book[] }>("/library/books")).books
 }
 
-export async function getLessons(bookId: string) {
+export function getBookIndex(bookId: string) {
   const path = `/library/books/${encodeURIComponent(bookId)}/lessons`
-  return (await request<{ lessons: Lesson[] }>(path)).lessons
+  return request<{ lessons: Lesson[]; other_parts: OtherPart[] }>(path)
 }
 
 export async function getPreparedPages(bookId: string) {

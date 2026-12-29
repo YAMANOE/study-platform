@@ -342,7 +342,14 @@ const toLines = (steps: ReturnType<typeof writtenSteps>) =>
 
 /** D180: the drawings of the question come with it. */
 function Figures({ id, reading }: { id: string; reading: Reading }) {
-  const figures = reading.figures(id)
+  const figures = [
+    ...reading.tables(id),
+    ...reading.figures(id),
+    // An option can be a drawing, and its letter is beside it on the page.
+    ...reading
+      .childrenOf(id, "option")
+      .flatMap(({ element }) => reading.shownWith(element.id)),
+  ]
   if (figures.length === 0) return null
   return (
     <div

@@ -10,7 +10,13 @@ import { useEffect } from "react"
 import { Locked } from "@/components/locked"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api"
-import { lessonAt, lessonsQuery, lessonTitle } from "@/lib/library"
+import {
+  lessonAt,
+  lessonsQuery,
+  lessonTitle,
+  otherPartsQuery,
+  partTitle,
+} from "@/lib/library"
 import { type Lock, lockOf } from "@/lib/plan"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
@@ -32,10 +38,14 @@ export function BookError({ error }: Pick<ErrorComponentProps, "error">) {
 function LockedLesson({ lock }: { lock: Lock }) {
   const { bookId = "", page, first } = useParams({ strict: false })
   const { data: lessons = [] } = useQuery(lessonsQuery(bookId))
+  const { data: parts = [] } = useQuery(otherPartsQuery(bookId))
   const lesson = lessonAt(lessons, Number(page ?? first))
+  const part = lessonAt(parts, Number(page))
   const title = lesson
     ? `درس «${lessonTitle(lesson)}» مقفل`
-    : "هذه الصفحة مقفلة"
+    : part
+      ? `«${partTitle(part)}» مقفل`
+      : "هذه الصفحة مقفلة"
   usePageTitle(title)
   return (
     <div className="flex flex-col gap-3 pt-4 lg:pt-0">

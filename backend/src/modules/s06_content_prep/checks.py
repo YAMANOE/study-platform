@@ -14,22 +14,9 @@ from typing import Any
 from pydantic import BaseModel
 
 from .extraction import Box, RawPage
+from .latex_commands import FUNCTIONS, PRINTED, SETTINGS, STRUCTURE, is_known
 from .page_record import PageRecord
 
-_FUNCTIONS = r"arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|ln|log|lim|max|min|exp"
-_SYMBOLS = {
-    r"\times": "×", r"\neq": "≠", r"\ne": "≠", r"\leq": "≤", r"\le": "≤", r"\geq": "≥", r"\ge": "≥", r"\pi": "π",
-    r"\theta": "θ", r"\alpha": "α", r"\beta": "β", r"\infty": "∞", r"\pm": "±", r"\approx": "≈", r"\circ": "◦", r"\to": "→",
-    r"\rightarrow": "→", r"\cdot": "·", r"\div": "÷", r"\in": "∈", r"\int": "∫", r"\sum": "∑", r"\cup": "∪", r"\cap": "∩",
-    r"\Delta": "Δ", r"\ldots": "...", r"\dots": "...", r"\cdots": "...", r"\angle": "∠", r"\lambda": "λ", r"\mu": "μ",
-    r"\sigma": "σ", r"\phi": "φ", r"\varphi": "φ", r"\degree": "°", r"\prime": "'", r"\sqrt": "√", r"\mid": "|", r"\|": "|",
-    r"\lvert": "|", r"\rvert": "|", r"\subset": "⊂", r"\subseteq": "⊆", r"\emptyset": "∅", r"\mathbb": "", r"\text": "",
-    r"\mathrm": "", r"\left": "", r"\right": "", r"\frac": "", r"\dfrac": "", r"\overline": "", r"\vec": "", r"\quad": "",
-    r"\bar": "", r"\hat": "", r"\underline": "", r"\rho": "ρ", r"\omega": "ω", r"\Rightarrow": "⇒", r"\perp": "⊥",
-    r"\equiv": "≡",
-    r"\parallel": "∥", r"\triangle": "△", r"\overrightarrow": "", r"\langle": "⟨", r"\rangle": "⟩",
-    r"\square": "□", r"\stackrel": "",
-}  # fmt: skip
 _FOLD = str.maketrans(
     {
         "−": "-", "–": "-", "—": "-", "‐": "-", "‑": "-", "′": "'", "’": "'", "‘": "'", "∘": "◦", "°": "◦", "˚": "◦",
@@ -51,35 +38,55 @@ def _fold(text: str) -> str:
     return text.translate(_FOLD).replace("∛", "√")
 
 
+_COMMAND = re.compile(r"\\([A-Za-z]+)\*?")
+
+
+def unknown_commands(latex: str) -> list[str]:
+    """Commands that the table of known commands does not hold, in order, each once."""
+    names = (match[1] for match in _COMMAND.finditer(latex.replace(r"\\", "  ")))
+    return list(dict.fromkeys("\\" + name for name in names if not is_known(name)))
+
+
 def latex_symbols(latex: str) -> list[tuple[str, str]]:
-    """Every printed symbol of a LaTeX string with its height: base, raised or lowered."""
+    """Every printed symbol of a LaTeX string with its height: base, raised or lowered.
+
+    A command that is not known prints nothing here; ``unknown_commands`` names it. Only braces that do not close and an
+    argument that is missing raise ``LatexError``.
+    """
     out: list[tuple[str, str]] = []
+    braces = re.findall(r"(?<!\\)[{}]", latex.replace(r"\\", "  "))
+    if braces.count("{") != braces.count("}"):
+        raise LatexError(f"unbalanced braces in {latex!r}")
 
     def group(position: int) -> tuple[str, int]:
-        while position < len(latex_text) and latex_text[position] == " ":
+        while position < len(latex) and latex[position] == " ":
             position += 1
-        if position >= len(latex_text):
+        if position >= len(latex):
             raise LatexError(f"missing argument in {latex!r}")
-        if latex_text[position] == "{":
+        if latex[position] == "{":
             depth = 0
-            for end in range(position, len(latex_text)):
-                depth += {"{": 1, "}": -1}.get(latex_text[end], 0)
+            for end in range(position, len(latex)):
+                if latex[end - 1 : end] == "\\":
+                    continue
+                depth += {"{": 1, "}": -1}.get(latex[end], 0)
                 if depth == 0:
-                    return latex_text[position + 1 : end], end + 1
+                    return latex[position + 1 : end], end + 1
             raise LatexError(f"unbalanced braces in {latex!r}")
-        if latex_text[position] == "\\":
-            match = re.match(r"\\[A-Za-z]+", latex_text[position:])
+        if latex[position] == "\\":
+            match = re.match(r"\\[A-Za-z]+", latex[position:])
             end = position + (match.end() if match else 2)
-            return latex_text[position:end], end
-        return latex_text[position], position + 1
+            return latex[position:end], end
+        return latex[position], position + 1
 
     def walk(text: str, level: str) -> None:
         out.extend((s, own if own != "base" else level) for s, own in latex_symbols(text))
 
-    latex_text = latex
+    def printed(text: str) -> None:
+        out.extend((c, "base") for c in _fold(text) if c not in _IGNORED)
+
     position = 0
-    while position < len(latex_text):
-        char = latex_text[position]
+    while position < len(latex):
+        char = latex[position]
         if char in "^_":
             content, position = group(position + 1)
             if char == "^" and content.strip("' ") == "" and "'" in content:
@@ -87,33 +94,43 @@ def latex_symbols(latex: str) -> list[tuple[str, str]]:
             else:
                 walk(content, "raised" if char == "^" else "lowered")
             continue
-        if char == "\\":
-            match = re.match(r"\\([A-Za-z]+)", latex_text[position:])
-            if not match:
-                symbol = latex_text[position + 1 : position + 2]
-                out.extend((s, "base") for s in ("|" if symbol == "|" else symbol) if s not in _IGNORED and s not in "!")
-                position += 2
-                continue
-            name = "\\" + match[1]
-            position += match.end()
-            if re.fullmatch(_FUNCTIONS, match[1]):
-                out.extend((c, "base") for c in match[1])
-            elif name == r"\sqrt":
-                out.append(("√", "base"))
-                if position < len(latex_text) and latex_text[position] == "[":
-                    end = latex_text.index("]", position)
-                    out.extend((s, "radical_index") for s, _ in latex_symbols(latex_text[position + 1 : end]))
-                    position = end + 1
-            elif name in _SYMBOLS:
-                out.extend((c, "base") for c in _fold(_SYMBOLS[name]) if c not in _IGNORED)
-            elif name in (r"\begin", r"\end"):
-                _, position = group(position)
-            else:
-                raise LatexError(f"unknown command {name}")
+        if char != "\\":
+            printed("" if char in "&!" else char)
+            position += 1
             continue
-        folded = _fold(char)
-        out.extend((c, "base") for c in folded if c not in _IGNORED and c not in "&!")
-        position += 1
+        match = _COMMAND.match(latex, position)
+        if not match:
+            symbol = latex[position + 1 : position + 2]
+            if symbol not in ("!", ">", ":"):  # thin spaces
+                printed("|" if symbol == "|" else symbol)
+            position += 2
+            continue
+        name, position = match[1], match.end()
+        if name in FUNCTIONS:
+            out.extend((c, "base") for c in name)
+        elif name == "sqrt":
+            out.append(("√", "base"))
+            if latex[position : position + 1] == "[":
+                end = latex.find("]", position)
+                if end < 0:
+                    raise LatexError(f"the index of the root does not close in {latex!r}")
+                out.extend((s, "radical_index") for s, _ in latex_symbols(latex[position + 1 : end]))
+                position = end + 1
+        elif name in PRINTED:
+            printed(PRINTED[name])
+        elif name in ("begin", "end"):
+            environment, position = group(position)
+            if name == "begin" and environment.startswith("array"):
+                _, position = group(position)
+        elif name == "not" and latex[position:].lstrip().startswith("="):
+            printed("≠")
+            position = latex.index("=", position) + 1
+        elif name in SETTINGS:
+            for _ in range(SETTINGS[name]):
+                _, position = group(position)
+        elif name not in STRUCTURE and latex[position : position + 1] == "{":
+            # Unknown: what stands in its braces is most likely printed, so it is still compared.
+            continue
     return out
 
 
@@ -160,6 +177,10 @@ class MathResult(BaseModel):
     raised_differs: dict[str, int]
     text_layer: str | None
     transcription: str
+    unknown_commands: list[str] = []
+    """Commands the check cannot read. What they print is not compared; the rest of the element is."""
+    problem: str | None = None
+    """Why the maths cannot be taken apart at all, such as a brace that does not close."""
 
     @property
     def symbols_agree(self) -> bool:
@@ -167,6 +188,53 @@ class MathResult(BaseModel):
 
 
 _LOOSE = set('()[]«»"*!')
+
+
+_LISTS_OF_TEXT = (
+    "conditions", "domain", "symbols", "exceptions", "givens", "required", "axes", "visible_relations", "footnotes",
+)  # fmt: skip
+
+
+def maths_of(element: Any) -> list[str]:
+    """Every piece of LaTeX that the element holds, in all of its printed fields."""
+    names = ("text", "reason", "result", "name", "title", "legend", "scale", "label")
+    parts = [getattr(element, name, None) for name in names]
+    for name in _LISTS_OF_TEXT:
+        parts += getattr(element, name, [])
+    parts += [cell.text for cell in getattr(element, "cells", [])]
+    found = [piece for part in parts if part for piece in part.split("$")[1::2]]
+    latex = getattr(element, "latex", None)
+    return found + ([latex] if latex and latex not in found else [])
+
+
+def _label_symbols(label: str | None) -> Counter[str]:
+    try:
+        return Counter(s for s, _ in text_symbols(label)) if label else Counter()
+    except LatexError:
+        return Counter()
+
+
+class LatexProblem(BaseModel):
+    element_id: str
+    unknown_commands: list[str]
+    broken: list[str]
+
+
+def check_latex(record: PageRecord) -> list[LatexProblem]:
+    """Elements whose maths uses a command outside the known table, or does not close. Needs no text layer."""
+    results = []
+    for element in record.elements:
+        unknown: list[str] = []
+        broken = []
+        for latex in maths_of(element):
+            unknown += [name for name in unknown_commands(latex) if name not in unknown]
+            try:
+                latex_symbols(latex)
+            except LatexError as error:
+                broken.append(str(error))
+        if unknown or broken:
+            results.append(LatexProblem(element_id=element.id, unknown_commands=unknown, broken=broken))
+    return results
 
 
 def check_maths(record: PageRecord, raw: RawPage) -> list[MathResult]:
@@ -180,11 +248,16 @@ def check_maths(record: PageRecord, raw: RawPage) -> list[MathResult]:
         if not element.anchor_words or "$" not in text:
             continue
         layer = layer_symbols(raw, element.anchor_words)
-        written = text_symbols(text)
+        unknown = [name for part in text.split("$")[1::2] for name in unknown_commands(part)]
+        problem = None
+        try:
+            written = text_symbols(text)
+        except LatexError as error:
+            written, problem = [], str(error)
         a, b = Counter(s for s, _ in layer), Counter(s for s, _ in written)
         # The number or label printed on the element is stored in its own field, not in the text.
         for label in labels:
-            extra_label = Counter(s for s, _ in text_symbols(label)) if label else Counter()
+            extra_label = _label_symbols(label)
             if extra_label and not extra_label - (a - b):
                 b += extra_label
         missing, extra = a - b, b - a
@@ -205,6 +278,8 @@ def check_maths(record: PageRecord, raw: RawPage) -> list[MathResult]:
                 raised_differs=dict(difference),
                 text_layer=element.text_layer,
                 transcription=text,
+                unknown_commands=list(dict.fromkeys(unknown)),
+                problem=problem,
             )
         )
     return results

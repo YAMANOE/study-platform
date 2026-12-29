@@ -12,6 +12,7 @@ import {
   hints,
   lessonActivities,
   lessons,
+  otherParts,
   pageImage,
   preparedPages,
 } from "./synthetic-book.mjs"
@@ -131,7 +132,11 @@ async function handle(request) {
     const [, bookId, kind, page, image] = library
     if (!bookId) return [200, { books }]
     if (!lessons[bookId]) return [404, { code: "book_not_found" }]
-    if (kind === "lessons") return [200, { lessons: lessons[bookId] }]
+    if (kind === "lessons")
+      return [
+        200,
+        { lessons: lessons[bookId], other_parts: otherParts[bookId] },
+      ]
     if (!page) return [200, { pages: preparedPages(bookId) }]
     const found = bookPage(bookId, Number(page))
     if (!found) return [404, { code: "page_not_prepared" }]

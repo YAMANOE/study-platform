@@ -6,7 +6,14 @@ import { Statement, Unsettled } from "@/components/book/printed"
 import { Solutions } from "@/components/book/solution"
 import { RichText } from "@/components/rich-text"
 import type { Box } from "@/lib/api"
-import { elementKey, partName, type Reading, type Spot } from "@/lib/library"
+import {
+  elementKey,
+  FIGURE_PARTS,
+  partsOf,
+  type Reading,
+  type Spot,
+  spoken,
+} from "@/lib/library"
 import { cn } from "@/lib/utils"
 
 type PanelProps = {
@@ -22,12 +29,10 @@ export function Panel({
   onClose,
   ...props
 }: PanelProps & { id: string; subject: string; onClose: () => void }) {
-  const { spot, reading } = props
+  const { spot } = props
   const heading = useRef<HTMLHeadingElement>(null)
   // The keyboard and the screen reader follow the student into the panel.
   useEffect(() => heading.current?.focus({ preventScroll: true }), [])
-  const element = reading.get(spot.id)?.element
-
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes it from anywhere inside; the close button does the same.
     <div
@@ -42,13 +47,14 @@ export function Panel({
           tabIndex={-1}
           className="min-w-0 flex-1 text-section outline-none"
         >
-          {spot.kind === "part" && element ? (
-            <RichText text={partName(element)} fallback={spot.name} />
-          ) : (
-            <span className={cn("rounded-chip px-2.5 py-1", subject)}>
-              {spot.name}
-            </span>
-          )}
+          <RichText
+            text={spot.name}
+            fallback={spoken(spot.name)}
+            className={cn(
+              spot.kind === "practice" && "w-fit rounded-chip px-2.5 py-1",
+              spot.kind === "practice" && subject,
+            )}
+          />
         </h2>
         <button
           type="button"
@@ -60,10 +66,10 @@ export function Panel({
         </button>
       </div>
       <div className="flex flex-col gap-4 p-3.5 lg:p-5">
-        {spot.kind === "part" ? (
-          <PartPanel {...props} />
-        ) : (
+        {spot.kind === "practice" ? (
           <PracticePanel {...props} />
+        ) : (
+          <FigurePanel {...props} />
         )}
       </div>
     </div>
@@ -88,10 +94,13 @@ function PracticePanel({ spot, reading }: PanelProps) {
   )
 }
 
-/** The figure enlarged, so its small parts can be told apart and tapped. */
-function PartPanel({ spot, reading, onOpen }: PanelProps) {
+/** A figure enlarged, with its parts by name; and what one of them is. */
+function FigurePanel({ spot, reading, onOpen }: PanelProps) {
   const placed = reading.get(spot.id)
-  const figure = reading.get(placed?.element.parent_id ?? "")
+  const figure =
+    spot.kind === "figure"
+      ? placed
+      : reading.get(placed?.element.parent_id ?? "")
   if (!placed || !figure) return null
   const { element, page } = placed
   const [x0, y0, x1, y1] = figure.element.bbox
@@ -101,7 +110,8 @@ function PartPanel({ spot, reading, onOpen }: PanelProps) {
     width: `${(100 * (part[2] - part[0])) / (x1 - x0)}%`,
     height: `${(100 * (part[3] - part[1])) / (y1 - y0)}%`,
   })
-  const others = reading.childrenOf(figure.element.id, "figure_part")
+  const parts = partsOf(reading, figure.element.id)
+  const part = parts.find(({ element: one }) => one.id === spot.id)
 
   return (
     <>
@@ -111,47 +121,53 @@ function PartPanel({ spot, reading, onOpen }: PanelProps) {
         alt="الرسمة من صفحة الكتاب"
         className="w-full max-w-120 self-center rounded-chip"
       >
-        <span
-          aria-hidden="true"
-          className="absolute rounded-chip border-2 border-brand bg-brand/12"
-          style={share(element.bbox)}
-        />
+        {part && (
+          <span
+            aria-hidden="true"
+            className="absolute rounded-chip border-2 border-brand bg-brand/12"
+            style={share(element.bbox)}
+          />
+        )}
       </PageRegion>
-      <div>
-        <h3 className="text-section text-brand-link">شو هاي؟</h3>
-        {element.unresolved ? (
-          <Unsettled />
-        ) : (
-          <RichText
-            text={partName(element)}
-            fallback={<PrintedRegion page={page} box={element.bbox} />}
-            className="text-question"
-          />
-        )}
-        {element.meaning ? (
-          <RichText
-            text={element.meaning}
-            fallback={<PrintedRegion page={page} box={element.bbox} />}
-            className="text-body"
-          />
-        ) : (
-          <p className="text-body text-ink-secondary">
-            لم يُجهَّز شرح هذا الجزء بعد.
-          </p>
-        )}
-      </div>
-      {others.length > 1 && (
-        <ul aria-label="أجزاء الرسمة" className="flex flex-wrap gap-2">
-          {others.map(({ element: part }) => (
-            <li key={part.id}>
+      {part ? (
+        <div>
+          <h3 className="text-section text-brand-link">شو هاي؟</h3>
+          {element.unresolved ? (
+            <Unsettled />
+          ) : (
+            <RichText
+              text={part.name}
+              fallback={<PrintedRegion page={page} box={element.bbox} />}
+              className="text-question"
+            />
+          )}
+          {element.meaning ? (
+            <RichText
+              text={element.meaning}
+              fallback={<PrintedRegion page={page} box={element.bbox} />}
+              className="text-body"
+            />
+          ) : (
+            <p className="text-body text-ink-secondary">
+              لم يُجهَّز شرح هذا الجزء بعد.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="text-body">اختر جزءًا باسمه لتراه على الرسمة.</p>
+      )}
+      {parts.length > 1 && (
+        <ul aria-label={FIGURE_PARTS} className="flex flex-wrap gap-2">
+          {parts.map(({ element: { id }, name }) => (
+            <li key={id}>
               <button
                 type="button"
-                data-part={elementKey(part.id)}
-                aria-current={part.id === spot.id || undefined}
-                onClick={() => onOpen(part.id)}
+                data-part={elementKey(id)}
+                aria-current={id === spot.id || undefined}
+                onClick={() => onOpen(id)}
                 className="min-h-11 min-w-11 rounded-task bg-brand-tint px-3.5 text-body text-brand-link aria-current:bg-brand aria-current:text-on-brand"
               >
-                <RichText text={partName(part)} fallback="جزء من الرسمة" />
+                <RichText text={name} fallback="جزء من الرسمة" />
               </button>
             </li>
           ))}

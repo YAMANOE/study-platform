@@ -10,7 +10,7 @@ import {
 
 import type { FromVideo } from "@/components/book/full-screen"
 import { PrintedRegion } from "@/components/book/page-image"
-import { Statement, Unsettled } from "@/components/book/printed"
+import { ShownWith, Statement, Unsettled } from "@/components/book/printed"
 import { RichText } from "@/components/rich-text"
 import { StepBlock } from "@/components/step-block"
 import { Button } from "@/components/ui/button"
@@ -365,6 +365,8 @@ function Board({
   const [stillness] = useState(calm)
   const last = begun.length
   const finished = writtenShare(steps[steps.length - 1], position) === 1
+  const figures = reading.figures(id)
+  const above = figures.map(({ element }) => element)
 
   // The board follows the pen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: when a line begins, and when the result comes.
@@ -392,7 +394,7 @@ function Board({
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-squares"
     >
       <div className="mx-auto flex max-w-224 flex-col px-4 pb-4">
-        {reading.figures(id).map(({ element, page }) => (
+        {figures.map(({ element, page }) => (
           <PrintedRegion key={element.id} page={page} box={element.bbox} />
         ))}
         <ol className="flex flex-col gap-4 pt-3">
@@ -422,6 +424,9 @@ function Board({
                   <Writing share={share < 1 && stillness ? 0 : share}>
                     <Line step={step} reading={reading} />
                   </Writing>
+                  {share === 1 && (
+                    <ShownWith id={step.id} reading={reading} except={above} />
+                  )}
                 </StepBlock>
                 {share === 1 && ends && (
                   <Result

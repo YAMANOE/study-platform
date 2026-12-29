@@ -224,7 +224,7 @@ The first opening of each hint and solution is an event, `HelpOpened`, with the 
 }]}
 ```
 
-- One entry for each example and each unsolved question on the prepared pages, in reading order: the same ones that have the two buttons on the page. One that runs over two pages is listed once, where it starts.
+- One entry for each example and each unsolved question on the prepared pages, in reading order: the same ones that have the two buttons on the page. A question that is only the words over its branches («أُفسّر ما يأتي») is not one: each branch is. One that runs over two pages is listed once, where it starts.
 - `explanation`: null, `opened` (a position is saved), or `finished` (the furthest position reached the end of the explanation as it is now).
 - `sheet_written`: there is work on the sheet or on one put away. An empty sheet does not count.
 - It carries no mastery and no right or wrong: that comes from correcting the work (D120), which is not built.

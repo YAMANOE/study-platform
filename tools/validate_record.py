@@ -4,9 +4,9 @@ import argparse
 import sys
 from pathlib import Path
 
-import _paths  # noqa: F401  (makes `src` importable)
 from pydantic import ValidationError
 
+import _paths  # noqa: F401  (makes `src` importable)
 from src.modules.s06_content_prep.page_record import PageRecord
 
 

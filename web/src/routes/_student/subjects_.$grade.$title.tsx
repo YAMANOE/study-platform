@@ -8,13 +8,14 @@ import { EmptyPage } from "@/components/empty-page"
 import { LockIcon } from "@/components/locked"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { Book, Lesson, PreparedPage } from "@/lib/api"
+import type { Book, Lesson, OtherPart, PreparedPage } from "@/lib/api"
 import {
   BOOK_KIND,
   booksQuery,
   GRADES,
   lessonsQuery,
   lessonTitle,
+  otherPartsQuery,
   pagesOf,
   pagesQuery,
   printedNumber,
@@ -107,7 +108,13 @@ function SubjectPage() {
   )
 }
 
-/** The lessons known so far, under their units, in the order of the pages. */
+/** Before the first unit and after the last one. */
+const OUTSIDE = { before: "أول الكتاب", after: "آخر الكتاب" }
+
+/**
+ * The lessons known so far and what stands between them, a unit's test for
+ * one, under their units, in the order of the pages.
+ */
 function BookIndex({
   book,
   name,
@@ -118,19 +125,30 @@ function BookIndex({
   locked: boolean
 }) {
   const { data: lessons } = useSuspenseQuery(lessonsQuery(book.id))
+  const { data: parts } = useSuspenseQuery(otherPartsQuery(book.id))
   const { data: pages } = useSuspenseQuery(pagesQuery(book.id))
   const heading = useId()
-  const units: { name: string; lessons: Lesson[] }[] = []
-  for (const lesson of lessons) {
-    const unit = [
-      lesson.unit_number && `الوحدة ${lesson.unit_number}`,
-      lesson.unit_name,
-    ]
-      .filter(Boolean)
-      .join(" · ")
+  const units: { name: string; rows: (Lesson | OtherPart)[] }[] = []
+  const rows = [
+    ...lessons,
+    // The cover is on the book's own tile.
+    ...parts.filter((one) => one.unit_number || one.first_page > 1),
+  ].sort((a, b) => a.first_page - b.first_page)
+  for (const row of rows) {
+    const unit =
+      [row.unit_number && `الوحدة ${row.unit_number}`, row.unit_name]
+        .filter(Boolean)
+        .join(" · ") ||
+      ("title" in row
+        ? OUTSIDE[
+            units.some(({ name }) => name !== OUTSIDE.before)
+              ? "after"
+              : "before"
+          ]
+        : "")
     const last = units.at(-1)
-    if (last?.name === unit) last.lessons.push(lesson)
-    else units.push({ name: unit, lessons: [lesson] })
+    if (last?.name === unit) last.rows.push(row)
+    else units.push({ name: unit, rows: [row] })
   }
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-3">
@@ -144,25 +162,86 @@ function BookIndex({
         </p>
       )}
       {units.map((unit) => (
-        <div key={`${unit.name}/${unit.lessons[0].first_page}`}>
+        <div key={`${unit.name}/${unit.rows[0].first_page}`}>
           <h3 className="text-meta font-bold text-ink-secondary">
             {unit.name}
           </h3>
           <ul>
-            {unit.lessons.map((lesson) => (
-              <LessonRow
-                key={`${lesson.lesson_number}/${lesson.first_page}`}
-                bookId={book.id}
-                lesson={lesson}
-                pages={pagesOf(lesson, pages)}
-                trial={lesson.first_page === book.trial_lesson?.first_page}
-                locked={locked}
-              />
-            ))}
+            {unit.rows.map((row) =>
+              "title" in row ? (
+                <PartRow
+                  key={`part/${row.first_page}`}
+                  bookId={book.id}
+                  part={row}
+                  pages={pagesOf(row, pages)}
+                  locked={locked}
+                />
+              ) : (
+                <LessonRow
+                  key={`${row.lesson_number}/${row.first_page}`}
+                  bookId={book.id}
+                  lesson={row}
+                  pages={pagesOf(row, pages)}
+                  trial={row.first_page === book.trial_lesson?.first_page}
+                  locked={locked}
+                />
+              ),
+            )}
           </ul>
         </div>
       ))}
     </section>
+  )
+}
+
+/** «من صفحة 8 إلى صفحة 20», once both ends can be opened. */
+function rangeOf(
+  { first_page, last_page }: Pick<Lesson, "first_page" | "last_page">,
+  pages: PreparedPage[],
+) {
+  const first = pages.find(({ page }) => page === first_page)
+  const last = pages.find(({ page }) => page === last_page)
+  if (!first || !last) return undefined
+  return first === last
+    ? `صفحة ${printedNumber(first)}`
+    : `من صفحة ${printedNumber(first)} إلى صفحة ${printedNumber(last)}`
+}
+
+function LockedMark() {
+  return (
+    <span className="flex items-center gap-1 text-meta font-bold text-ink-secondary">
+      <LockIcon className="size-4.5" />
+      مقفل
+    </span>
+  )
+}
+
+/** Not a lesson, so it has no end page of its own. */
+function PartRow({
+  bookId,
+  part,
+  pages,
+  locked,
+}: {
+  bookId: string
+  part: OtherPart
+  pages: PreparedPage[]
+  locked: boolean
+}) {
+  return (
+    <li data-other-part className="border-b border-border">
+      <Link
+        to="/book/$bookId/$page"
+        params={{ bookId, page: String(part.first_page) }}
+        className="flex min-h-14 flex-col justify-center rounded-chip py-2 active:bg-brand-tint"
+      >
+        <span className="text-body">{part.title ?? "بداية الوحدة"}</span>
+        <span className="text-meta text-ink-secondary">
+          {rangeOf(part, pages)}
+        </span>
+        {locked && <LockedMark />}
+      </Link>
+    </li>
   )
 }
 
@@ -183,20 +262,12 @@ function LessonRow({
   pages: PreparedPage[]
 }) {
   const title = lessonTitle(lesson)
-  const first = pages.find(({ page }) => page === lesson.first_page)
-  const last = pages.find(({ page }) => page === lesson.last_page)
   const count = lesson.last_page - lesson.first_page + 1
-  const range =
-    first && last
-      ? first === last
-        ? `صفحة ${printedNumber(first)}`
-        : `من صفحة ${printedNumber(first)} إلى صفحة ${printedNumber(last)}`
-      : undefined
   const about = [
     lesson.lesson_name &&
       lesson.lesson_number &&
       `الدرس ${lesson.lesson_number}`,
-    range,
+    rangeOf(lesson, pages),
   ]
     .filter(Boolean)
     .join(" · ")
@@ -209,12 +280,7 @@ function LessonRow({
           الدرس التجريبي، مفتوح لك
         </span>
       )}
-      {!trial && locked && (
-        <span className="flex items-center gap-1 text-meta font-bold text-ink-secondary">
-          <LockIcon className="size-4.5" />
-          مقفل
-        </span>
-      )}
+      {!trial && locked && <LockedMark />}
       {!lesson.prepared && (
         <span className="text-meta text-warning">
           {pages.length > 0

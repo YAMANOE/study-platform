@@ -1,7 +1,9 @@
 // A made-up book for the tests, following docs/api-library.md. Not one word or
 // line of it comes from a real book. Page 3 carries solutions, hints and a
 // meaning. Page 6 begins a second lesson, of which nothing more is there. Page 4 is as crowded as a page gets. Page 5
-// has a note beside an example, and a frame that no element records.
+// has a note beside an example, and a frame that no element records. The history
+// book has what whole books bring besides lessons: a cover, a crowded map, tables,
+// options that are drawings, a test in two columns, and an appendix to read only.
 import { crc32, deflateSync } from "node:zlib"
 
 const WIDTH = 1000
@@ -41,8 +43,8 @@ export const books = [
     grade: 11,
     semester: 1,
     page_count: 10,
-    pages_available: [1, 1],
-    pages_prepared: 1,
+    pages_available: [1, 5],
+    pages_prepared: 5,
     review_status: "unreviewed",
     trial_lesson: null,
   },
@@ -79,7 +81,300 @@ export const lessons = {
       prepared: false,
     },
   ],
-  TEST_H11: [],
+  TEST_H11: [
+    {
+      unit_number: "1",
+      unit_name: "وحدة الخرائط",
+      lesson_number: "1",
+      lesson_name: "درس الخريطة",
+      first_page: 3,
+      last_page: 3,
+      prepared: true,
+    },
+  ],
+}
+
+const unit = { unit_number: "1", unit_name: "وحدة الخرائط" }
+const noUnit = { unit_number: null, unit_name: null }
+/** What each book has between its lessons (docs/api-library.md). */
+export const otherParts = {
+  TEST_SE1: [],
+  TEST_WB1: [],
+  TEST_H11: [
+    { ...noUnit, title: "الغلاف", first_page: 1, last_page: 1 },
+    { ...unit, title: null, first_page: 2, last_page: 2 },
+    { ...unit, title: "اختبار الوحدة", first_page: 4, last_page: 4 },
+    { ...noUnit, title: "ملحقات", first_page: 5, last_page: 5 },
+  ],
+}
+
+/** `[row, column, header, text]` of cells that take one place each. */
+const cells = (all) =>
+  all.map(([row, column, header, text]) => ({
+    row,
+    column,
+    row_span: 1,
+    column_span: 1,
+    header,
+    text,
+  }))
+
+/** Twelve towns close together, one name twice, a way and an axis. */
+const MAP_PARTS = [
+  ...Array.from({ length: 12 }, (_, index) => [
+    `f1.t${index + 1}`,
+    "f1",
+    "figure_part",
+    [
+      0.14 + 0.17 * (index % 4),
+      0.14 + 0.05 * Math.floor(index / 4),
+      0.27 + 0.17 * (index % 4),
+      0.165 + 0.05 * Math.floor(index / 4),
+    ],
+    {
+      text: index === 11 ? "بلدة 1" : `بلدة ${index + 1}`,
+      label: index === 11 ? "بلدة 1" : `بلدة ${index + 1}`,
+      part_kind: "label",
+    },
+  ]),
+  [
+    "f1.l",
+    "f1",
+    "figure_part",
+    [0.12, 0.12, 0.8, 0.3],
+    { text: "طريق الجيش", part_kind: "line" },
+  ],
+  [
+    "f1.x",
+    "f1",
+    "figure_part",
+    [0.12, 0.28, 0.8, 0.3],
+    { text: "$1$ $2$ $x$", part_kind: "axis" },
+  ],
+]
+
+/** Beside each other: the words of the group stand over one column only. */
+const TEST_COLUMNS = [
+  ["q1", 0.54, 0.18],
+  ["q2", 0.54, 0.4],
+  ["q3", 0.54, 0.62],
+  ["q4", 0.08, 0.103],
+  ["q5", 0.08, 0.33],
+  ["q6", 0.08, 0.55],
+].flatMap(([key, x, y], index) => [
+  [
+    `pr1.${key}`,
+    "pr1",
+    "question",
+    [x, y, x + 0.38, y + 0.17],
+    { text: `سؤال رقم ${index + 1} هو:`, number: String(index + 1) },
+  ],
+  ...["أ", "ب"].map((letter, at) => [
+    `pr1.${key}.${at}`,
+    `pr1.${key}`,
+    "option",
+    [x + 0.02, y + 0.05 + 0.05 * at, x + 0.2, y + 0.075 + 0.05 * at],
+    { text: `${letter}- جواب ${at + 1}`, label: letter },
+  ]),
+])
+
+const HISTORY_PAGES = {
+  1: {
+    elements: [
+      [
+        "h1",
+        null,
+        "heading",
+        [0.3, 0.3, 0.7, 0.36],
+        { level: 1, text: "الغلاف" },
+      ],
+    ],
+  },
+  2: {
+    elements: [
+      ["p1", null, "paragraph", [0.1, 0.3, 0.9, 0.36], { text: "فقرة" }],
+      // Words over two branches, which are the questions.
+      [
+        "q1",
+        null,
+        "question",
+        [0.1, 0.5, 0.9, 0.66],
+        { text: "أفسّر ما يأتي:" },
+      ],
+      ["q1.a", "q1", "question", [0.1, 0.56, 0.8, 0.58], { text: "فرع أول" }],
+      ["q1.b", "q1", "question", [0.1, 0.64, 0.8, 0.66], { text: "فرع ثانٍ" }],
+    ],
+    // The side of a box that no element records.
+    frames: [[0.92, 0.4, 0.93, 0.8]],
+  },
+  3: {
+    elements: [
+      [
+        "f1",
+        null,
+        "figure",
+        [0.1, 0.1, 0.82, 0.32],
+        { figure_kind: "map", title: "خريطة تجريبية" },
+      ],
+      ...MAP_PARTS,
+      [
+        "q1",
+        null,
+        "question",
+        [0.1, 0.36, 0.9, 0.39],
+        { text: "أملأ الجدول الآتي:", number: "1" },
+      ],
+      [
+        "t1",
+        null,
+        "table",
+        [0.1, 0.4, 0.9, 0.46],
+        {
+          direction: "rtl",
+          cells: cells([
+            [0, 0, "column", "الاسم"],
+            [0, 1, "column", "القيمة $x^2$"],
+            [0, 2, "column", "اسم عمود طويل في الجدول"],
+            [0, 3, "column", "اسم عمود طويل ثانٍ في الجدول"],
+            [1, 0, "row", "أول"],
+            [1, 1, null, "$4$"],
+            [1, 2, null, ""],
+            [1, 3, null, ""],
+          ]),
+        },
+      ],
+      [
+        "q2",
+        null,
+        "question",
+        [0.1, 0.52, 0.9, 0.66],
+        { text: "أختار الرسمة المناسبة:", number: "2" },
+      ],
+      ...["a", "b"].flatMap((letter, index) => [
+        [
+          `q2.${letter}`,
+          "q2",
+          "option",
+          [0.12 + 0.4 * index, 0.56, 0.42 + 0.4 * index, 0.65],
+          { label: letter },
+        ],
+        [
+          `f${index + 2}`,
+          null,
+          "figure",
+          [0.15 + 0.4 * index, 0.56, 0.42 + 0.4 * index, 0.65],
+          {},
+        ],
+      ]),
+      [
+        "ex1",
+        null,
+        "example",
+        [0.1, 0.72, 0.9, 0.95],
+        {
+          text: "أنشئ جدولًا وأرسم:",
+          printed_label: "مثال 1",
+          result:
+            "$a=\\frac{1}{2}, b=\\frac{3}{4}, c=\\frac{5}{6}, d=\\frac{7}{8}, m=\\frac{9}{10}$",
+        },
+      ],
+      [
+        "ex1.s1",
+        "ex1",
+        "solution_step",
+        [0.1, 0.75, 0.9, 0.77],
+        { text: "كما في الجدول الآتي:" },
+      ],
+      [
+        "t2",
+        null,
+        "table",
+        [0.3, 0.78, 0.7, 0.82],
+        {
+          direction: "ltr",
+          cells: cells([
+            [0, 0, "row", "$x$"],
+            [0, 1, null, "$7$"],
+            [1, 0, "row", "$y$"],
+            [1, 1, null, "$8$"],
+          ]),
+        },
+      ],
+      [
+        "ex1.s2",
+        "ex1",
+        "solution_step",
+        [0.1, 0.84, 0.9, 0.86],
+        { text: "أرسم الشكل." },
+      ],
+      ["f4", null, "figure", [0.3, 0.87, 0.6, 0.94], {}],
+    ],
+    uses: [
+      ["q2.a", "f2"],
+      ["q2.b", "f3"],
+      ["ex1.s2", "f4"],
+    ],
+    tables: [
+      ["q1", "t1"],
+      ["ex1.s1", "t2"],
+    ],
+  },
+  4: {
+    elements: [
+      [
+        "h1",
+        null,
+        "heading",
+        [0.6, 0.04, 0.92, 0.07],
+        { level: 1, text: "اختبار الوحدة" },
+      ],
+      [
+        "pr1",
+        null,
+        "practice",
+        [0.08, 0.1, 0.92, 0.79],
+        { text: "أختار رمز الإجابة الصحيحة:" },
+      ],
+      ...TEST_COLUMNS,
+      [
+        "h2",
+        null,
+        "heading",
+        [0.5, 0.84, 0.92, 0.87],
+        { level: 2, text: "الصورة: $x^2+1=0$" },
+      ],
+      [
+        "q7",
+        null,
+        "question",
+        [0.5, 0.9, 0.92, 0.93],
+        { text: "$x=1$", number: "7" },
+      ],
+    ],
+  },
+  5: {
+    elements: [
+      [
+        "h1",
+        null,
+        "heading",
+        [0.6, 0.04, 0.92, 0.07],
+        { level: 1, text: "ملحقات" },
+      ],
+      ...Array.from({ length: 40 }, (_, index) => [
+        `e${index + 1}`,
+        null,
+        "equation",
+        [
+          index % 2 ? 0.1 : 0.55,
+          0.1 + 0.04 * Math.floor(index / 2),
+          index % 2 ? 0.45 : 0.9,
+          0.12 + 0.04 * Math.floor(index / 2),
+        ],
+        { text: `$a_{${index}}=b^2$` },
+      ]),
+    ],
+  },
 }
 
 /** `[key, parent key, type, box, fields]`, in reading order. */
@@ -402,7 +697,9 @@ const WORKBOOK_PAGES = {
   },
 }
 const pagesOf = (bookId) =>
-  ({ TEST_SE1: PAGES, TEST_WB1: WORKBOOK_PAGES })[bookId] ?? {}
+  ({ TEST_SE1: PAGES, TEST_WB1: WORKBOOK_PAGES, TEST_H11: HISTORY_PAGES })[
+    bookId
+  ] ?? {}
 
 /** Two prepared hints, as in the loader's file (D96). */
 export const hints = {
@@ -462,12 +759,15 @@ export function bookPage(bookId, page) {
       ...(found.uses ?? []).map(([key, figure]) =>
         relation("uses_figure", id(key), id(figure)),
       ),
+      ...(found.tables ?? []).map(([key, table]) =>
+        relation("uses_table", id(key), id(table)),
+      ),
     ],
   }
 }
 
 const everything = () =>
-  ["TEST_SE1", "TEST_WB1"].flatMap((bookId) =>
+  ["TEST_SE1", "TEST_WB1", "TEST_H11"].flatMap((bookId) =>
     Object.keys(pagesOf(bookId)).flatMap((page) => {
       const { elements, relations } = bookPage(bookId, Number(page))
       return elements.map((element) => ({ ...element, relations }))
@@ -491,22 +791,33 @@ export function lessonActivities(bookId, firstPage) {
       one
         ? [one, ...around(elements.find(({ id }) => id === one.parent_id))]
         : []
-    return elements
-      .filter(({ type }) => type === "example" || type === "question")
-      .filter(({ id }) => !tails.includes(id))
-      .filter(
-        (one) =>
-          one.type === "example" ||
-          !around(one).some(({ type }) => type === "example"),
-      )
-      .map((one) => ({
-        activity_id: one.id,
-        page,
-        kind: one.type,
-        label:
-          around(one).find((each) => each.printed_label)?.printed_label ?? null,
-        number: one.type === "question" ? one.number : null,
-      }))
+    return (
+      elements
+        .filter(({ type }) => type === "example" || type === "question")
+        .filter(({ id }) => !tails.includes(id))
+        // Only the words over their branches.
+        .filter(
+          ({ id, type }) =>
+            type === "example" ||
+            !elements.some(
+              (one) => one.parent_id === id && one.type === "question",
+            ),
+        )
+        .filter(
+          (one) =>
+            one.type === "example" ||
+            !around(one).some(({ type }) => type === "example"),
+        )
+        .map((one) => ({
+          activity_id: one.id,
+          page,
+          kind: one.type,
+          label:
+            around(one).find((each) => each.printed_label)?.printed_label ??
+            null,
+          number: one.type === "question" ? one.number : null,
+        }))
+    )
   })
 }
 

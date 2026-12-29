@@ -1,4 +1,12 @@
-import { type Activity, type Band, placeOf, type Split } from "@/lib/library"
+import { StripPaper } from "@/components/book/strip-paper"
+import {
+  type Activity,
+  type Band,
+  FIGURE_PARTS,
+  placeOf,
+  type Split,
+  spoken,
+} from "@/lib/library"
 
 /** The finger's 44px (DESIGN.md, fixed rule 4). */
 const HEIGHT = 44
@@ -6,6 +14,8 @@ const BETWEEN = 4
 /** The number, the video and MathLab: icons alone, and with their names. */
 const ICONS = { number: 28, video: 44, sheet: 44 }
 const NAMED = { number: 28, video: 118, sheet: 96 }
+/** The one button under a crowded figure. */
+const PARTS_WIDTH = 128
 /** A question stays this tall for the finger between two rows of buttons. */
 const LEAST_ROW = 24
 
@@ -23,8 +33,10 @@ export type Layout = {
   splits: (Band & { columns: Column[] })[]
 }
 
-const full = (sizes: Sizes, { number }: Activity) =>
-  (number ? sizes.number : 0) + sizes.video + sizes.sheet
+const full = (sizes: Sizes, { number, kind }: Activity) =>
+  kind === "figure"
+    ? PARTS_WIDTH
+    : (number ? sizes.number : 0) + sizes.video + sizes.sheet
 const fits = (line: Activity[], sizes: Sizes, width: number) =>
   line.reduce((sum, one) => sum + full(sizes, one) + BETWEEN, BETWEEN) <= width
 
@@ -119,12 +131,7 @@ function strip(
     start: (x0 - column.left) * width,
     end: (x1 - column.left) * width,
   })
-  const lines: Activity[][] = []
-  for (const one of questions) {
-    const line = lines.at(-1)
-    if (line && fits([...line, one], sizes, room)) line.push(one)
-    else lines.push([one])
-  }
+  const lines = rowsOf(questions, sizes, room)
   const row = Math.min(
     LEAST_ROW,
     ...questions.map(({ box }) => (box[3] - box[1]) * height),
@@ -154,6 +161,22 @@ function strip(
       }),
     ],
   }
+}
+
+/** As few rows as they fit in, and rows of like length: two and two of four. */
+function rowsOf(questions: Activity[], sizes: Sizes, room: number) {
+  const count = questions.length
+  if (count === 0) return []
+  const rows = (each: number) =>
+    Array.from({ length: Math.ceil(count / each) }, (_, row) =>
+      questions.slice(row * each, (row + 1) * each),
+    )
+  const fit = (each: number) =>
+    rows(each).every((row) => fits(row, sizes, room))
+  let most = count
+  while (most > 1 && !fit(most)) most--
+  const alike = Math.ceil(count / Math.ceil(count / most))
+  return rows(fit(alike) ? alike : most)
 }
 
 /** Each pair where its question starts, moved only to clear its neighbours. */
@@ -192,23 +215,68 @@ export function ActivityButtons({
   strip,
   onVideo,
   onSheet,
+  onParts,
+  openId,
+  scan,
+  column = { left: 0, right: 1 },
 }: {
   strip: Strip
+  /** The page's image, whose paper goes on behind the buttons. */
+  scan?: HTMLImageElement
+  column?: { left: number; right: number }
+  onParts: (id: string) => void
+  /** What is open on the page: a figure's button says so. */
+  openId?: string
   onVideo: (id: string) => void
   onSheet: (id: string) => void
 }) {
   return (
     <div data-strip className="relative z-1" style={{ height: strip.gap }}>
+      <StripPaper
+        scan={scan}
+        cut={strip.cut}
+        left={column.left}
+        right={column.right}
+      />
       {strip.pairs.map(({ activity, left, top, sizes }) => {
         const { id, name, number, kind } = activity
         const named = sizes === NAMED
+        const place = { left, top, height: HEIGHT }
+        if (kind === "figure")
+          return (
+            <div
+              key={id}
+              data-parts-of={id}
+              className="absolute flex items-center"
+              style={place}
+            >
+              <span
+                aria-hidden="true"
+                data-chip
+                className="absolute inset-x-0.5 inset-y-1.5 rounded-chip border border-brand-line bg-surface"
+              />
+              <button
+                type="button"
+                id={`spot-${id}`}
+                data-open="parts"
+                aria-label={spoken(name)}
+                aria-expanded={openId === id}
+                onClick={() => onParts(id)}
+                style={{ width: PARTS_WIDTH }}
+                className="relative flex h-full flex-none items-center justify-center gap-1 rounded-chip text-meta font-bold whitespace-nowrap text-brand-link hover:text-brand-hover active:text-brand-pressed"
+              >
+                <ButtonIcon d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
+                {FIGURE_PARTS}
+              </button>
+            </div>
+          )
         return (
           <div
             key={id}
             data-pair={id}
             data-kind={kind}
             className="absolute flex items-center"
-            style={{ left, top, height: HEIGHT }}
+            style={place}
           >
             {/* What is seen is lower than what answers the finger. */}
             <span
@@ -272,27 +340,33 @@ function PairButton({
     <button
       type="button"
       data-open={kind}
-      aria-label={`${label}، ${of}`}
+      aria-label={`${label}، ${spoken(of)}`}
       title={label}
       onClick={onClick}
       style={{ width }}
       className="relative flex h-full flex-none items-center justify-center gap-1 rounded-chip text-meta font-bold whitespace-nowrap text-brand-link hover:text-brand-hover active:text-brand-pressed"
     >
-      <svg
-        aria-hidden="true"
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="flex-none"
-      >
-        <path d={icon} />
-      </svg>
+      <ButtonIcon d={icon} />
       {named && label}
     </button>
+  )
+}
+
+function ButtonIcon({ d }: { d: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="flex-none"
+    >
+      <path d={d} />
+    </svg>
   )
 }

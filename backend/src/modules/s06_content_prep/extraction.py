@@ -20,7 +20,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-EXTRACTION_VERSION = "3"
+from .visibility import HiddenText, hidden_text
+
+EXTRACTION_VERSION = "4"
 RENDER_DPI = 150
 
 Box = tuple[float, float, float, float]
@@ -94,6 +96,9 @@ class RawPage(RawModel):
     drawings: list[RawDrawing]
     images: list[RawImage]
     watermark: str | None = Field(None, description="Text of a large slanted stamp over the page, left out of the words.")
+    hidden_glyphs: dict[str, int] = Field(
+        default={}, description="Glyphs the file holds but the page does not show, by reason. They are left out of the words."
+    )
 
 
 def file_sha256(path: Path) -> str:
@@ -162,6 +167,22 @@ def _is_watermark(char: dict[str, Any]) -> bool:
 def _watermark_text(chars: list[dict[str, Any]]) -> str | None:
     stamp = [c for c in chars if _is_watermark(c) and c["text"].strip()]
     return "".join(c["text"] for c in sorted(stamp, key=lambda c: (c["top"], -c["x0"]))) or None
+
+
+def _without_hidden(chars: list[dict[str, Any]], hidden: HiddenText) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """The glyphs that show on the page, and how many do not, by reason. Spaces go with the glyph before them."""
+    shown: list[dict[str, Any]] = []
+    counts: dict[str, int] = {}
+    dropped = False
+    for char in chars:
+        if char["text"].strip():
+            reason = hidden.reason(char)
+            dropped = reason is not None
+            if reason is not None:
+                counts[reason] = counts.get(reason, 0) + 1
+        if not dropped:
+            shown.append(char)
+    return shown, dict(sorted(counts.items()))
 
 
 def _without_overprint(chars: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -555,15 +576,17 @@ def extract_pages(
 ) -> list[RawPage]:
     """Extract the given sheets (1-based). When ``image_dir`` is given, a PNG of each sheet is written there."""
     import pdfplumber  # noqa: PLC0415
+    import pypdfium2  # noqa: PLC0415
 
     sha = file_sha256(pdf_path)
     name = pdf_path.stem
     pages: list[RawPage] = []
-    with pdfplumber.open(pdf_path) as pdf:
+    with pdfplumber.open(pdf_path) as pdf, pypdfium2.PdfDocument(str(pdf_path)) as document:
         for number in page_indices:
             page = pdf.pages[number - 1]
             width, height = float(page.width), float(page.height)
-            words = _words_from_chars(page.chars, height)
+            chars, hidden = _without_hidden(page.chars, hidden_text(document, number))
+            words = _words_from_chars(chars, height)
             words.sort(key=lambda w: (round(w["top"] / 6), -w["x1"] if w["arabic"] else w["x0"]))
             segments = _segments(page, words)
 
@@ -577,7 +600,7 @@ def extract_pages(
             def rel(box: Sequence[float], w: float = width, h: float = height) -> Box:
                 return (round(box[0] / w, 5), round(box[1] / h, 5), round(box[2] / w, 5), round(box[3] / h, 5))
 
-            printed = _printed_number(words, height)
+            printed = _printed_number(words, segments, width, height)
             image_file = None
             if image_dir is not None:
                 image_file = f"{name}-p{number:03d}.png"
@@ -592,7 +615,8 @@ def extract_pages(
                     width_pt=width,
                     height_pt=height,
                     rotation=int(page.rotation or 0),
-                    watermark=_watermark_text(page.chars),
+                    watermark=_watermark_text(chars),
+                    hidden_glyphs=hidden,
                     image_file=image_file,
                     image_dpi=dpi if image_file else None,
                     words=[
@@ -648,15 +672,38 @@ def extract_pages(
     return pages
 
 
-def _printed_number(words: list[dict[str, Any]], height: float) -> int | None:
-    """The printed number is digits alone in the bottom band of the sheet, or else in the top band."""
-    digits = [i for i, w in enumerate(words) if re.fullmatch(r"[0-9\u0660-\u0669]{1,3}", w["text"])]
-    for band in (
-        [i for i in digits if words[i]["top"] > 0.91 * height],
-        [i for i in digits if words[i]["bottom"] < 0.06 * height],
+def _printed_number(words: list[dict[str, Any]], segments: list[dict[str, Any]], width: float, height: float) -> int | None:
+    """The printed number is digits alone in the bottom band of the sheet, or else in the top band.
+
+    Digits of the content reach into the bottom band too: the denominator of the last line, a label of a figure. So a digit
+    of a fraction, an exponent and a number that shares its line with other print are left out, and of the rest the one in
+    the largest type wins, then the one nearest to the edge of the sheet, then the one nearest to its side or its middle
+    axis. Two that are equal in all of this leave the page without a number, for a person to look at.
+    """
+    alone = {segment["members"][0] for segment in segments if len(segment["members"]) == 1}
+    digits = [
+        i
+        for i, w in enumerate(words)
+        if i in alone
+        and w["fraction"] is None
+        and w["script"] == "base"
+        and re.fullmatch(r"[0-9\u0660-\u0669]{1,3}", w["text"])
+    ]
+
+    def rank(index: int, edge: float) -> tuple[float, float, float]:
+        word = words[index]
+        middle = (word["x0"] + word["x1"]) / 2
+        aside = min(middle, width - middle, abs(middle - width / 2))
+        return (-round(word["size"]), round(abs(edge - word["baseline"]) / 3), round(aside / 3))
+
+    for band, edge in (
+        ([i for i in digits if words[i]["top"] > 0.91 * height], height),
+        ([i for i in digits if words[i]["bottom"] < 0.06 * height], 0.0),
     ):
-        if band:
-            return band[0] if len(band) == 1 else None
+        ranked = sorted(band, key=lambda i: rank(i, edge))
+        if ranked:
+            tied = len(ranked) > 1 and rank(ranked[0], edge) == rank(ranked[1], edge)
+            return None if tied else ranked[0]
     return None
 
 

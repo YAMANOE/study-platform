@@ -8,6 +8,7 @@ export function PageRegion({
   alt,
   className,
   onError,
+  onLoad,
   children,
 }: {
   page: BookPage
@@ -15,6 +16,7 @@ export function PageRegion({
   alt: string
   className?: string
   onError?: () => void
+  onLoad?: (image: HTMLImageElement) => void
   children?: React.ReactNode
 }) {
   const width = x1 - x0
@@ -32,6 +34,7 @@ export function PageRegion({
         alt={alt}
         draggable={false}
         onError={onError}
+        onLoad={onLoad && ((event) => onLoad(event.currentTarget))}
         className="absolute max-w-none select-none"
         style={{
           width: `${100 / width}%`,

@@ -6,8 +6,7 @@ python tools/compile_notes.py MT12_SE1 103-120
 import argparse
 import sys
 
-from _paths import OUT, guard_outside_repo, parse_pages
-
+from _paths import add_work, guard_outside_repo, page_name, parse_pages, write_whole
 from src.modules.s06_content_prep.annotation import compile_annotation
 from src.modules.s06_content_prep.extraction import RawPage
 
@@ -19,20 +18,21 @@ def main() -> None:
     parser.add_argument("--notes", default="notes", help="folder of notes under the output folder")
     parser.add_argument("--records", default="records")
     parser.add_argument("--reader", default="claude-opus-5-6, reading 1")
+    add_work(parser)
     args = parser.parse_args()
-    target_dir = guard_outside_repo(OUT / args.records)
+    target_dir = guard_outside_repo(args.work / args.records)
     failed = 0
     for number in parse_pages(args.pages):
-        name = f"{args.book}-p{number:03d}"
-        raw = RawPage.model_validate_json((OUT / "raw" / f"{name}.json").read_text(encoding="utf-8"))
+        name = page_name(args.book, number)
+        raw = RawPage.model_validate_json((args.work / "raw" / f"{name}.json").read_text(encoding="utf-8"))
         try:
-            notes = (OUT / args.notes / f"{name}.txt").read_text(encoding="utf-8")
+            notes = (args.work / args.notes / f"{name}.txt").read_text(encoding="utf-8")
             record = compile_annotation(notes, raw, reader=args.reader)
         except (ValueError, KeyError, IndexError, OSError) as error:
             failed += 1
             print(f"{name}: FAILED {type(error).__name__}: {str(error)[:700]}")
             continue
-        (target_dir / f"{name}.json").write_text(record.model_dump_json(indent=1), encoding="utf-8")
+        write_whole(target_dir / f"{name}.json", record.model_dump_json(indent=1))
         covered = {w for e in record.elements for w in e.anchor_words}
         missing = [
             s.index

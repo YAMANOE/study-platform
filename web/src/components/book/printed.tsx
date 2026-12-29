@@ -1,6 +1,8 @@
 import { PrintedRegion } from "@/components/book/page-image"
+import { PrintedTable } from "@/components/book/printed-table"
 import { RichText } from "@/components/rich-text"
-import type { Placed, Reading } from "@/lib/library"
+import type { BookElement } from "@/lib/api"
+import { optionText, type Placed, type Reading } from "@/lib/library"
 
 /** The question whole: the text it shares, its own words, and its figures. */
 export function Statement({ id, reading }: { id: string; reading: Reading }) {
@@ -19,17 +21,58 @@ export function Statement({ id, reading }: { id: string; reading: Reading }) {
               <span className="grid size-8 flex-none place-items-center rounded-chip bg-brand-tint text-section text-brand-link">
                 {element.label}
               </span>
-              <div className="min-w-0">
-                <Printed placed={{ element, page }} />
+              <div className="min-w-0 flex-1">
+                {element.text && (
+                  <Printed
+                    placed={{
+                      element: { ...element, text: optionText(element) },
+                      page,
+                    }}
+                  />
+                )}
+                <ShownWith id={element.id} reading={reading} />
               </div>
             </li>
           ))}
         </ul>
       )}
-      {reading.figures(id).map(({ element, page }) => (
-        <PrintedRegion key={element.id} page={page} box={element.bbox} />
-      ))}
+      <Drawings of={[...reading.tables(id), ...reading.figures(id)]} />
     </div>
+  )
+}
+
+/** The tables and figures one printed line or option points at. */
+export function ShownWith({
+  id,
+  reading,
+  except = [],
+}: {
+  id: string
+  reading: Reading
+  /** What is in sight already. */
+  except?: BookElement[]
+}) {
+  return (
+    <Drawings
+      of={reading
+        .shownWith(id)
+        .filter(({ element }) => !except.includes(element))}
+    />
+  )
+}
+
+/** A table as a table, to be read at the size of the text; a figure as is. */
+function Drawings({ of }: { of: Placed[] }) {
+  return of.map((placed) =>
+    placed.element.type === "table" ? (
+      <PrintedTable key={placed.element.id} placed={placed} />
+    ) : (
+      <PrintedRegion
+        key={placed.element.id}
+        page={placed.page}
+        box={placed.element.bbox}
+      />
+    ),
   )
 }
 

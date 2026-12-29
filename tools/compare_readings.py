@@ -10,8 +10,7 @@ import argparse
 import re
 from collections import Counter, defaultdict
 
-from _paths import OUT
-
+from _paths import add_work
 from src.modules.s06_content_prep.checks import skeleton
 from src.modules.s06_content_prep.page_record import PageRecord
 
@@ -40,12 +39,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--first", default="records")
     parser.add_argument("--second", required=True)
+    add_work(parser)
     args = parser.parse_args()
     rows: dict[str, Counter[str]] = defaultdict(Counter)
     overlaps: dict[str, list[float]] = defaultdict(list)
     relation_total = relation_same = 0
-    for file in sorted((OUT / args.second).glob("*.json")):
-        one = PageRecord.model_validate_json((OUT / args.first / file.name).read_text(encoding="utf-8"))
+    for file in sorted((args.work / args.second).glob("*.json")):
+        one = PageRecord.model_validate_json((args.work / args.first / file.name).read_text(encoding="utf-8"))
         two = PageRecord.model_validate_json(file.read_text(encoding="utf-8"))
         left = list(two.elements)
         match: dict[str, str] = {}

@@ -5,10 +5,11 @@ python tools/make_overlays.py MT12_SE1 103-120
 
 import argparse
 import html
+from pathlib import Path
 
-from _paths import OUT, guard_outside_repo, parse_pages
 from PIL import Image, ImageDraw, ImageFont
 
+from _paths import add_work, guard_outside_repo, page_name, parse_pages, write_whole
 from src.modules.s06_content_prep.page_record import PageRecord
 
 COLORS = {
@@ -25,6 +26,8 @@ COLORS = {
     "question": (230, 70, 0),
     "option": (230, 150, 90),
 }
+ESTIMATED = (255, 0, 200)
+"""Boxes judged by eye have a colour of their own: they are the ones to look at first."""
 
 
 def draw(record: PageRecord, image: Image.Image) -> Image.Image:
@@ -37,19 +40,38 @@ def draw(record: PageRecord, image: Image.Image) -> Image.Image:
         pad = 4 if container else 1
         x0, y0, x1, y1 = element.bbox
         box = (x0 * width - pad, y0 * height - pad, x1 * width + pad, y1 * height + pad)
-        color = COLORS[element.type]
+        by_eye = element.position_source == "estimated"
+        color = ESTIMATED if by_eye else COLORS[element.type]
         pen.rectangle(box, outline=color, width=3 if container else 2)
         reason = getattr(element, "reason_bbox", None)
         if reason:
             pen.rectangle(
                 (reason[0] * width, reason[1] * height, reason[2] * width, reason[3] * height), outline=color, width=1
             )
-        label = element.id.rsplit("/", 1)[1] + ("~" if element.position_source == "estimated" else "")
+        label = element.id.rsplit("/", 1)[1] + ("~" if by_eye else "") + (" x" if element.shown_as_wrong else "")
         left = pen.textlength(label, font=font)
         spot = (max(0, box[0] - left - 3), box[1])
         pen.rectangle((spot[0] - 1, spot[1], spot[0] + left + 1, spot[1] + 15), fill=(255, 255, 255))
         pen.text(spot, label, fill=color, font=font)
     return canvas
+
+
+def write_index(folder: Path) -> None:
+    """One page that shows every overlay of the folder."""
+    legend = " ".join(f'<span style="color:rgb{c}">&#9632; {t}</span>' for t, c in COLORS.items())
+    pictures = sorted(folder.glob("*.png"))
+    items = "\n".join(
+        f'<figure id="{p.stem}"><figcaption>{html.escape(p.stem)}</figcaption><img loading="lazy" src="{p.name}"></figure>'
+        for p in pictures
+    )
+    links = " ".join(f'<a href="#{p.stem}">{p.stem}</a>' for p in pictures)
+    write_whole(
+        folder / "index.html",
+        "<!doctype html><meta charset=utf-8><title>Overlays</title>"
+        "<style>body{font:14px sans-serif;margin:16px}img{max-width:100%;border:1px solid #ccc}nav{line-height:1.8}</style>"
+        f'<p>{legend}. <span style="color:rgb{ESTIMATED}">&#9632; judged by eye, any type (~ after the id)</span>. '
+        f"An x after the id: the book prints it as wrong.</p><nav>{links}</nav>{items}",
+    )
 
 
 def main() -> None:
@@ -58,24 +80,14 @@ def main() -> None:
     parser.add_argument("pages")
     parser.add_argument("--records", default="records")
     parser.add_argument("--overlays", default="overlays")
+    add_work(parser)
     args = parser.parse_args()
-    folder = guard_outside_repo(OUT / args.overlays)
+    folder = guard_outside_repo(args.work / args.overlays)
     for number in parse_pages(args.pages):
-        name = f"{args.book}-p{number:03d}"
-        record = PageRecord.model_validate_json((OUT / args.records / f"{name}.json").read_text(encoding="utf-8"))
-        draw(record, Image.open(OUT / "pages" / f"{name}.png")).save(folder / f"{name}.png")
-    legend = " ".join(f'<span style="color:rgb{c}">&#9632; {t}</span>' for t, c in COLORS.items())
-    items = "\n".join(
-        f'<figure id="{p.stem}"><figcaption>{html.escape(p.stem)}</figcaption><img loading="lazy" src="{p.name}"></figure>'
-        for p in sorted(folder.glob("*.png"))
-    )
-    links = " ".join(f'<a href="#{p.stem}">{p.stem}</a>' for p in sorted(folder.glob("*.png")))
-    (folder / "index.html").write_text(
-        "<!doctype html><meta charset=utf-8><title>Overlays</title>"
-        "<style>body{font:14px sans-serif;margin:16px}img{max-width:100%;border:1px solid #ccc}nav{line-height:1.8}</style>"
-        f"<p>{legend}. A mark ~ after an id: the box was judged by eye.</p><nav>{links}</nav>{items}",
-        encoding="utf-8",
-    )
+        name = page_name(args.book, number)
+        record = PageRecord.model_validate_json((args.work / args.records / f"{name}.json").read_text(encoding="utf-8"))
+        draw(record, Image.open(args.work / "pages" / f"{name}.png")).save(folder / f"{name}.png")
+    write_index(folder)
 
 
 if __name__ == "__main__":

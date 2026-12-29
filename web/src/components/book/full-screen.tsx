@@ -4,9 +4,10 @@ import { Player } from "@/components/book/player"
 import { SheetView } from "@/components/book/sheet-view"
 import { Watermark } from "@/components/book/watermark"
 import { Locked } from "@/components/locked"
+import { RichText } from "@/components/rich-text"
 import { Button } from "@/components/ui/button"
 import type { Explanation, SheetStart } from "@/lib/api"
-import type { Reading } from "@/lib/library"
+import { type Reading, spoken } from "@/lib/library"
 import { lockOf } from "@/lib/plan"
 import { openExplanation } from "@/lib/practice"
 import { apiErrorMessage } from "@/lib/validation"
@@ -85,9 +86,14 @@ export function FullScreen({
             id="full-screen-title"
             ref={heading}
             tabIndex={-1}
-            className="min-w-0 flex-1 truncate text-section outline-none"
+            className="flex min-w-0 flex-1 gap-1 text-section whitespace-nowrap outline-none"
           >
-            {sheet ? "MathLab" : "فيديو الشرح"} · {name}
+            {sheet ? "MathLab" : "فيديو الشرح"} ·{" "}
+            <RichText
+              text={name}
+              fallback={spoken(name)}
+              className="min-w-0 truncate"
+            />
           </h2>
           {fromVideo && (
             <button

@@ -2,8 +2,15 @@ import pytest
 from pydantic import ValidationError
 
 from src.modules.s06_content_prep.annotation import AnnotationError, compile_annotation
-from src.modules.s06_content_prep.checks import check_arabic, check_maths, coverage
-from src.modules.s06_content_prep.maths_value import MathsSyntaxError, check_chain, parse_maths, same_value
+from src.modules.s06_content_prep.checks import (
+    check_arabic,
+    check_latex,
+    check_maths,
+    coverage,
+    latex_symbols,
+    unknown_commands,
+)
+from src.modules.s06_content_prep.maths_value import MathsSyntaxError, parse_maths, same_value
 from src.modules.s06_content_prep.page_record import PageRecord, page_record_json_schema
 
 from .raw_fixture import raw_page
@@ -80,9 +87,47 @@ def test_latex_is_read_as_mathematics() -> None:
         parse_maths(r"\frac{dy}{dx}")
 
 
-def test_a_wrong_step_in_a_solution_is_found() -> None:
-    pytest.importorskip("sympy")
-    steps = [("a", r"f(x)=\cos 2x"), ("b", r"f'(x)=-\sin 2x\times 2"), ("c", r"=-2\sin 2x")]
-    assert check_chain(steps).failed == []
-    assert check_chain([*steps[:2], ("c", r"=-3\sin 2x")]).failed == ["c"]
-    assert check_chain([steps[0], ("b", r"f'(x)=\sin 2x")]).failed == ["b"]
+def test_an_answer_printed_as_wrong_is_marked_with_all_of_its_parts() -> None:
+    record = _record("p1 ¦ paragraph ¦ 0 ¦ خطأ ¦ wrong=yes\np1.eq1 ¦ eq ¦ 1 ¦ $y=2x$\np2 ¦ paragraph ¦ 3 ¦ $y=4$")
+    assert [e.shown_as_wrong for e in record.elements] == [True, True, False]
+    assert PageRecord.model_validate_json(record.model_dump_json()) == record
+
+
+def test_the_mark_is_left_out_of_the_file_when_nothing_is_wrong() -> None:
+    """The loader knows a page by the hash of its record: a new field may not change the records made before it."""
+    record = _record()
+    assert "shown_as_wrong" not in record.model_dump_json()
+    assert all("shown_as_wrong" not in e for e in record.model_dump(mode="json")["elements"])
+    PageRecord.model_validate(record.model_dump(mode="json"))
+
+
+def test_strokes_bold_vectors_and_half_arrows_print_only_what_is_under_them() -> None:
+    struck = r"\cancel{y}\boldsymbol{=}\overset{\rightharpoonup}{\mathbf{4}}\overrightharpoon{}"
+    record = _record(NOTES.replace("$y=4$", f"${struck}$"))
+    assert not [r for r in check_maths(record, raw_page()) if r.missing or r.extra or r.unknown_commands]
+
+
+def test_an_unknown_command_is_reported_and_the_rest_is_still_checked() -> None:
+    record = _record(NOTES.replace("$y=4$", r"$\wobble{y}=5$").replace("$y=2x$", r"$y=\frac{2x$"))
+    results = {r.element_id.rpartition("/")[2]: r for r in check_maths(record, raw_page())}
+    assert results["ex1.s2"].unknown_commands == [r"\wobble"]
+    assert (results["ex1.s2"].missing, results["ex1.s2"].extra) == ({"4": 1}, {"5": 1})
+    assert results["ex1.s1"].problem
+    problems = {p.element_id.rpartition("/")[2]: p for p in check_latex(record)}
+    assert problems["ex1.s2"].unknown_commands == [r"\wobble"]
+    assert problems["ex1.s1"].broken
+
+
+@pytest.mark.parametrize(
+    ("latex", "printed"),
+    [
+        (r"\psi+\gamma=\Omega", "ψ+γ=Ω"),
+        (r"\operatorname{Arg}(z)", "Arg(z)"),
+        (r"\begin{array}{r}x \\ y\end{array}", "xy"),
+        (r"\textcolor{red}{x}\not=2", "x≠2"),
+        (r"\sum_{n=1}^{4}\binom{n}{2}", "∑n=14n2"),
+    ],
+)
+def test_school_commands_print_their_symbols(latex: str, printed: str) -> None:
+    assert "".join(s for s, _ in latex_symbols(latex)) == printed
+    assert not unknown_commands(latex)
