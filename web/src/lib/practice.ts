@@ -3,14 +3,17 @@ import {
   type Explanation,
   type ExplanationPosition,
   type ExplanationStep,
+  getArchivedSheets,
   getExplanation,
   getExplanationPosition,
   getSheet,
   putExplanationPosition,
   putSheet,
+  restoreSheet,
   type SheetStart,
   type SheetWork,
   type StoredSheet,
+  startNewSheet,
 } from "@/lib/api"
 
 /**
@@ -44,16 +47,25 @@ export type SaveState = "idle" | "saving" | "saved" | "failed"
  */
 class Outbox {
   state: SaveState = "idle"
+  /** Why the last try failed, until one arrives. */
+  error?: unknown
+  /** The server said no to it: only the student can have it tried again. */
+  refused = false
   private waiting?: () => string
   private sending?: { body: string; operationId: string }
+  /** What is being sent, to be made anew when the server refuses it. */
+  private current?: () => string
   private stopped = false
   private running?: Promise<void>
   private readonly watchers = new Set<() => void>()
 
   constructor(
     private readonly send: (body: string, operationId: string) => Promise<void>,
-    /** The server refused it, and sending it again would not help. */
-    private readonly onRefused: (error: unknown) => void,
+    /**
+     * The server refused it, and sending the same again would not help.
+     * Returns whether the student must choose between two copies first.
+     */
+    private readonly onRefused: (error: unknown) => boolean,
   ) {}
 
   /** `prepare` is called when its turn comes, and sees what is true by then. */
@@ -66,7 +78,15 @@ class Outbox {
   resume() {
     this.stopped = false
     if (this.waiting) this.run()
-    else this.show("saved")
+    else {
+      this.error = undefined
+      this.show("saved")
+    }
+  }
+
+  /** The student asks for what was refused to be tried again. */
+  retry() {
+    if (this.waiting && !this.stopped) this.run()
   }
 
   /** Whether something here has not reached the server. */
@@ -116,26 +136,34 @@ class Outbox {
   private async work() {
     this.show("saving")
     while (this.sending || this.waiting) {
-      if (!this.sending && this.waiting) {
-        this.sending = {
-          body: this.waiting(),
-          operationId: crypto.randomUUID(),
-        }
+      const { waiting } = this
+      if (!this.sending && waiting) {
+        this.sending = { body: waiting(), operationId: crypto.randomUUID() }
         this.waiting = undefined
+        this.current = waiting
       }
       if (!this.sending) break
       try {
         await this.send(this.sending.body, this.sending.operationId)
         this.sending = undefined
+        this.error = undefined
+        this.refused = false
       } catch (error) {
         const status = error instanceof ApiError ? error.status : 0
-        if (status === 0 || status === 429 || status >= 500) {
+        const later = [0, 408, 429].includes(status) || status >= 500
+        this.error = error
+        if (later) {
+          this.refused = false
           setTimeout(() => !this.stopped && this.run(), RETRY_MS)
         } else {
           this.sending = undefined
           // Going on over a newer copy is the student's choice, not ours.
-          this.stopped = status === 409
-          this.onRefused(error)
+          this.stopped = this.onRefused(error)
+          this.refused = !this.stopped
+          // What was changed meanwhile may be what the server takes.
+          if (!this.stopped && this.waiting) continue
+          // It is still here and nowhere else, so it is not forgotten.
+          if (!this.stopped) this.waiting = this.current
         }
         this.show("failed")
         return
@@ -153,6 +181,7 @@ export class PositionKeeper {
     },
     (error) => {
       this.elsewhere = storedIn<ExplanationPosition>(error, "client_sequence")
+      return !!this.elsewhere
     },
   )
   /** Where another device went on with this explanation: ours is the old one. */
@@ -178,6 +207,10 @@ export class PositionKeeper {
     this.outbox.put(() => JSON.stringify(value))
   }
 
+  get pending() {
+    return this.outbox.pending
+  }
+
   /** Goes on here from where the other device was, which it returns. */
   takeOver() {
     const from = this.elsewhere
@@ -191,8 +224,8 @@ export class PositionKeeper {
   }
 }
 
-const hasWork = (work: SheetWork | null): work is SheetWork =>
-  !!work && (work.strokes.length > 0 || work.typed.length > 0)
+const hasWork = ({ strokes, typed }: SheetWork) =>
+  strokes.length > 0 || typed.length > 0
 
 /**
  * One activity's sheet: the newest work on this screen, saved in order. When
@@ -205,88 +238,118 @@ export class SheetKeeper {
     },
     (error) => {
       this.conflict = storedIn<StoredSheet>(error, "strokes")
+      // The server has no sheet to go on from: the next try begins one.
+      if (error instanceof ApiError && error.code === "no_sheet")
+        this.revision = 0
+      return !!this.conflict
     },
   )
-  work: SheetWork | null
-  revision: number
+  work: SheetWork | null = null
+  revision = 0
   /** The newer sheet the server holds, when it refused ours. */
   conflict?: StoredSheet
-  /** What was on the sheet before the student asked for a clean one. */
-  previous?: SheetWork
+  /** The last sheet put away that the student is not going on from (D180). */
+  previousId?: string
+  /** Of the explanation the work goes on from, when it does. */
+  explanation: Explanation | null = null
+  /** The same id for the same request until something else is done. */
+  private operation?: { of: string; id: string }
 
-  constructor(
-    private readonly activityId: string,
-    stored: StoredSheet | null,
-  ) {
-    this.work = stored
-    this.revision = stored?.revision ?? 0
+  constructor(private readonly activityId: string) {}
+
+  /** Whether there is work here that the server's sheet does not have. */
+  get pending() {
+    return this.outbox.pending || !!this.conflict
   }
 
-  private body(work: SheetWork, revision: number) {
-    return JSON.stringify({
-      activity_id: this.activityId,
-      base_revision: revision,
-      started_from: work.started_from,
-      strokes: work.strokes,
-      typed: work.typed,
-    })
+  /** Takes what the server has, in place of what is here. */
+  async load() {
+    const stored = await getSheet(this.activityId)
+    // Where nothing was ever saved, nothing was put away.
+    const archived = stored ? await getArchivedSheets(this.activityId) : []
+    const work =
+      stored && (hasWork(stored) || stored.started_from) ? stored : null
+    await this.explain(work)
+    this.work = work
+    this.revision = stored?.revision ?? 0
+    this.previousId = archived.find(
+      ({ archived_at, restored_at }) =>
+        !restored_at || Date.parse(archived_at) > Date.parse(restored_at),
+    )?.id
+  }
+
+  /** The board's lines are not in the sheet: they come from here (D104). */
+  async explain(work = this.work) {
+    if (work?.started_from)
+      this.explanation ??= await getExplanation(this.activityId)
   }
 
   save(work: SheetWork) {
     this.work = work
-    this.outbox.put(() => this.body(work, this.revision))
+    this.operation = undefined
+    this.outbox.put(() =>
+      JSON.stringify({
+        activity_id: this.activityId,
+        base_revision: this.revision,
+        started_from: work.started_from,
+        strokes: work.strokes,
+        typed: work.typed,
+      }),
+    )
   }
 
-  /**
-   * The API holds one sheet for each activity, and a separate copy of any work
-   * it refuses because the sheet moved on (D109). Work about to be replaced is
-   * sent as such, so the server has it apart before the sheet changes.
-   */
-  private async keepCopy(work: SheetWork) {
-    try {
-      const body = this.body(work, 0)
-      this.revision = (await putSheet(body, crypto.randomUUID())).revision
-    } catch (error) {
-      if (!(error instanceof ApiError && error.code === "sheet_conflict"))
-        throw error
-    }
+  private operationId(of: string) {
+    if (this.operation?.of !== of)
+      this.operation = { of, id: crypto.randomUUID() }
+    return this.operation.id
   }
 
-  /** Only when the student says so: what is here goes over what is stored. */
+  /** Only when the student says so: the stored copy is put away for ours. */
   async keepMine() {
-    const { conflict, work } = this
-    if (!conflict || !work) return
-    await this.keepCopy(conflict)
-    this.revision = conflict.revision
+    if (!this.conflict) return
+    const { revision, archived_sheet_id } = await startNewSheet(
+      this.activityId,
+      this.operationId("new"),
+    )
+    this.revision = revision
+    this.previousId = archived_sheet_id ?? this.previousId
     this.conflict = undefined
-    this.save(work)
+    if (this.work) this.save(this.work)
     this.outbox.resume()
   }
 
-  takeStored() {
+  async takeStored() {
     if (!this.conflict) return
-    this.work = this.conflict
-    this.revision = this.conflict.revision
+    await this.load()
     this.conflict = undefined
     this.outbox.drop()
     this.outbox.resume()
   }
 
-  /** «حلّ لحالك»: nothing on the sheet, and the last work kept (D180). */
+  /**
+   * «حلّ لحالك»: nothing on the sheet, and the last work put away (D180).
+   * Returns false when what is here is not saved and needs the student first.
+   */
   async startClean() {
-    if (!hasWork(this.work) || this.conflict) return
     await this.outbox.settled()
-    await this.keepCopy(this.work)
-    this.previous = this.work
-    this.work = null
+    if (this.conflict || this.outbox.refused) return false
+    if (this.pending) throw this.outbox.error
+    if (!this.work) return true
+    await startNewSheet(this.activityId, this.operationId("new"))
+    await this.load()
+    this.operation = undefined
+    return true
   }
 
+  /** The work here is put away in its turn, so it can come back too. */
   async backToPrevious() {
-    const { previous, work } = this
-    if (!previous) return
-    if (hasWork(work)) await this.keepCopy(work)
-    this.previous = hasWork(work) ? work : undefined
-    this.save(previous)
+    const { previousId } = this
+    if (!previousId) return
+    await this.outbox.settled()
+    if (this.pending) throw this.outbox.error
+    await restoreSheet(previousId, this.operationId(previousId))
+    await this.load()
+    this.operation = undefined
   }
 }
 
@@ -305,13 +368,13 @@ function storedIn<T>(error: unknown, field: string): T | undefined {
 const positions = new Map<string, PositionKeeper>()
 const sheets = new Map<string, SheetKeeper>()
 
-async function unsaved<T extends { outbox: Outbox }>(
+async function unsaved<T extends { outbox: Outbox; pending: boolean }>(
   kept: Map<string, T>,
   id: string,
 ) {
   const keeper = kept.get(id)
   await keeper?.outbox.settled()
-  return keeper?.outbox.pending ? keeper : undefined
+  return keeper?.pending ? keeper : undefined
 }
 
 /** Siblings share devices (D157). */
@@ -359,22 +422,15 @@ export async function openExplanation(id: string): Promise<OpenExplanation> {
   }
 }
 
-export type OpenSheet = {
-  keeper: SheetKeeper
-  /** Of the explanation the sheet goes on from, when there is one. */
-  explanation: Explanation | null
-}
-
-export async function openSheet(id: string): Promise<OpenSheet> {
+export async function openSheet(id: string): Promise<SheetKeeper> {
   let keeper = await unsaved(sheets, id)
   if (!keeper) {
-    keeper = new SheetKeeper(id, await getSheet(id))
+    keeper = new SheetKeeper(id)
+    await keeper.load()
     sheets.set(id, keeper)
   }
-  const explanation = keeper.work?.started_from
-    ? await getExplanation(id)
-    : null
-  return { keeper, explanation }
+  await keeper.explain()
+  return keeper
 }
 
 /** The board's lines above work that began from a pause (D104). */

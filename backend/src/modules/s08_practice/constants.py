@@ -1,6 +1,9 @@
 """Constants for practice and MathLab."""
 
 SHEET_CREATED = "SheetCreated"
+SHEET_CLEARED = "SheetCleared"
+"""The sheet became a clean one. The work that was on it is archived."""
+SHEET_RESTORED = "SheetRestored"
 
 # First guesses, measured on nobody's handwriting yet. They bound what one student can store under one question.
 SHEET_MAX_BYTES = 2 * 1024 * 1024

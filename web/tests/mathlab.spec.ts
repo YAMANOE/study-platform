@@ -479,6 +479,54 @@ test("a typed line: keys, keyboard, edit, delete", async ({ page }) => {
   await expect(field).toHaveCount(0)
 })
 
+test("the server's limits on typed lines are said before they are met", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "demo-draft",
+      JSON.stringify({
+        revision: 1,
+        strokes: [],
+        typed: Array(199).fill("$x$"),
+      }),
+    ),
+  )
+  await open(page)
+  const add = tool(page, "أضف سطرًا بالكيبورد")
+  const full = page.locator("[data-lines-full]")
+  await expect(full).toHaveCount(0)
+  await add.click()
+  const field = page.locator("math-field")
+  await expect(field).toBeFocused()
+
+  // 1,000 characters with the two dollars fit, and one more does not.
+  const write = (length: number) =>
+    field.evaluate((node, value) => {
+      ;(node as HTMLElement & { value: string }).value = value
+    }, "x".repeat(length))
+  const count = await calls(page)
+  await write(999)
+  await tool(page, "أضف السطر").click()
+  await expect(page.locator("[data-line-too-long]")).toBeVisible()
+  await expect(field).toBeVisible()
+  await checkScreen(page, "line-too-long")
+  await page.waitForTimeout(800)
+  expect(await calls(page)).toBe(count)
+  await write(998)
+  await tool(page, "أضف السطر").click()
+  await expect(field).toHaveCount(0)
+  const { typed } = await settled(page)
+  expect([typed.length, typed[199].length]).toEqual([200, 1000])
+
+  await expect(full).toContainText("200 سطر")
+  await expect(add).toBeDisabled()
+  await checkScreen(page, "lines-full")
+  await tool(page, "حذف السطر 200").click()
+  await expect(full).toHaveCount(0)
+  await expect(add).toBeEnabled()
+})
+
 test("correction is not claimed, and nothing leaves the site", async ({
   page,
 }) => {
@@ -501,8 +549,7 @@ test("correction is not claimed, and nothing leaves the site", async ({
   expect({ outside, missing }).toEqual({ outside: [], missing: [] })
 })
 
-test("inside the book page: written, saved, opened again", async ({ page }) => {
-  test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
+async function signUp(page: Page) {
   await page.goto("/signup")
   await page.getByLabel("اسمك").fill("أحمد")
   await page.getByRole("radio", { name: "الثاني عشر" }).check()
@@ -512,6 +559,11 @@ test("inside the book page: written, saved, opened again", async ({ page }) => {
   await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
   await page.getByRole("button", { name: "أنشئ الحساب" }).click()
   await expect(page).toHaveURL("/")
+}
+
+test("inside the book page: written, saved, opened again", async ({ page }) => {
+  test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
+  await signUp(page)
   const openSheet = async () => {
     await page.goto("/book/TEST_SE1/1")
     await page
@@ -533,6 +585,40 @@ test("inside the book page: written, saved, opened again", async ({ page }) => {
   await expect(page.locator("[data-save-note]")).toHaveText("محفوظ")
   await openSheet()
   await expect.poll(() => inked(page, [0.4, 0.25])).toBe(true)
+})
+
+test("inside the book page: a new sheet and the one before, just written", async ({
+  page,
+}) => {
+  test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
+  await signUp(page)
+  await page.goto("/book/TEST_SE1/1")
+  const open = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click()
+  const { draw } = await hand(page)
+  const [first, second] = [
+    [0.4, 0.2],
+    [0.4, 0.6],
+  ] as At[]
+
+  await open("MathLab، أتدرّب، السؤال a")
+  await draw("mouse", line([0.2, 0.2], [0.6, 0.2]))
+  // Nothing here waits for the autosave: what is on the paper goes with it.
+  await open("إغلاق")
+  await open("فيديو الشرح، أتدرّب، السؤال a")
+  await open("حلّ لحالك")
+  await expect(page.getByText(/^ورقة جديدة/)).toBeVisible()
+  await expect(ink(page)).toBeVisible()
+  expect(await inked(page, first)).toBe(false)
+  await draw("mouse", line([0.2, 0.6], [0.6, 0.6]))
+  await open("ارجع لحلّي السابق")
+  await expect(ink(page)).toBeVisible()
+  await expect.poll(() => inked(page, first)).toBe(true)
+  expect(await inked(page, second)).toBe(false)
+  await open("ارجع لحلّي السابق")
+  await expect(ink(page)).toBeVisible()
+  await expect.poll(() => inked(page, second)).toBe(true)
+  expect(await inked(page, first)).toBe(false)
 })
 
 test("pictures of the sheet", async ({ page }) => {

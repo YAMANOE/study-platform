@@ -11,6 +11,9 @@ export const ERASER = 1 / 16
 /** The server refuses a whole save beyond these (docs/api-practice.md). */
 export const MAX_STROKES = 2000
 export const MAX_POINTS = 30_000
+export const MAX_LINES = 200
+/** In characters as the server counts them, with the dollars around a formula. */
+export const MAX_LINE_LENGTH = 1000
 /** In sheet widths. The server's limit is 100. */
 export const MAX_HEIGHT = 90
 

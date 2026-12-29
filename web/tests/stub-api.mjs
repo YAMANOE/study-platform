@@ -122,6 +122,11 @@ async function handle(request) {
   }
 
   const student = students.get(session.username)
+  const sheets = request.url.match(
+    /^\/api\/v1\/practice\/sheet\/(new|restore|archived)(?:\?activity=(.+))?$/,
+  )
+  if (sheets) return sheetReplaced(student, sheets, request, raw, csrfOk)
+
   const practice = request.url.match(
     /^\/api\/v1\/(library\/explanation|practice\/explanation-position|practice\/sheet)(?:\?activity=(.+))?$/,
   )
@@ -150,6 +155,20 @@ async function handle(request) {
       student.practice.set(key, sent)
       return [200, sent]
     }
+    // The limits of backend/src/modules/s08_practice/constants.py.
+    for (const [limit, maximum, received] of [
+      ["strokes", 2000, sent.strokes.length],
+      ["points", 30_000, sent.strokes.flatMap(({ points }) => points).length],
+      ["typed_lines", 200, sent.typed.length],
+      [
+        "typed_line_length",
+        1000,
+        Math.max(0, ...sent.typed.map((line) => [...line].length)),
+      ],
+    ])
+      if (received > maximum)
+        return [422, { code: "sheet_limit", limit, maximum, received }]
+    if (!stored && base_revision !== 0) return [404, { code: "no_sheet" }]
     if ((stored?.revision ?? 0) !== base_revision) {
       student.rejected = [...(student.rejected ?? []), content]
       const rejected_copy_id = randomUUID()
@@ -218,6 +237,71 @@ async function handle(request) {
   }
   return [404, { detail: "Not found" }]
 }
+
+/** docs/api-practice.md: a new sheet, the archived ones, and going back. */
+function sheetReplaced(student, [, kind, asked], request, raw, csrfOk) {
+  student.practice ??= new Map()
+  student.archived ??= []
+  const now = new Date().toISOString()
+  if (kind === "archived") {
+    const activity = explanation(decodeURIComponent(asked))?.activity_id
+    const archived_sheets = student.archived
+      .filter((one) => one.activity === activity)
+      .sort((a, b) => b.order - a.order)
+      .map(({ id, archived_at, restored_at }) => ({
+        id,
+        archived_at,
+        restored_at,
+      }))
+    return [200, { activity_id: activity, archived_sheets }]
+  }
+  if (!csrfOk) return [403, { detail: "CSRF token validation failed" }]
+  const operationId = request.headers["idempotency-key"]
+  if (!operationId) return [400, { code: "operation_id_required" }]
+  const done = operations.get(operationId)
+  if (done && done.body !== raw) return [409, { code: "operation_id_conflict" }]
+  if (done) return [200, done.response, { "Idempotency-Replayed": "true" }]
+
+  const sent = JSON.parse(raw)
+  const wanted = student.archived.find(
+    ({ id }) => id === sent.archived_sheet_id,
+  )
+  if (kind === "restore" && !wanted) return [404, { code: "no_archived_sheet" }]
+  const activity_id =
+    wanted?.activity ?? explanation(sent.activity_id)?.activity_id
+  const key = `practice/sheet ${activity_id}`
+  const { revision = 0, ...content } = student.practice.get(key) ?? {}
+  let put
+  if (content.strokes?.length || content.typed?.length) {
+    const same = JSON.stringify(content)
+    put = student.archived.find(
+      (one) =>
+        one.activity === activity_id && JSON.stringify(one.content) === same,
+    )
+    if (!put) {
+      put = { id: randomUUID(), activity: activity_id, content }
+      put.restored_at = null
+      student.archived.push(put)
+    }
+    archivedSoFar += 1
+    Object.assign(put, { archived_at: now, order: archivedSoFar })
+  }
+  if (wanted) wanted.restored_at = now
+  const clean = { activity_id, started_from: null, strokes: [], typed: [] }
+  if (revision)
+    student.practice.set(key, {
+      ...(wanted?.content ?? clean),
+      revision: revision + 1,
+    })
+  const response = {
+    activity_id,
+    revision: revision && revision + 1,
+    archived_sheet_id: put?.id ?? null,
+  }
+  operations.set(operationId, { body: raw, response })
+  return [200, response]
+}
+let archivedSoFar = 0
 
 const port = Number(process.env.PORT ?? 8000)
 createServer(async (request, response) => {

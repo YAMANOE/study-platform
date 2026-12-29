@@ -22,6 +22,11 @@ class NoRejectedCopyError(ResourceNotFoundError):
     code = "no_rejected_copy"
 
 
+class NoArchivedSheetError(ResourceNotFoundError):
+    public_detail = "No such archived sheet."
+    code = "no_archived_sheet"
+
+
 class StalePositionError(ResourceExistsError):
     """A later write was stored already (D228)."""
 

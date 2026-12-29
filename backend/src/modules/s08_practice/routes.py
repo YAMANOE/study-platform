@@ -10,7 +10,19 @@ from ..s01_identity.student.routes import CurrentStudentDep
 from . import service
 from .constants import SHEET_MAX_BYTES
 from .exceptions import SheetTooLargeError
-from .schemas import ActivityId, PositionRead, PositionWrite, RejectedCopyRead, SheetRead, SheetSaved, SheetWrite
+from .schemas import (
+    ActivityId,
+    ArchivedSheetList,
+    PositionRead,
+    PositionWrite,
+    RejectedCopyRead,
+    SheetClear,
+    SheetRead,
+    SheetReplaced,
+    SheetRestore,
+    SheetSaved,
+    SheetWrite,
+)
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 BAD_OPERATION: dict[int | str, dict[str, Any]] = {400: {"description": "Operation id missing or not a UUID"}}
@@ -73,6 +85,50 @@ async def save_sheet(
 ) -> Response:
     """Replace the whole sheet. On a conflict the refused work is kept too, and the answer says where (D109)."""
     return (await service.save_sheet(db, caller.student.id, operation_id, asked)).as_response()
+
+
+@router.post(
+    "/sheet/new",
+    response_model=SheetReplaced,
+    summary="Archive my sheet on an activity and start a clean one",
+    responses={
+        **BAD_OPERATION,
+        404: {"description": "No such activity"},
+        409: {"description": "Operation id reused with different content"},
+    },
+)
+async def start_new_sheet(
+    asked: SheetClear, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep
+) -> Response:
+    """«حلّ لحالك» (D180). The last draft is kept apart, and nothing is deleted."""
+    return (await service.start_new_sheet(db, caller.student.id, operation_id, asked)).as_response()
+
+
+@router.get(
+    "/sheet/archived",
+    summary="List my archived sheets on an activity",
+    responses={404: {"description": "No such activity"}},
+)
+async def list_archived_sheets(activity_id: ActivityQuery, caller: CurrentStudentDep, db: AsyncSessionDep) -> ArchivedSheetList:
+    """The last one put away comes first."""
+    return await service.list_archived_sheets(db, caller.student.id, activity_id)
+
+
+@router.post(
+    "/sheet/restore",
+    response_model=SheetReplaced,
+    summary="Make an archived sheet the current one",
+    responses={
+        **BAD_OPERATION,
+        404: {"description": "No such archived sheet of mine"},
+        409: {"description": "Operation id reused with different content"},
+    },
+)
+async def restore_sheet(
+    asked: SheetRestore, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep
+) -> Response:
+    """The work now on the sheet is archived first."""
+    return (await service.restore_sheet(db, caller.student.id, operation_id, asked)).as_response()
 
 
 @router.get(

@@ -14,13 +14,16 @@ from ..common.events import record_event
 from ..common.operations import OperationResult, run_once
 from ..s05_library.explanation import start_of_activity
 from .constants import (
+    SHEET_CLEARED,
     SHEET_CREATED,
     SHEET_MAX_LINE_LENGTH,
     SHEET_MAX_LINES,
     SHEET_MAX_POINTS,
     SHEET_MAX_STROKES,
+    SHEET_RESTORED,
 )
 from .exceptions import (
+    NoArchivedSheetError,
     NoPositionError,
     NoRejectedCopyError,
     NoSheetError,
@@ -29,8 +32,21 @@ from .exceptions import (
     StalePositionError,
 )
 from .ledger import LEDGER
-from .models import ExplanationPosition, RejectedSheetCopy, Sheet
-from .schemas import PositionRead, PositionWrite, RejectedCopyRead, SheetContent, SheetRead, SheetSaved, SheetWrite
+from .models import ArchivedSheet, ExplanationPosition, RejectedSheetCopy, Sheet
+from .schemas import (
+    ArchivedSheetList,
+    ArchivedSheetRead,
+    PositionRead,
+    PositionWrite,
+    RejectedCopyRead,
+    SheetClear,
+    SheetContent,
+    SheetRead,
+    SheetReplaced,
+    SheetRestore,
+    SheetSaved,
+    SheetWrite,
+)
 
 
 async def _where_kept(db: AsyncSession, student_id: uuid.UUID, activity_id: str) -> str:
@@ -167,6 +183,10 @@ def _refuse_too_much(asked: SheetWrite) -> None:
             raise SheetLimitError(limit, maximum, received)
 
 
+def _hash(content: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+
+
 class _OldRevisionError(Exception):
     """Leaves ``run_once``, which undoes what the operation wrote, before the refused work is stored."""
 
@@ -252,7 +272,7 @@ async def _keep_rejected(
     """Store the refused work, commit, and make the refusal that shows the stored sheet beside it."""
     sheet = await _sheet(db, student_id, activity_id)
     assert sheet is not None
-    content_hash = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    content_hash = _hash(content)
     await db.execute(
         insert(RejectedSheetCopy)
         .values(
@@ -275,6 +295,134 @@ async def _keep_rejected(
     await db.commit()
 
     return SheetConflictError(stored, copy_id)
+
+
+async def _put_away(db: AsyncSession, sheet: Sheet, now: datetime) -> uuid.UUID | None:
+    """Archive what is on a locked sheet, unless the student has nothing on it."""
+    if not (sheet.content["strokes"] or sheet.content["typed"]):
+        return None
+
+    written = insert(ArchivedSheet).values(
+        id=uuid.uuid4(),
+        sheet_id=sheet.id,
+        content=sheet.content,
+        content_hash=_hash(sheet.content),
+        saved_at=sheet.saved_at,
+        archived_at=now,
+    )
+    archived: uuid.UUID | None = await db.scalar(
+        written.on_conflict_do_update(
+            index_elements=["sheet_id", "content_hash"],
+            set_={name: written.excluded[name] for name in ("saved_at", "archived_at")},
+        ).returning(ArchivedSheet.id)
+    )
+    return archived
+
+
+async def _replace(db: AsyncSession, sheet: Sheet, content: dict[str, Any], event: str, now: datetime) -> None:
+    """The revision goes on, so a save built on the sheet that was there is still a conflict (D109)."""
+    sheet.content = content
+    sheet.revision += 1
+    sheet.saved_at = now
+    await db.flush()
+    await record_event(db, LEDGER, event, record_id=sheet.id, record_version=sheet.revision)
+
+
+async def start_new_sheet(
+    db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: SheetClear
+) -> OperationResult:
+    """Archive the student's sheet and leave a clean one in its place. A sheet that is clean already stays as it is.
+
+    Raises:
+        ActivityNotFoundError: The library has no such activity.
+    """
+    clean = SheetContent(strokes=[], typed=[]).model_dump(mode="json")
+
+    async def work() -> SheetReplaced:
+        activity_id = await _where_kept(db, student_id, asked.activity_id)
+        sheet = await _sheet(db, student_id, activity_id, lock=True)
+        if sheet is None:
+            return SheetReplaced(activity_id=activity_id, revision=0, archived_sheet_id=None)
+
+        now = datetime.now(UTC)
+        archived = await _put_away(db, sheet, now)
+        if sheet.content != clean:
+            await _replace(db, sheet, clean, SHEET_CLEARED, now)
+
+        return SheetReplaced(activity_id=activity_id, revision=sheet.revision, archived_sheet_id=archived)
+
+    return await run_once(
+        db,
+        LEDGER,
+        actor=f"student:{student_id}",
+        operation_id=operation_id,
+        action="practice.sheet.new",
+        body=asked,
+        status_code=200,
+        work=work,
+    )
+
+
+async def list_archived_sheets(db: AsyncSession, student_id: uuid.UUID, activity_id: str) -> ArchivedSheetList:
+    """The student's archived sheets on an activity, the last one put away first.
+
+    Raises:
+        ActivityNotFoundError: The library has no such activity.
+    """
+    kept_under = await _where_kept(db, student_id, activity_id)
+    columns = (ArchivedSheet.id, ArchivedSheet.saved_at, ArchivedSheet.archived_at, ArchivedSheet.restored_at)
+    found = await db.execute(
+        select(*columns)
+        .join(Sheet, Sheet.id == ArchivedSheet.sheet_id)
+        .where(Sheet.student_id == student_id, Sheet.activity_id == kept_under)
+        .order_by(ArchivedSheet.archived_at.desc(), ArchivedSheet.id)
+    )
+
+    return ArchivedSheetList(
+        activity_id=kept_under,
+        archived_sheets=[ArchivedSheetRead.model_validate(row, from_attributes=True) for row in found],
+    )
+
+
+async def restore_sheet(
+    db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: SheetRestore
+) -> OperationResult:
+    """Make an archived sheet the current one. What was on the sheet is archived first, and the archived row stays.
+
+    Raises:
+        NoArchivedSheetError: The student has no such archived sheet.
+    """
+
+    async def work() -> SheetReplaced:
+        # The sheet is locked first, as in every other write, and the archive read after it.
+        sheet = await db.scalar(
+            select(Sheet)
+            .join(ArchivedSheet, ArchivedSheet.sheet_id == Sheet.id)
+            .where(ArchivedSheet.id == asked.archived_sheet_id, Sheet.student_id == student_id)
+            .with_for_update(of=Sheet)
+            .execution_options(populate_existing=True)
+        )
+        if sheet is None:
+            raise NoArchivedSheetError(f"no archived sheet {asked.archived_sheet_id}")
+
+        now = datetime.now(UTC)
+        put_away = await _put_away(db, sheet, now)
+        archived = await db.get_one(ArchivedSheet, asked.archived_sheet_id, populate_existing=True)
+        archived.restored_at = now
+        await _replace(db, sheet, archived.content, SHEET_RESTORED, now)
+
+        return SheetReplaced(activity_id=sheet.activity_id, revision=sheet.revision, archived_sheet_id=put_away)
+
+    return await run_once(
+        db,
+        LEDGER,
+        actor=f"student:{student_id}",
+        operation_id=operation_id,
+        action="practice.sheet.restore",
+        body=asked,
+        status_code=200,
+        work=work,
+    )
 
 
 async def read_rejected_copy(db: AsyncSession, student_id: uuid.UUID, copy_id: uuid.UUID) -> RejectedCopyRead:

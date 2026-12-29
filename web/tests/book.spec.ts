@@ -148,6 +148,7 @@ for (const [number, examples, questions] of [
   [2, 1, 1],
   [3, 0, 2],
   [4, 0, 23],
+  [5, 2, 1],
 ])
   test(`page ${number}: two buttons for each, clear of print and of each other`, async ({
     page,
@@ -195,6 +196,92 @@ for (const [number, examples, questions] of [
     await page.getByRole("button", { name: "100%" }).click()
     await picture(page, `buttons-${number}`)
   })
+
+test("beside a note, and in a frame no element records, print stays whole", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1/5")
+  await expect(page.locator("[data-pair]")).toHaveCount(3)
+  await expect(page.getByRole("img", { name: /^صفحة 15/ })).toBeVisible()
+  await page.waitForFunction(() =>
+    [...document.images].every((one) => one.complete && one.naturalWidth > 0),
+  )
+  const found = await page.evaluate(() => {
+    const images = [
+      ...document.querySelectorAll<HTMLImageElement>("[data-stage] img"),
+    ]
+    const pieces = images.map((image) => ({
+      whole: image.getBoundingClientRect(),
+      seen: (image.parentElement as HTMLElement).getBoundingClientRect(),
+    }))
+    /** Where a point of the page is on the screen. */
+    const at = (x: number, y: number) => {
+      for (const { whole, seen } of pieces) {
+        const left = whole.left + x * whole.width
+        const top = whole.top + y * whole.height
+        const inside =
+          left >= seen.left &&
+          left <= seen.right &&
+          top >= seen.top - 0.5 &&
+          top <= seen.bottom + 0.5
+        if (inside) return top
+      }
+      return Number.NaN
+    }
+    // The dark pixels of the page under each pair of buttons.
+    const canvas = document.createElement("canvas")
+    canvas.width = images[0].naturalWidth
+    canvas.height = images[0].naturalHeight
+    const context = canvas.getContext("2d")
+    context?.drawImage(images[0], 0, 0)
+    const ink = (chip: DOMRect) =>
+      pieces.reduce((sum, { whole, seen }) => {
+        const scale = canvas.width / whole.width
+        const left = Math.max(chip.left, seen.left)
+        const top = Math.max(chip.top, seen.top)
+        const width = Math.min(chip.right, seen.right) - left
+        const height = Math.min(chip.bottom, seen.bottom) - top
+        if (width < 1 || height < 1) return sum
+        const { data } = (context as CanvasRenderingContext2D).getImageData(
+          (left - whole.left) * scale,
+          (top - whole.top) * scale,
+          width * scale,
+          height * scale,
+        )
+        return (
+          sum + data.filter((value, i) => i % 4 === 0 && value < 200).length
+        )
+      }, 0)
+    const chip = (key: string) =>
+      document
+        .querySelector(`[data-pair$="/${key}"] [data-chip]`)
+        ?.getBoundingClientRect() as DOMRect
+    const height = pieces[0].whole.height
+    return {
+      example: chip("ex1"),
+      question: chip("pr1.a"),
+      ink: [ink(chip("ex1")), ink(chip("pr1.a"))],
+      above: at(0.3, 0.24),
+      below: at(0.3, 0.27),
+      asked: at(0.2, 0.6),
+      frame: at(0.2, 0.6125),
+      note: (at(0.8, 0.41) - at(0.8, 0.14)) / height,
+    }
+  })
+  // The example's buttons are right above it, under the paragraph before it.
+  expect(found.example.top).toBeGreaterThan(found.above)
+  expect(found.example.bottom).toBeLessThan(found.below)
+  // The question's are under it and over the frame, on neither.
+  expect(found.question.top).toBeGreaterThan(found.asked)
+  expect(found.question.bottom).toBeLessThan(found.frame)
+  expect(found.ink).toEqual([0, 0])
+  // The note is in one piece, as tall as it is printed.
+  expect(found.note).toBeCloseTo(0.27, 3)
+
+  // A question under the note still opens its panel under itself.
+  await spot(page, "أتحقّق، السؤال a").click()
+  await expect(panel(page)).toBeVisible()
+})
 
 test("a solved example has its buttons and no solution under it", async ({
   page,
@@ -316,6 +403,162 @@ test("a solution stays blurred until it is asked for", async ({ page }) => {
     .click()
   await expect(branches).toHaveCount(1)
   await expect(branches).toContainText("السؤال 1")
+})
+
+test("a long formula breaks before a sign between terms, or scrolls in its box", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1/3")
+  await spot(page, "السؤال 1").click()
+  await panel(page).getByRole("button", { name: "إظهار الحل" }).click()
+  await page.evaluate(() => document.fonts.ready)
+  const formulas = page.locator("[data-solution] [data-formula]")
+  await expect(formulas).toHaveCount(4)
+  await expect(page.locator("[data-solution] bdi[dir=ltr] .katex")).toHaveCount(
+    await page.locator("[data-solution] .katex").count(),
+  )
+  /** The first sign of each line the formula takes on the screen. */
+  const lines = (index: number) =>
+    formulas.nth(index).evaluate((formula) => {
+      const starts: string[] = []
+      let right = Number.POSITIVE_INFINITY
+      for (const piece of formula.querySelectorAll(".katex-base")) {
+        const box = piece.getBoundingClientRect()
+        if (box.left < right - 3)
+          starts.push([...(piece.textContent ?? "").replace(/\u200b/g, "")][0])
+        right = box.right
+      }
+      return starts
+    })
+  const long = await lines(2)
+  expect(long[0]).toBe("h")
+  for (const sign of long.slice(1)) expect("=+−").toContain(sign)
+  // One product: nowhere to break, so it scrolls where there is no room.
+  const phone = test.info().project.name === "phone"
+  expect(long.length > 1).toBe(phone)
+  expect(await lines(3)).toEqual(phone ? ["w", "="] : ["w"])
+  const product = formulas.nth(3)
+  const hint = page.locator("[data-solution] [data-scroll-hint]")
+  await expect(hint).toHaveCount(phone ? 1 : 0)
+  if (phone) {
+    await expect(hint).toBeVisible()
+    await product.focus()
+    await page.keyboard.press("ArrowRight")
+    await expect
+      .poll(() => product.evaluate((one) => one.scrollLeft))
+      .toBeGreaterThan(0)
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+  await panel(page).scrollIntoViewIfNeeded()
+  await product.scrollIntoViewIfNeeded()
+  await picture(page, "solution-long")
+})
+
+/** What each step shows from top to bottom, and the space around it. */
+const stepBlocks = (page: Page, inside: string) =>
+  page.locator(`${inside} [data-step-block]`).evaluateAll((blocks) => {
+    const boxes = blocks.map((one) => one.getBoundingClientRect())
+    return blocks.map((block, index) => {
+      const reason = block.querySelector("[data-reason]")
+      const line = block.lastElementChild as Element
+      return {
+        reason: reason?.textContent ?? null,
+        inner: reason
+          ? line.getBoundingClientRect().top -
+            reason.getBoundingClientRect().bottom
+          : 0,
+        outer: index ? boxes[index].top - boxes[index - 1].bottom : null,
+      }
+    })
+  })
+
+test("the board and MathLab agree at every pause, a reason above its line", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1/5?video=ex2")
+  const dialog = page.locator("dialog[data-full-screen]")
+  const slider = dialog.getByRole("slider", { name: "موضع الشرح" })
+  await dialog.getByRole("button", { name: "إيقاف", exact: true }).click()
+  const maths = (all: Element[]) =>
+    all.map((one) => one.querySelector("annotation")?.textContent)
+
+  // Two seconds a line, and its writing takes the first 1.2 of them. Each of
+  // the three pauses is in the middle of writing the second line of a part.
+  for (const [part, at, whole] of [
+    [1, 2900, 1],
+    [2, 6900, 3],
+    [3, 10_900, 5],
+  ]) {
+    await slider.fill(String(at))
+    const steps = dialog.locator("[data-step]")
+    await expect(steps).toHaveCount(whole + 1)
+    // What a student sees as finished: not one sign of the line is missing.
+    const finished = await steps.evaluateAll((all) =>
+      all
+        .filter((one) =>
+          [
+            ...one.querySelectorAll<HTMLElement>(
+              ".katex-base > :not(.katex-strut)",
+            ),
+          ].every((sign) => getComputedStyle(sign).visibility === "visible"),
+        )
+        .map((one) => one.querySelector("[data-formula] annotation"))
+        .map((one) => one?.textContent),
+    )
+    expect(finished).toHaveLength(whole)
+    const pale = (step: number) =>
+      steps
+        .nth(step)
+        .locator("[data-formula]")
+        .evaluate((one) => getComputedStyle(one.closest("[style]") ?? one))
+        .then(({ opacity }) => opacity)
+    expect([await pale(whole - 1), await pale(whole)]).toEqual(["1", "0.5"])
+    const written = dialog.locator("[data-step][data-written=true]")
+    await expect(written).toHaveCount(whole)
+    if (part === 2) await picture(page, "player-half-written")
+    const board = await stepBlocks(page, "[data-board]")
+
+    await dialog.getByRole("button", { name: "بدي أكمّل لحالي" }).click()
+    const box = dialog.locator("[data-prefill] li")
+    await expect(box).toHaveCount(whole)
+    expect(await box.evaluateAll(maths)).toEqual(finished)
+    const sheet = await stepBlocks(page, "[data-prefill]")
+    if (part === 2) await picture(page, "sheet-half-written")
+
+    // The same rule in both: the reason first, close to its own line and far
+    // from the one before it.
+    expect(sheet.map(({ reason }) => reason)).toEqual(
+      board.slice(0, whole).map(({ reason }) => reason),
+    )
+    for (const { reason, inner, outer } of [...board, ...sheet]) {
+      expect(reason).toMatch(/^(المعطى|بالجمع) \d$/)
+      expect(inner).toBeGreaterThanOrEqual(0)
+      expect(inner).toBeLessThan(4)
+      if (outer !== null) expect(outer).toBeGreaterThanOrEqual(16)
+    }
+    await dialog.getByRole("button", { name: "ارجع للفيديو" }).click()
+    await expect(slider).toHaveValue(String(at))
+  }
+
+  // And in the solution under a question.
+  await page.goto("/book/TEST_SE1/3?open=pr1.q1")
+  await panel(page).getByRole("button", { name: "إظهار الحل" }).click()
+  const solution = await stepBlocks(page, "[data-solution]")
+  expect(solution.map(({ reason }) => !!reason)).toEqual([
+    true,
+    false,
+    true,
+    true,
+  ])
+  for (const { inner, outer } of solution) {
+    expect(inner).toBeGreaterThanOrEqual(0)
+    expect(inner).toBeLessThan(4)
+    if (outer !== null) expect(outer).toBeGreaterThanOrEqual(16)
+  }
 })
 
 test("figure parts: what is printed, and a meaning only when there is one", async ({

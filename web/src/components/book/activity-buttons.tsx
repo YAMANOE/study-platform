@@ -1,4 +1,4 @@
-import { type Activity, type Band, bandAbove, bandBelow } from "@/lib/library"
+import { type Activity, type Band, placeOf, type Split } from "@/lib/library"
 
 /** The finger's 44px (DESIGN.md, fixed rule 4). */
 const HEIGHT = 44
@@ -12,99 +12,160 @@ const LEAST_ROW = 24
 type Sizes = typeof ICONS
 type Placed = { activity: Activity; left: number; top: number; sizes: Sizes }
 
-/** The buttons in one blank band, and the room to add when it is too thin. */
-export type Strip = { band: Band; gap: number; pairs: Placed[] }
+/** Where the page opens, by how much, and the buttons in the opening. */
+export type Strip = { cut: number; gap: number; pairs: Placed[] }
+
+/** A column of the page: the whole width, or one side of a split. */
+export type Column = { left: number; right: number; strips: Strip[] }
+
+export type Layout = {
+  strips: Strip[]
+  splits: (Band & { columns: Column[] })[]
+}
+
+const full = (sizes: Sizes, { number }: Activity) =>
+  (number ? sizes.number : 0) + sizes.video + sizes.sheet
+const fits = (line: Activity[], sizes: Sizes, width: number) =>
+  line.reduce((sum, one) => sum + full(sizes, one) + BETWEEN, BETWEEN) <= width
 
 /**
- * Puts the two buttons of every activity in the blank paper beside it: under a
- * question, above an example (D253). Where the paper is too thin the page
- * opens by what is missing, so no button ever covers print or another button.
+ * Opens the page beside every activity for its two buttons: under a question,
+ * above an example (D253). They stand on nothing but the white of the opening,
+ * so they cover neither print nor a frame that no element records.
  */
-export function layStrips(
+export function layPage(
   activities: Activity[],
   bands: Band[],
+  splits: Split[],
   width: number,
   height: number,
-): Strip[] {
-  const groups = new Map<Band, Activity[]>()
-  for (const one of activities) {
-    const band =
-      one.kind === "example"
-        ? bandAbove(bands, one.box[1])
-        : bandBelow(bands, one.box[3])
-    groups.set(band, [...(groups.get(band) ?? []), one])
-  }
-
-  const full = (sizes: Sizes, { number }: Activity) =>
-    (number ? sizes.number : 0) + sizes.video + sizes.sheet
-  const fits = (line: Activity[], sizes: Sizes) =>
-    line.reduce((sum, one) => sum + full(sizes, one) + BETWEEN, BETWEEN) <=
-    width
-  // One look for the whole page: names wherever all of them have room.
-  const named = [...groups.values()].every((group) =>
-    fits(
-      group.filter(({ kind }) => kind === "practice"),
-      NAMED,
-    ),
+): Layout {
+  const split = new Set(
+    splits.flatMap(({ columns }) => columns.flatMap(({ ids }) => [...ids])),
   )
-
-  return [...groups].map(([band, group]) => {
-    const questions = group.filter(({ kind }) => kind === "practice")
-    const examples = group.filter(({ kind }) => kind === "example")
-    const sizes = named ? NAMED : ICONS
-    const lines: Activity[][] = []
-    for (const one of questions) {
-      const line = lines.at(-1)
-      if (line && fits([...line, one], sizes)) line.push(one)
-      else lines.push([one])
-    }
-
-    const blank = (band.bottom - band.top) * height
-    const row = Math.min(
-      ...questions.map(({ box }) => (box[3] - box[1]) * height),
-      LEAST_ROW,
-    )
-    const spare = LEAST_ROW - row
-    const need = (lines.length + examples.length) * HEIGHT + spare
-    const gap = Math.max(need - blank, 0)
-    // Measured from the cut, which is in the middle of the band.
-    const under = -blank / 2 + spare / 2
-    const above = gap + blank / 2 - examples.length * HEIGHT - spare / 2
-
-    return {
-      band,
-      gap,
-      pairs: [
-        ...lines.flatMap((line, index) =>
-          spread(line, (one) => full(sizes, one), width).map((place) => ({
-            ...place,
-            sizes,
-            top: under + index * HEIGHT,
-          })),
-        ),
-        ...examples.map((activity, index) => ({
-          activity,
-          sizes: NAMED,
-          left: Math.max(
-            activity.box[2] * width - full(NAMED, activity),
-            BETWEEN,
-          ),
-          top: above + index * HEIGHT,
-        })),
-      ],
-    }
+  const page = {
+    left: 0,
+    right: 1,
+    openings: openings(
+      activities.filter(({ id }) => !split.has(id)),
+      bands,
+    ),
+  }
+  const parts = splits.map(({ top, bottom, columns }) => ({
+    top,
+    bottom,
+    columns: columns.map(({ left, right, bands: own, ids }) => ({
+      left,
+      right,
+      openings: openings(
+        activities.filter(({ id }) => ids.has(id)),
+        own,
+        { top, bottom },
+      ),
+    })),
+  }))
+  // One look for the whole page: names wherever all of them have room.
+  const named = [page, ...parts.flatMap(({ columns }) => columns)].every(
+    ({ left, right, openings }) =>
+      openings.every(({ questions }) =>
+        fits(questions, NAMED, (right - left) * width),
+      ),
+  )
+  const lay = ({ left, right, openings }: typeof page): Column => ({
+    left,
+    right,
+    strips: openings.map((one) =>
+      strip(one, named ? NAMED : ICONS, { left, right }, width, height),
+    ),
   })
+  return {
+    strips: lay(page).strips,
+    splits: parts.map(({ columns, ...part }) => ({
+      ...part,
+      columns: columns.map(lay),
+    })),
+  }
+}
+
+type Opening = {
+  cut: number
+  band: Band
+  questions: Activity[]
+  examples: Activity[]
+}
+
+/** The activities that share an opening, from the top. */
+function openings(activities: Activity[], bands: Band[], within?: Band) {
+  const found = new Map<number, Opening>()
+  for (const one of activities) {
+    const { band, cut: at } = placeOf(one, bands)
+    const cut = within ? Math.min(Math.max(at, within.top), within.bottom) : at
+    const opening = found.get(cut) ?? { cut, band, questions: [], examples: [] }
+    opening[one.kind === "example" ? "examples" : "questions"].push(one)
+    found.set(cut, opening)
+  }
+  return [...found.values()].sort((a, b) => a.cut - b.cut)
+}
+
+function strip(
+  { cut, band, questions, examples }: Opening,
+  sizes: Sizes,
+  column: { left: number; right: number },
+  width: number,
+  height: number,
+): Strip {
+  const room = (column.right - column.left) * width
+  const beside = ({ box: [x0, , x1] }: Activity) => ({
+    start: (x0 - column.left) * width,
+    end: (x1 - column.left) * width,
+  })
+  const lines: Activity[][] = []
+  for (const one of questions) {
+    const line = lines.at(-1)
+    if (line && fits([...line, one], sizes, room)) line.push(one)
+    else lines.push([one])
+  }
+  const row = Math.min(
+    LEAST_ROW,
+    ...questions.map(({ box }) => (box[3] - box[1]) * height),
+  )
+  const blank = (band.bottom - band.top) * height
+  const spare = Math.max(LEAST_ROW - row - blank, 0)
+
+  return {
+    cut,
+    gap: spare + (lines.length + examples.length) * HEIGHT,
+    pairs: [
+      ...lines.flatMap((line, index) =>
+        spread(line, (one) => full(sizes, one), beside, room).map((place) => ({
+          ...place,
+          sizes,
+          top: spare + index * HEIGHT,
+        })),
+      ),
+      ...examples.map((activity, index) => {
+        const own = fits([activity], NAMED, room) ? NAMED : ICONS
+        return {
+          activity,
+          sizes: own,
+          left: Math.max(beside(activity).end - full(own, activity), BETWEEN),
+          top: spare + (lines.length + index) * HEIGHT,
+        }
+      }),
+    ],
+  }
 }
 
 /** Each pair where its question starts, moved only to clear its neighbours. */
 function spread(
   line: Activity[],
   size: (one: Activity) => number,
+  beside: (one: Activity) => { start: number; end: number },
   width: number,
 ) {
   const places = line.map((activity) => {
-    const [x0, , x1] = activity.box
-    const left = activity.rtl ? x1 * width - size(activity) : x0 * width
+    const { start, end } = beside(activity)
+    const left = activity.rtl ? end - size(activity) : start
     return { activity, left }
   })
   // Lines that start together keep the order of reading, from the right.

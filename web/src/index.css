@@ -175,6 +175,16 @@
   background-size: 22px 22px;
 }
 
+/* A formula goes to another line at its relations first, then at its terms
+   (src/components/formula.ts). The padding keeps stacked fractions apart. */
+.formula-relation {
+  display: inline-block;
+  max-width: 100%;
+}
+.formula-relation > .katex-base {
+  padding-block: 0.2em;
+}
+
 /* A solution that is there but not asked for yet: «مغبّش». */
 @utility blur-solution {
   filter: blur(9px);

@@ -175,6 +175,19 @@ export type SheetWork = {
 }
 export type StoredSheet = SheetWork & { activity_id: string; revision: number }
 
+/** The answer when another sheet took the place of the one there was. */
+export type ReplacedSheet = {
+  revision: number
+  /** Where the work that was on it is now, if there was any. */
+  archived_sheet_id: string | null
+}
+export type ArchivedSheet = {
+  id: string
+  archived_at: string
+  /** Later than `archived_at` while the student goes on from it. */
+  restored_at: string | null
+}
+
 /** `status` is 0 when no answer arrived at all. */
 export class ApiError extends Error {
   constructor(
@@ -284,7 +297,8 @@ export function getSheet(id: string) {
   return orNull("no_sheet", request<StoredSheet>(path))
 }
 
-async function put<T>(
+async function write<T>(
+  method: "PUT" | "POST",
   path: string,
   body: string,
   operationId: string,
@@ -292,7 +306,7 @@ async function put<T>(
 ) {
   return request<T>(path, {
     ...init,
-    method: "PUT",
+    method,
     headers: {
       "Content-Type": "application/json",
       "Idempotency-Key": operationId,
@@ -305,11 +319,34 @@ async function put<T>(
 export function putExplanationPosition(body: string, operationId: string) {
   // It is small, and must still leave when the student closes the page.
   const init = { keepalive: true }
-  return put("/practice/explanation-position", body, operationId, init)
+  const path = "/practice/explanation-position"
+  return write("PUT", path, body, operationId, init)
 }
 
 export function putSheet(body: string, operationId: string) {
-  return put<{ revision: number }>("/practice/sheet", body, operationId)
+  const path = "/practice/sheet"
+  return write<{ revision: number }>("PUT", path, body, operationId)
+}
+
+/** Archives the sheet of an activity and leaves a clean one (D180). */
+export function startNewSheet(id: string, operationId: string) {
+  const body = JSON.stringify({ activity_id: id })
+  const path = "/practice/sheet/new"
+  return write<ReplacedSheet>("POST", path, body, operationId)
+}
+
+/** Archives the sheet there is now, and puts this one in its place. */
+export function restoreSheet(archivedId: string, operationId: string) {
+  const body = JSON.stringify({ archived_sheet_id: archivedId })
+  const path = "/practice/sheet/restore"
+  return write<ReplacedSheet>("POST", path, body, operationId)
+}
+
+/** The last one put away comes first. */
+export async function getArchivedSheets(id: string) {
+  const path = `/practice/sheet/archived?${activity(id)}`
+  return (await request<{ archived_sheets: ArchivedSheet[] }>(path))
+    .archived_sheets
 }
 
 /** Registers this browser. The server recognises it by a cookie. */

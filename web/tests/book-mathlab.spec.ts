@@ -358,6 +358,9 @@ test("two copies of a sheet: the student chooses, and both are kept", async ({
   await press(page, "افتح النسخة الثانية")
   await expect(field).toHaveValue("مرة ثانية")
   await expect(notice).toHaveCount(0)
+  // The first of the two copies was put away, and can be opened.
+  await press(page, "ارجع لحلّي السابق")
+  await expect(field).toHaveValue("من جهاز ثانٍ")
 })
 
 test("«حلّ لحالك» is a clean sheet, and the last work comes back", async ({
@@ -385,6 +388,128 @@ test("«حلّ لحالك» is a clean sheet, and the last work comes back", asy
   const back = await given(page)
   expect(back.draft.typed).toEqual(["حل قديم"])
   expect(back.prefill).toHaveLength(5)
+
+  // Closed and opened again: the other one is still there to go back to, in
+  // both directions, each with the lines it was written under.
+  for (const [typed, lines] of [
+    ["حل جديد", 0],
+    ["حل قديم", 5],
+  ] as const) {
+    await page.goto("/book/TEST_SE1/1?mathlab=ex1")
+    await given(page)
+    await press(page, "ارجع لحلّي السابق")
+    const other = await given(page)
+    expect(other.draft.typed).toEqual([typed])
+    expect(other.prefill).toHaveLength(lines)
+  }
+})
+
+test("another sheet is never written over, however slow the server is", async ({
+  page,
+}) => {
+  await openBook(page)
+  await mathLab(page, "أتدرّب، السؤال a").click()
+  await page.getByLabel("double").fill("حل قديم")
+  const shown = page.locator("[data-double]")
+  await expect(shown).toHaveAttribute("data-save", "saved")
+  await press(page, "إغلاق")
+  await video(page, "أتدرّب، السؤال a").click()
+  await press(page, "حلّ لحالك")
+  await expect(screen(page).getByText(/^ورقة جديدة/)).toBeVisible()
+  await page.getByLabel("double").fill("حل جديد")
+
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route("**/practice/sheet/restore", async (route) => {
+    await waiting
+    await route.continue()
+  })
+  await press(page, "ارجع لحلّي السابق")
+  // Neither sheet is there to read or write on until the right one has come.
+  await expect(shown).toHaveCount(0)
+  await expect(screen(page).getByText("جارٍ التحميل…")).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(shown).toHaveCount(0)
+  answer()
+  expect((await given(page)).draft.typed).toEqual(["حل قديم"])
+  await page.unroute("**/practice/sheet/restore")
+
+  // It did not work: the sheet that was there is back, with what was on it.
+  await page.route("**/practice/sheet/restore", (route) => route.abort())
+  await press(page, "ارجع لحلّي السابق")
+  await expect(screen(page).getByRole("alert")).toHaveText(/لم يصل الطلب/)
+  expect((await given(page)).draft.typed).toEqual(["حل قديم"])
+  await page.unroute("**/practice/sheet/restore")
+  await press(page, "ارجع لحلّي السابق")
+  await expect(page.getByLabel("double")).toHaveValue("حل جديد")
+})
+
+test("a refused save keeps the writing and leaves a way out", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1/1?mathlab=ex1")
+  const shown = page.locator("[data-double]")
+  const field = page.getByLabel("double")
+  const refused = page.locator("[data-refused]")
+  await field.fill("محفوظ")
+  await expect(shown).toHaveAttribute("data-save", "saved")
+
+  // Not about the work: it stops, says so, and is tried again when asked.
+  let asked = 0
+  await page.route("**/practice/sheet", (route) => {
+    asked += 1
+    return route.fulfill({ status: 403, json: {} })
+  })
+  await field.fill("محفوظ وزيادة")
+  await expect(refused).toContainText("ما قدرنا نحفظ آخر تعديل")
+  await expect(shown).toHaveAttribute("data-save", "failed")
+  await expect(field).toHaveValue("محفوظ وزيادة")
+  await picture(page, "sheet-refused")
+  expect(asked).toBe(1)
+  await press(page, "حاول مرة ثانية")
+  await expect.poll(() => asked).toBe(2)
+  await expect(refused).toBeVisible()
+  // Closing and opening the sheet does not lose it.
+  await press(page, "إغلاق")
+  await mathLab(page, "مثال 1").click()
+  await expect(field).toHaveValue("محفوظ وزيادة")
+  await page.unroute("**/practice/sheet")
+  await press(page, "حاول مرة ثانية")
+  await expect(refused).toHaveCount(0)
+  await expect(shown).toHaveAttribute("data-save", "saved")
+  expect((await stored(page, "sheet")).typed).toEqual(["محفوظ وزيادة"])
+
+  // Too much: what happened, no endless retry, and the sheet stays open so
+  // that something can be taken off it. Then it saves by itself.
+  for (const [body, status, said] of [
+    [{ code: "sheet_too_large" }, 413, "الورقة صارت أكبر"],
+    [{ detail: [] }, 422, "ما قدرنا نحفظه"],
+  ] as const) {
+    asked = 0
+    await page.route("**/practice/sheet", (route) => {
+      asked += 1
+      return route.fulfill({ status, json: body })
+    })
+    await field.fill(`كثير ${status}`)
+    await expect(refused).toContainText(said)
+    await expect(shown).toHaveAttribute("data-save", "idle")
+    await expect(
+      refused.getByRole("button", { name: "حاول مرة ثانية" }),
+    ).toHaveCount(0)
+    await page.waitForTimeout(300)
+    expect(asked).toBe(1)
+    await page.unroute("**/practice/sheet")
+    await field.fill(`أقل ${status}`)
+    await expect(refused).toHaveCount(0)
+    await expect(shown).toHaveAttribute("data-save", "saved")
+  }
+  await field.fill("س".repeat(1001))
+  await expect(refused).toContainText("في سطر مكتوب بالكيبورد أطول")
+  await picture(page, "sheet-too-much")
+  await field.fill("س".repeat(1000))
+  await expect(shown).toHaveAttribute("data-save", "saved")
 })
 
 test("a lost connection stops the board and says so", async ({ page }) => {

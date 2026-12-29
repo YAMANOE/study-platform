@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { MAX_LINE_LENGTH } from "./ink"
 import "./mathlab.css"
 
 // The page already has the maths fonts, from KaTeX. Nothing else is fetched.
@@ -79,12 +80,15 @@ export default function LineEditor({
   const host = useRef<HTMLDivElement>(null)
   const field = useRef<MathfieldElement>(undefined)
   const [letters, setLetters] = useState(false)
+  const [tooLong, setTooLong] = useState(false)
   const done = useRef(() => {})
   done.current = () => {
     const latex = toLatex(field.current?.value ?? "")
     if (blocked) return
-    if (latex) onDone(`$${latex}$`)
-    else onCancel()
+    const typed = `$${latex}$`
+    if (!latex) onCancel()
+    else if ([...typed].length > MAX_LINE_LENGTH) setTooLong(true)
+    else onDone(typed)
   }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the field is made once for a line.
@@ -105,6 +109,7 @@ export default function LineEditor({
       event.stopPropagation()
     }
     node.addEventListener("keydown", keys, true)
+    node.addEventListener("input", () => setTooLong(false))
     node.focus()
     field.current = node
     return () => node.remove()
@@ -129,6 +134,15 @@ export default function LineEditor({
         dir="ltr"
         className="min-h-14 overflow-hidden rounded-answer border border-control px-2 text-title focus-within:border-brand focus-within:ring-2 focus-within:ring-brand"
       />
+      {tooLong && (
+        <p
+          role="alert"
+          data-line-too-long
+          className="rounded-task bg-warning-tint p-3.5 text-body"
+        >
+          هذا السطر أطول من اللي بنقدر نحفظه. قسّمه على سطرين.
+        </p>
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: a group of keys, not of form fields. */}
       <div
         role="group"

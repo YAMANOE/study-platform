@@ -80,6 +80,48 @@ export const removeDeviceSchema = z.object({
   password: z.string().min(1, "اكتب كلمة المرور."),
 })
 
+/**
+ * Why the server would not keep a sheet. `tooMuch` means the same sheet will be
+ * refused every time, so something has to go from it first.
+ */
+export function refusedSheet(error: unknown): {
+  message: string
+  tooMuch: boolean
+} {
+  const { status, body } =
+    error instanceof ApiError ? error : { status: 0, body: undefined }
+  const limit = (body as { limit?: string } | undefined)?.limit
+  const kept = "كل اللي كتبته باقي هون على الورقة"
+  if (limit === "typed_lines" || limit === "typed_line_length")
+    return {
+      message: `${
+        limit === "typed_lines"
+          ? "صارت السطور المكتوبة بالكيبورد أكثر من اللي بنقدر نحفظه."
+          : "في سطر مكتوب بالكيبورد أطول من اللي بنقدر نحفظه."
+      } ${kept}، بس آخر تعديل ما انحفظ. احذف سطرًا أو قصّره، وبنحفظها لحالها.`,
+      tooMuch: true,
+    }
+  if (status === 413 || limit)
+    return {
+      message: `الورقة صارت أكبر من اللي بنقدر نحفظه. ${kept}، بس آخر تعديل ما انحفظ. اكبس «تراجع» أو احذف سطرًا، وبنحفظها لحالها.`,
+      tooMuch: true,
+    }
+  if (status === 422)
+    return {
+      message: `في إشي على الورقة ما قدرنا نحفظه. ${kept}، بس آخر تعديل ما انحفظ. اكبس «تراجع» أو عدّل آخر سطر، وبنحفظها لحالها.`,
+      tooMuch: true,
+    }
+  if (status === 401)
+    return {
+      message: `انتهى دخولك لحسابك، فتوقف الحفظ. ${kept}. سجّل دخولك بصفحة ثانية، وارجع هون واكبس «حاول مرة ثانية».`,
+      tooMuch: false,
+    }
+  return {
+    message: `ما قدرنا نحفظ آخر تعديل. ${kept}، ولا تسكّر الصفحة قبل ما ينحفظ.`,
+    tooMuch: false,
+  }
+}
+
 /** What went wrong and what to do, for errors that belong to no single field. */
 export function apiErrorMessage(error: unknown): string {
   const status = error instanceof ApiError ? error.status : undefined

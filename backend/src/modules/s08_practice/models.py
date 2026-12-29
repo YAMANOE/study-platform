@@ -55,6 +55,24 @@ class Sheet(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default_factory=lambda: datetime.now(UTC), init=False)
 
 
+class ArchivedSheet(Base):
+    """Work put away when another sheet took its place: «حلّ لحالك» keeps the last draft apart (D180). Never deleted."""
+
+    __tablename__ = "archived_sheet"
+    # Going back and forth between two sheets puts the same work away many times. It stays one row.
+    __table_args__ = (UniqueConstraint("sheet_id", "content_hash"), {"schema": SCHEMA})
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default_factory=uuid.uuid4, init=False)
+    sheet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(f"{SCHEMA}.sheet.id"))
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    archived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    """The last time it was put away."""
+    restored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    """The last time it became the sheet again. Later than ``archived_at`` while the student goes on from it."""
+
+
 class RejectedSheetCopy(Base):
     """Work that arrived on an old revision. Kept beside the sheet, so a conflict loses neither (D109)."""
 

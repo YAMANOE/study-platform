@@ -83,6 +83,38 @@ class SheetRead(SheetContent):
     saved_at: datetime
 
 
+class SheetClear(Asked):
+    activity_id: ActivityId
+
+
+class SheetRestore(Asked):
+    archived_sheet_id: uuid.UUID
+
+
+class SheetReplaced(BaseModel):
+    """Another sheet took the place of the one that was there."""
+
+    activity_id: str
+    revision: int
+    """What the next save is built on. 0 when nothing was ever saved."""
+    archived_sheet_id: uuid.UUID | None
+    """Where the work that was on the sheet is now. Null when there was none."""
+
+
+class ArchivedSheetRead(BaseModel):
+    """One archived sheet, without its work: a list of whole sheets could be many megabytes."""
+
+    id: uuid.UUID
+    saved_at: datetime
+    archived_at: datetime
+    restored_at: datetime | None
+
+
+class ArchivedSheetList(BaseModel):
+    activity_id: str
+    archived_sheets: list[ArchivedSheetRead]
+
+
 class RejectedCopyRead(SheetContent):
     id: uuid.UUID
     activity_id: str

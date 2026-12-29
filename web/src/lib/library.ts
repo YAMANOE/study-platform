@@ -234,26 +234,31 @@ export function activitiesOf(reading: Reading): Activity[] {
   return found
 }
 
-/** Blank paper across the whole page, as fractions of its height. */
+/** Blank paper across the page or a column of it, as fractions of its height. */
 export type Band = { top: number; bottom: number }
+
+/** Something printed, as fractions of the page. */
+type Print = Band & { left: number; right: number }
 
 /** Boxes hug the ink, so two lines may touch by this much. */
 const TOUCH = 0.004
 /** Past the last box there may be decoration that no element records. */
 const EDGE = { top: 0.02, bottom: 0.004 }
 
-/** The bands where the page can open without cutting print or a figure. */
-export function bandsOf(reading: Reading): Band[] {
+/** All that the page prints, from the top. */
+export function printsOf(reading: Reading): Print[] {
   const inside = new Map<string, number>()
   for (const { element } of reading.elements) {
     if (!element.parent_id) continue
     const top = inside.get(element.parent_id) ?? 1
     inside.set(element.parent_id, Math.min(top, element.bbox[1]))
   }
-  const printed = reading.elements
+  return reading.elements
     .filter(({ element }) => element.type !== "figure_part")
     .map(({ element: { id, type, bbox } }) => ({
+      left: bbox[0],
       top: bbox[1],
+      right: bbox[2],
       // Of an example or a group of questions, only its first lines: the rest
       // is what stands inside it, which is counted on its own.
       bottom:
@@ -262,26 +267,142 @@ export function bandsOf(reading: Reading): Band[] {
           : bbox[3],
     }))
     .sort((a, b) => a.top - b.top)
-  if (printed.length === 0) return [{ top: 0, bottom: 1 }]
-
-  const bands = [
-    { top: Math.max(printed[0].top - EDGE.top, 0), bottom: printed[0].top },
-  ]
-  let end = printed[0].bottom
-  for (const { top, bottom } of printed) {
-    if (top > end) bands.push({ top: end, bottom: top })
-    end = Math.max(end, bottom)
-  }
-  return [...bands, { top: end, bottom: Math.min(end + EDGE.bottom, 1) }]
 }
 
-export const bandAbove = (bands: Band[], y: number) =>
+/** The bands where the page can open without cutting print or a figure. */
+export function bandsOf(
+  prints: Print[],
+  { top, bottom }: Partial<Band> = {},
+): Band[] {
+  if (prints.length === 0) return [{ top: top ?? 0, bottom: bottom ?? 1 }]
+  const [first] = prints
+  const bands = [
+    { top: top ?? Math.max(first.top - EDGE.top, 0), bottom: first.top },
+  ]
+  let end = first.bottom
+  for (const one of prints) {
+    if (one.top > end) bands.push({ top: end, bottom: one.top })
+    end = Math.max(end, one.bottom)
+  }
+  const last = bottom ?? Math.min(end + EDGE.bottom, 1)
+  return [...bands, { top: end, bottom: Math.max(last, end) }]
+}
+
+const bandAbove = (bands: Band[], y: number) =>
   bands.filter(({ bottom }) => bottom <= y + TOUCH).at(-1) ?? bands[0]
 
-export const bandBelow = (bands: Band[], y: number) =>
+const bandBelow = (bands: Band[], y: number) =>
   bands.find(({ top }) => top >= y - TOUCH) ?? bands[bands.length - 1]
 
-export const middle = ({ top, bottom }: Band) => (top + bottom) / 2
+/**
+ * The page opens this close to the print the buttons belong to: past the ink
+ * its box leaves out, and before the frame of a box or the next label. No
+ * element records those, so they must not end up under the buttons. Above an
+ * example there can be the top of an icon. Measured on the 66 loaded pages.
+ */
+const CLOSE = { under: 0.005, over: 0.008 }
+
+const half = ({ top, bottom }: Band) => (bottom - top) / 2
+const under = (band: Band) => band.top + Math.min(CLOSE.under, half(band))
+const over = (band: Band) => band.bottom - Math.min(CLOSE.over, half(band))
+
+const cutBelow = (bands: Band[], y: number) => under(bandBelow(bands, y))
+
+/** Where an activity's buttons go: above an example, under a question. */
+export function placeOf({ kind, box }: Activity, bands: Band[]) {
+  const example = kind === "example"
+  const band = example ? bandAbove(bands, box[1]) : bandBelow(bands, box[3])
+  return {
+    band,
+    cut: example ? over(band) : under(band),
+    /** How much other print is between them. */
+    away: example ? box[1] - band.bottom : band.top - box[3],
+  }
+}
+
+/** A part of the page, `from` its top `to` its bottom, that opens in columns. */
+export type Split = Band & {
+  /** From the right, as the page is read. */
+  columns: { left: number; right: number; bands: Band[]; ids: Set<string> }[]
+}
+
+/**
+ * Buttons further than this from their print, two or three lines, seem to
+ * belong to another. Nearer than that the page is left in one piece.
+ */
+const FAR = 0.06
+/** White between two columns, and room for a pair of buttons in one. */
+const BETWEEN_COLUMNS = 0.008
+const LEAST_COLUMN = 0.32
+
+/**
+ * Where a side note, or a second column, leaves no blank band across the page
+ * beside an activity, only its own column opens, and the other one stays whole.
+ */
+export function splitsOf(
+  activities: Activity[],
+  prints: Print[],
+  bands: Band[],
+): Split[] {
+  return bands.slice(1).flatMap((below, index): Split[] => {
+    const above = bands[index]
+    const between = (y: number) =>
+      y > above.bottom - TOUCH && y < below.top + TOUCH
+    const here = activities.filter(({ kind, box }) =>
+      between(kind === "example" ? box[1] : box[3]),
+    )
+    const worst = (among: Activity[], blank: Band[]) =>
+      Math.max(0, ...among.map((one) => placeOf(one, blank).away))
+    const now = worst(here, bands)
+    if (now <= FAR) return []
+
+    const printed = prints
+      .filter(
+        ({ top, bottom }) =>
+          top >= above.bottom && bottom <= below.top && bottom > top,
+      )
+      .sort((a, b) => a.left - b.left)
+    const whole = { top: over(above), bottom: under(below) }
+    let best: { away: number; split: Split } | undefined
+    let edge = printed[0]?.right ?? 1
+    for (const { left, right } of printed) {
+      const at = (edge + left) / 2
+      if (left - edge >= BETWEEN_COLUMNS) {
+        const columns = [
+          { left: at, right: 1 },
+          { left: 0, right: at },
+        ].map((column) => {
+          const inside = (x: number) => x >= column.left && x < column.right
+          const own = printed
+            .filter((one) => inside(one.left))
+            .sort((a, b) => a.top - b.top)
+          const mine = here.filter(({ box }) => inside(box[0]))
+          return { ...column, mine, bands: bandsOf(own, whole) }
+        })
+        const away = Math.max(
+          ...columns.map(({ mine, bands: blank }) => worst(mine, blank)),
+        )
+        const wide = columns.every(
+          (one) =>
+            one.mine.length === 0 || one.right - one.left >= LEAST_COLUMN,
+        )
+        if (wide && away < Math.min(best?.away ?? 1, now / 2))
+          best = {
+            away,
+            split: {
+              ...whole,
+              columns: columns.map(({ mine, ...column }) => ({
+                ...column,
+                ids: new Set(mine.map(({ id }) => id)),
+              })),
+            },
+          }
+      }
+      edge = Math.max(edge, right)
+    }
+    return best ? [best.split] : []
+  })
+}
 
 /** What answers a tap on the page itself: a question, or a figure's part. */
 export type Spot = {
@@ -306,14 +427,14 @@ export function spotsOf(
     const { id, type, bbox: box, parent_id } = element
     const question = questions.get(id)
     if (question?.kind === "practice") {
-      const cut = middle(bandBelow(bands, box[3]))
+      const cut = cutBelow(bands, box[3])
       const marker = markerSide(reading, id, box)
       return [{ id, kind: "practice", box, name: question.name, cut, marker }]
     }
     if (type !== "figure_part") return []
     // The page opens under the whole figure, which stays in one piece.
     const figure = parent_id ? reading.get(parent_id)?.element : undefined
-    const cut = middle(bandBelow(bands, (figure ?? element).bbox[3]))
+    const cut = cutBelow(bands, (figure ?? element).bbox[3])
     const name = partName(element).replaceAll("$", "")
     return [{ id, kind: "part", box, name, cut, marker: "right" }]
   })

@@ -1,6 +1,6 @@
 # Explanation, MathLab and solution contract
 
-Status: built and running, 2026-12-29 08:30 UTC, on `http://127.0.0.1:8000` (database `platform_night`). Every endpoint and error code below was run with curl on the real lesson, except a loaded solution, which only the automated tests cover with made-up data.
+Status: built and running, 2026-12-29 (section 3.1 added the same day, later), on `http://127.0.0.1:8000` (database `platform_night`). Every endpoint and error code below was run with curl on the real lesson, except a loaded solution, which only the automated tests cover with made-up data.
 
 Source decisions: D253 (the owner's ruling of 29 Dec 2026 on the book page), D97 and D98 (solution under the question, from the teacher's book), D104 and D105 (the solution sheet; pause the explanation and continue from that point with everything heard, written and drawn so far), D109 (autosave and sync; a conflict protects both copies), D180 (the board inside the player), D228 (resume position), and the D200 table: S05 owns "روابط الرسم والنص والمثال والشرح", S08 owns "محاولات التدريب وورقة الحل والمسودات والتلميحات".
 
@@ -64,7 +64,7 @@ Moving the right to another device, furthest-watched point and mastery are not b
 
 ## 3. MathLab sheet: `GET /practice/sheet?activity=ID` and `PUT /practice/sheet` (S08)
 
-One sheet per student and activity.
+One current sheet per student and activity. Sheets put away for a new one are in section 3.1.
 
 ```json
 {
@@ -83,7 +83,44 @@ One sheet per student and activity.
 - `GET /practice/sheet/rejected-copies/{rejected_copy_id}` returns that work: `id`, `activity_id`, `base_revision`, `rejected_at`, `started_from`, `strokes`, `typed`; or 404 `no_rejected_copy`, also for another student's copy.
 - `GET` answers the stored sheet with `revision`, or 404 `no_sheet`.
 - Limits: 2000 strokes, 30000 points over all strokes, 200 typed lines, 1000 characters in a line. Past one: 422 `sheet_limit` with `limit` (`strokes`, `points`, `typed_lines` or `typed_line_length`), `maximum` and `received`. The body is at most 2 MiB (2097152 bytes): past it, 413 `sheet_too_large` with `maximum_bytes`. Round `x`, `y` and `p` to four decimals, or the body limit comes before the point limit.
+- Counted in characters (code points), and a formula's two dollar signs count. The web stops the student at the same limits first, and says so. When a save is refused all the same, the work stays on the screen: a 413 or 422 says what is too much and leaves the sheet open for something to go, and any other refusal stops writing and offers «حاول مرة ثانية».
 - Not built yet: correction («خلصت، صحّحلي»), photo of a paper solution, sync between two devices open at once beyond the conflict rule.
+
+### 3.1 A new sheet, and the ones put away (D180)
+
+«حلّ لحالك» opens a clean sheet and keeps the last draft apart. Nothing here deletes work.
+
+| | Body | Answer |
+|---|---|---|
+| `POST /practice/sheet/new` | `{"activity_id": "…"}` | archives the current sheet and leaves a clean one |
+| `GET /practice/sheet/archived?activity=ID` | | the student's archived sheets on the activity |
+| `POST /practice/sheet/restore` | `{"archived_sheet_id": "…"}` | archives the current sheet, then puts this one in its place |
+
+Both writes answer 200 with the same shape:
+
+```json
+{"activity_id": "…", "revision": 5, "archived_sheet_id": "…"}
+```
+
+- `revision` is what the next `PUT /practice/sheet` names in `base_revision`. It goes on from the sheet before, so a save another device built on the old sheet is still a 409 `sheet_conflict`, and its work is kept. It is 0 when nothing was ever saved.
+- `archived_sheet_id` is where the work that was on the sheet is now, or null when there was none. A sheet with no strokes and no typed lines is not archived. A new sheet on one that is already clean changes nothing.
+- After `new`, `GET /practice/sheet` answers 200 with `strokes` and `typed` empty and `started_from` null. After `restore`, read the sheet again: the answer does not carry it.
+- The same operation id sent again gets the first answer, with `Idempotency-Replayed: true`, and does nothing.
+- `restore` answers 404 `no_archived_sheet` for an unknown id, also for another student's.
+
+The list, the last one put away first:
+
+```json
+{"activity_id": "…", "archived_sheets": [{"id": "…", "saved_at": "…", "archived_at": "…", "restored_at": null}]}
+```
+
+- It carries no strokes, because every sheet can be 2 MiB. An empty list when there are none.
+- `saved_at` is the last save of that work, `archived_at` the last time it was put away, `restored_at` the last time it was brought back, or null.
+- A restored sheet stays in the list. While `restored_at` is not earlier than `archived_at` the student is going on from it. Work put away again unchanged is the same entry with a new `archived_at`; changed work is an entry of its own.
+- The web offers one of them, «ارجع لحلّي السابق»: the last one put away that the student is not going on from. Older ones are kept and listed, and no screen shows them yet.
+- No limit on how many are kept.
+
+Events: `SheetCleared` and `SheetRestored`, with the sheet's id and its new revision.
 
 ## 4. Solutions under unsolved questions (S05, in the page API)
 
@@ -108,7 +145,7 @@ or, when a solution has been loaded:
 - `source`: `teacher_guide` (shown as it is written there, D97) or `platform` (steps prepared and checked by the platform, shown apart and labelled «شرح المنصة», D98). When the guide gives only a result, `steps` is empty and `platform_explanation` may carry the platform's steps, a list of the same shape as `steps`.
 - `source_reference` is always there for `teacher_guide` and can be null for `platform`. A solution has a `result`, or `steps`, or both. `reason` can be null.
 - Only `question` elements have the field. A question the book itself solves (inside a solved example) always has null: the loader refuses a solution for it (D253).
-- No teacher's book has been provided yet, so every real question has `solution: null` today. The loader accepts a solutions file so the path can be tested with synthetic data.
+- No teacher's book has been provided yet: the official site does not publish the grade 11 and 12 mathematics guides (checked 2026-12-29). As a trial of the `platform` source, 23 solutions for page 117 of `MT12_SE1` were written, checked by computation and loaded into the local test database only; the file is kept outside the repository. Every other real question has `solution: null`.
 - The solution is sent with the page; the web keeps it blurred until the student asks (D253). This is acceptable for practice. It must NOT be used for the independent exam, which is a different module.
 
 ### The solutions file

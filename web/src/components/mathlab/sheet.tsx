@@ -10,10 +10,11 @@ import {
 } from "react"
 
 import { RichText } from "@/components/rich-text"
+import { StepBlock } from "@/components/step-block"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { SheetDraft, SheetLine, SheetStroke, SolutionSheetProps } from "."
-import { MAX_HEIGHT, MAX_POINTS, MAX_STROKES, span } from "./ink"
+import { MAX_HEIGHT, MAX_LINES, MAX_POINTS, MAX_STROKES, span } from "./ink"
 import { InkSurface } from "./ink-surface"
 
 // The maths field is 220 kB: it comes only when the student asks to type.
@@ -21,7 +22,6 @@ const LineEditor = lazy(() => import("./line-editor"))
 
 const DEBOUNCE_MS = 600
 const UNDO_STEPS = 200
-const MAX_LINES = 200
 
 type Work = Pick<SheetDraft, "strokes" | "typed">
 
@@ -197,6 +197,17 @@ function Sheet({
           </p>
         )}
 
+        {work.typed.length >= MAX_LINES && !blocked && (
+          <p
+            role="alert"
+            data-lines-full
+            className="rounded-task bg-warning-tint p-3.5 text-body"
+          >
+            وصلت لأكثر عدد سطور بالكيبورد، {MAX_LINES} سطر. احذف سطرًا إذا بدك
+            تضيف غيره، أو كمّل بالقلم.
+          </p>
+        )}
+
         {work.typed.length > 0 && (
           <ol aria-label="سطورك المكتوبة بالكيبورد" className="flex flex-col">
             {work.typed.map((line, index) => (
@@ -275,17 +286,12 @@ function Board({ lines }: { lines: SheetLine[] }) {
       >
         ما كُتب حتى التوقف
       </h3>
-      <ol className="flex flex-col gap-1.5">
+      <ol className="flex flex-col gap-4">
         {lines.map(({ id, text, reason }) => (
           <li key={id}>
-            <RichText text={text} fallback={text} className="text-body" />
-            {reason && (
-              <RichText
-                text={reason}
-                fallback={reason}
-                className="text-meta text-ink-secondary"
-              />
-            )}
+            <StepBlock reason={reason} fallback={reason}>
+              <RichText text={text} fallback={text} className="text-body" />
+            </StepBlock>
           </li>
         ))}
       </ol>

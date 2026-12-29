@@ -2,8 +2,8 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import {
   ActivityButtons,
-  layStrips,
-  type Strip,
+  type Column,
+  layPage,
 } from "@/components/book/activity-buttons"
 import { PageRegion } from "@/components/book/page-image"
 import { Panel } from "@/components/book/panel"
@@ -14,8 +14,9 @@ import type { Box } from "@/lib/api"
 import {
   activitiesOf,
   bandsOf,
-  middle,
+  printsOf,
   type Reading,
+  splitsOf,
   spotsOf,
 } from "@/lib/library"
 
@@ -68,14 +69,17 @@ export function InteractivePage({
   const width = available * zoom
   const height = (width * page.height) / page.width
 
-  const { activities, bands, spots } = useMemo(() => {
+  const { activities, bands, splits, spots } = useMemo(() => {
     const activities = activitiesOf(reading)
-    const bands = bandsOf(reading)
-    return { activities, bands, spots: spotsOf(reading, activities, bands) }
+    const prints = printsOf(reading)
+    const bands = bandsOf(prints)
+    const splits = splitsOf(activities, prints, bands)
+    const spots = spotsOf(reading, activities, bands)
+    return { activities, bands, splits, spots }
   }, [reading])
-  const strips = useMemo(
-    () => layStrips(activities, bands, width, height),
-    [activities, bands, width, height],
+  const layout = useMemo(
+    () => layPage(activities, bands, splits, width, height),
+    [activities, bands, splits, width, height],
   )
   const open = spots.find(({ id }) => id === openId)
 
@@ -121,14 +125,62 @@ export function InteractivePage({
 
   const cuts = [
     ...new Set([
-      ...strips.map(({ band }) => middle(band)),
+      ...layout.strips.map(({ cut }) => cut),
+      ...layout.splits.flatMap(({ top, bottom }) => [top, bottom]),
       ...(open ? [open.cut] : []),
       1,
     ]),
   ].sort((a, b) => a - b)
-  const slices = cuts.map(
-    (cut, index): Box => [0, cuts[index - 1] ?? 0, 1, cut],
-  )
+
+  /** A piece of the page with its spots. */
+  const region = (box: Box, onTop: boolean) => {
+    const [left, top, right, bottom] = box
+    // A spot belongs to the piece its top edge is in.
+    const inside = spots.filter(
+      ({ box: [x, y] }) => y >= top && y < bottom && x >= left && x < right,
+    )
+    return (
+      <PageRegion
+        key={attempt}
+        page={page}
+        box={box}
+        alt={onTop ? alt : ""}
+        onError={() => setFailed(true)}
+      >
+        <Spots
+          spots={inside}
+          within={box}
+          openId={open?.id}
+          panelId={panelId}
+          onOpen={(id) => change(id === open?.id ? undefined : id)}
+        />
+      </PageRegion>
+    )
+  }
+  /** One column from `from` to `to`, opened where its buttons go. */
+  const column = (
+    { left, right, strips }: Column,
+    from: number,
+    to: number,
+    onTop: boolean,
+  ) =>
+    [...strips, undefined].map((strip, index, all) => {
+      const top = all[index - 1]?.cut ?? from
+      const bottom = strip?.cut ?? to
+      return (
+        <div key={index} className="contents">
+          {bottom > top &&
+            region([left, top, right, bottom], onTop && index === 0)}
+          {strip && (
+            <ActivityButtons
+              strip={strip}
+              onVideo={onVideo}
+              onSheet={onSheet}
+            />
+          )}
+        </div>
+      )
+    })
 
   return (
     <div className="flex flex-col gap-2">
@@ -158,29 +210,27 @@ export function InteractivePage({
           style={{ width }}
         >
           {width > 0 &&
-            slices.map((slice, index) => {
-              const [, top, , cut] = slice
-              const strip = strips.find(({ band }) => middle(band) === cut)
+            cuts.map((cut, index) => {
+              const from = cuts[index - 1] ?? 0
+              const split = layout.splits.find(({ top }) => top === from)
+              const strip = layout.strips.find((one) => one.cut === cut)
               return (
                 <div key={cut} className="contents">
-                  <PageRegion
-                    key={attempt}
-                    page={page}
-                    box={slice}
-                    alt={index === 0 ? alt : ""}
-                    onError={() => setFailed(true)}
-                  >
-                    <Spots
-                      // A spot belongs to the slice its top edge is in.
-                      spots={spots.filter(
-                        ({ box }) => box[1] >= top && box[1] < cut,
-                      )}
-                      within={slice}
-                      openId={open?.id}
-                      panelId={panelId}
-                      onOpen={(id) => change(id === open?.id ? undefined : id)}
-                    />
-                  </PageRegion>
+                  {split ? (
+                    <div data-split className="flex items-start">
+                      {split.columns.map((one, side) => (
+                        <div
+                          key={one.left}
+                          className="flex-none"
+                          style={{ width: (one.right - one.left) * width }}
+                        >
+                          {column(one, from, cut, index + side === 0)}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    region([0, from, 1, cut], index === 0)
+                  )}
                   {strip && (
                     <ActivityButtons
                       strip={strip}
@@ -192,11 +242,7 @@ export function InteractivePage({
                     // As wide as the screen at every zoom, wherever scrolled.
                     <div
                       className="sticky inset-x-0 z-1 mx-auto bg-surface px-2 py-2.5"
-                      style={{
-                        width: available,
-                        // Clear of buttons that reach below the cut.
-                        marginTop: strip && below(strip, height),
-                      }}
+                      style={{ width: available }}
                     >
                       <Panel
                         key={open.id}
@@ -221,10 +267,4 @@ export function InteractivePage({
       </div>
     </div>
   )
-}
-
-/** How far the buttons of a strip reach over the page under it. */
-function below({ band, gap, pairs }: Strip, height: number) {
-  const reach = Math.max(...pairs.map(({ top }) => top + 44)) - gap
-  return Math.min(Math.max(reach, 0), ((band.bottom - band.top) / 2) * height)
 }

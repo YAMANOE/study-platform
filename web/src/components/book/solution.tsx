@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 
 import { PrintedRegion } from "@/components/book/page-image"
 import { RichText } from "@/components/rich-text"
+import { StepBlock } from "@/components/step-block"
 import { Button } from "@/components/ui/button"
 import type { Solution, SolutionStep } from "@/lib/api"
 import type { Placed, Reading } from "@/lib/library"
@@ -132,16 +133,14 @@ function Steps({
   steps: SolutionStep[]
   original: React.ReactNode
 }) {
-  return steps.map(({ index, text, reason }) => (
-    <div key={index} className="flex flex-col">
-      {reason && (
-        <RichText
-          text={reason}
-          fallback={original}
-          className="text-body text-ink-secondary"
-        />
-      )}
-      <RichText text={text} fallback={original} className="text-question" />
+  if (steps.length === 0) return null
+  return (
+    <div className="flex flex-col gap-4 py-1">
+      {steps.map(({ index, text, reason }) => (
+        <StepBlock key={index} reason={reason} fallback={original}>
+          <RichText text={text} fallback={original} className="text-question" />
+        </StepBlock>
+      ))}
     </div>
-  ))
+  )
 }

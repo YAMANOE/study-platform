@@ -12,6 +12,7 @@ import type { FromVideo } from "@/components/book/full-screen"
 import { PrintedRegion } from "@/components/book/page-image"
 import { Statement, Unsettled } from "@/components/book/printed"
 import { RichText } from "@/components/rich-text"
+import { StepBlock } from "@/components/step-block"
 import { Button } from "@/components/ui/button"
 import type { ExplanationStep } from "@/lib/api"
 import type { Reading } from "@/lib/library"
@@ -394,7 +395,7 @@ function Board({
         {reading.figures(id).map(({ element, page }) => (
           <PrintedRegion key={element.id} page={page} box={element.bbox} />
         ))}
-        <ol>
+        <ol className="flex flex-col gap-4 pt-3">
           {begun.map((step, index) => {
             const share = writtenShare(step, position)
             const branch = explanation.questions?.find(
@@ -407,20 +408,21 @@ function Board({
                 {several &&
                   branch?.number &&
                   begun[index - 1]?.question_id !== step.question_id && (
-                    <h3 className="pt-3 text-section text-brand-link">
+                    <h3 className="pb-2 text-section text-brand-link">
                       السؤال {branch.number}
                     </h3>
                   )}
-                <div
+                <StepBlock
                   data-step={step.index}
                   data-written={share === 1}
-                  className="flex flex-col py-2 lg:grid lg:grid-cols-[2fr_3fr] lg:items-center lg:gap-5"
+                  // A reading in doubt is shown by its picture alone.
+                  reason={step.unresolved ? null : step.reason}
+                  fallback={<StepPicture id={step.id} reading={reading} />}
                 >
-                  <Reason step={step} reading={reading} />
                   <Writing share={share < 1 && stillness ? 0 : share}>
                     <Line step={step} reading={reading} />
                   </Writing>
-                </div>
+                </StepBlock>
                 {share === 1 && ends && (
                   <Result
                     text={branch ? branch.result : explanation.result}
@@ -439,7 +441,7 @@ function Board({
 
 /**
  * Shows a line up to where the pen is. A formula appears piece after piece as
- * KaTeX splits it, at its signs, in the order it is read even over two lines;
+ * KaTeX splits it, sign after sign, in the order it is read even over two lines;
  * a line of words comes up as a whole.
  */
 function Writing({
@@ -452,11 +454,12 @@ function Writing({
   const line = useRef<HTMLDivElement>(null)
   const [words, setWords] = useState(true)
   useLayoutEffect(() => {
-    const formula = line.current?.querySelector<HTMLElement>(
-      ":scope > div[dir=ltr]",
-    )
+    const formula = line.current?.querySelector<HTMLElement>("[data-formula]")
     setWords(!formula)
-    const pieces = formula?.querySelectorAll<HTMLElement>(".base") ?? []
+    const pieces =
+      formula?.querySelectorAll<HTMLElement>(
+        ".katex-base > :not(.katex-strut)",
+      ) ?? []
     // The last piece comes with the end: a line that looks whole is whole.
     const shown = Math.floor(share * pieces.length)
     for (const [index, piece] of pieces.entries())
@@ -466,7 +469,8 @@ function Writing({
     <div
       ref={line}
       className="min-w-0 text-question"
-      style={{ opacity: words && share < 1 ? share / 2 : undefined }}
+      // Pale until it is whole: «r = 6» of «r = 6 + x» reads like a full line.
+      style={{ opacity: share === 1 ? undefined : words ? share / 2 : 0.5 }}
     >
       {children}
     </div>
@@ -482,23 +486,6 @@ function StepPicture({ id, reading }: { id: string; reading: Reading }) {
     <Unsettled />
   )
 }
-
-const Reason = memo(function Reason({
-  step,
-  reading,
-}: {
-  step: ExplanationStep
-  reading: Reading
-}) {
-  if (!step.reason || step.unresolved) return <span className="max-lg:hidden" />
-  return (
-    <RichText
-      text={step.reason}
-      fallback={<StepPicture id={step.id} reading={reading} />}
-      className="text-body text-ink-secondary"
-    />
-  )
-})
 
 const Line = memo(function Line({
   step,
@@ -530,7 +517,7 @@ const Result = memo(function Result({
   return (
     <div
       data-result
-      className="flex flex-wrap items-center gap-x-4 rounded-task bg-correct-tint px-3.5 py-2"
+      className="mt-3 flex flex-wrap items-center gap-x-4 rounded-task bg-correct-tint px-3.5 py-2"
     >
       <span className="text-section text-correct">الناتج</span>
       <RichText

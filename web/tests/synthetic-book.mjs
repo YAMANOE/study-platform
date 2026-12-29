@@ -1,6 +1,7 @@
 // A made-up book for the tests, following docs/api-library.md. Not one word or
 // line of it comes from a real book. Page 3 carries solutions, hints and a
-// meaning, which no real page has yet. Page 4 is as crowded as a page gets.
+// meaning, which no real page has yet. Page 4 is as crowded as a page gets. Page 5
+// has a note beside an example, and a frame that no element records.
 import { crc32, deflateSync } from "node:zlib"
 
 const WIDTH = 1000
@@ -14,7 +15,7 @@ export const books = [
     grade: 12,
     semester: 1,
     page_count: 40,
-    pages_available: [1, 4],
+    pages_available: [1, 5],
     review_status: "unreviewed",
   },
   {
@@ -33,7 +34,7 @@ const lesson = {
   lesson_number: "1",
   lesson_name: "درس تجريبي",
   first_page: 1,
-  last_page: 4,
+  last_page: 5,
 }
 
 export const lessons = {
@@ -206,6 +207,16 @@ const PAGES = {
             steps: [
               { index: 1, text: "$e=6\\times 7$", reason: "المعطى" },
               { index: 2, text: "$=42$", reason: null },
+              {
+                index: 3,
+                text: "$h(7)=\\frac{12}{4}\\times(-1)+\\sqrt{x+1}\\times\\frac{\\pi}{2}(3x-2)=2\\times(-1)=-2$",
+                reason: "بالتعويض عن $x$",
+              },
+              {
+                index: 4,
+                text: "$w=(2x+1)\\times(3x+2)\\times(4x+3)\\times(5x+4)\\times(6x+5)$",
+                reason: "ضرب طويل",
+              },
             ],
             platform_explanation: null,
           },
@@ -267,6 +278,81 @@ const PAGES = {
         { text: "سؤال مكتوب", number: String(index + 19) },
       ]),
     ],
+  },
+  5: {
+    elements: [
+      ["p1", null, "paragraph", [0.1, 0.1, 0.66, 0.16], { text: "فقرة" }],
+      ["p2", null, "paragraph", [0.1, 0.18, 0.66, 0.24], { text: "فقرة" }],
+      ["n1", null, "paragraph", [0.72, 0.13, 0.92, 0.42], { text: "ملاحظة" }],
+      ["ex1", null, "example", [0.1, 0.27, 0.66, 0.38], {}],
+      [
+        "ex1.s1",
+        "ex1",
+        "solution_step",
+        [0.1, 0.27, 0.66, 0.31],
+        { text: "$k=1+3$" },
+      ],
+      [
+        "ex1.s2",
+        "ex1",
+        "solution_step",
+        [0.1, 0.34, 0.66, 0.38],
+        { text: "$=4$" },
+      ],
+      [
+        "pr1",
+        null,
+        "practice",
+        [0.1, 0.52, 0.66, 0.6],
+        { text: "أحسب:", printed_label: "أتحقّق" },
+      ],
+      [
+        "pr1.a",
+        "pr1",
+        "question",
+        [0.1, 0.56, 0.3, 0.6],
+        { text: "$n=2+2$", number: "a" },
+      ],
+      ["p3", null, "paragraph", [0.1, 0.7, 0.66, 0.76], { text: "فقرة" }],
+      // An example of three parts, each with two lines and their reasons.
+      [
+        "ex2",
+        null,
+        "example",
+        [0.1, 0.8, 0.66, 0.96],
+        { text: "أحسب:", printed_label: "مثال 3" },
+      ],
+      ...[1, 2, 3].flatMap((part) => {
+        const y = 0.77 + 0.05 * part
+        const key = `ex2.q${part}`
+        const line = (step, from, fields) => [
+          `${key}.s${step}`,
+          key,
+          "solution_step",
+          [0.1, y + from, 0.66, y + from + 0.012],
+          fields,
+        ]
+        return [
+          [
+            key,
+            "ex2",
+            "question",
+            [0.1, y, 0.66, y + 0.035],
+            { text: `$r=${part}+4+x$`, number: String(part) },
+          ],
+          line(1, 0.003, {
+            text: `$r=${part}+4+x$`,
+            reason: `المعطى ${part}`,
+          }),
+          line(2, 0.02, {
+            text: `$r=${part + 4}+x$`,
+            reason: `بالجمع ${part}`,
+          }),
+        ]
+      }),
+    ],
+    // The line under the box of the practice.
+    frames: [[0.07, 0.611, 0.7, 0.614]],
   },
 }
 
@@ -399,6 +485,9 @@ export function pageImage(bookId, page) {
         y * WIDTH + Math.round(x1 * WIDTH),
       )
   }
+  for (const [x0, y0, x1, y1] of PAGES[page].frames ?? [])
+    for (let y = Math.round(y0 * HEIGHT); y < y1 * HEIGHT; y++)
+      pixels.fill(60, y * WIDTH + x0 * WIDTH, y * WIDTH + x1 * WIDTH)
   const rows = Buffer.alloc((WIDTH + 1) * HEIGHT)
   for (let y = 0; y < HEIGHT; y++)
     pixels.copy(rows, y * (WIDTH + 1) + 1, y * WIDTH, (y + 1) * WIDTH)

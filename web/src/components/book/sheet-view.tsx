@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { flushSync } from "react-dom"
 
 import { Failed, type FromVideo, Loading } from "@/components/book/full-screen"
 import { PrintedRegion } from "@/components/book/page-image"
@@ -8,12 +9,12 @@ import { Button } from "@/components/ui/button"
 import type { Reading } from "@/lib/library"
 import {
   linesAt,
-  type OpenSheet,
   openSheet,
   questionOf,
-  writtenSteps,
+  type SheetKeeper,
+  type writtenSteps,
 } from "@/lib/practice"
-import { apiErrorMessage } from "@/lib/validation"
+import { apiErrorMessage, refusedSheet } from "@/lib/validation"
 
 /** MathLab on the whole screen, with the student's own saved work in it. */
 export function SheetView({
@@ -32,9 +33,9 @@ export function SheetView({
   const { data, error, refetch } = useQuery({
     queryKey: ["sheet", id],
     queryFn: async () => {
-      const opened = await openSheet(id)
-      if (from && !from.start) await opened.keeper.startClean()
-      return opened
+      const keeper = await openSheet(id)
+      const clean = !!from && !from.start && (await keeper.startClean())
+      return { keeper, clean }
     },
     // Asked for at every opening, never from memory.
     gcTime: 0,
@@ -53,7 +54,7 @@ export function SheetView({
     <>
       <Figures id={pageId} reading={reading} />
       <OpenedSheet
-        opened={data}
+        {...data}
         id={id}
         question={question || reading.questionText(pageId)}
         from={from}
@@ -63,37 +64,38 @@ export function SheetView({
 }
 
 function OpenedSheet({
-  opened: { keeper, explanation },
+  keeper,
+  clean,
   id,
   question,
   from,
 }: {
-  opened: OpenSheet
+  keeper: SheetKeeper
+  /** The student asked for a clean sheet, and this is it. */
+  clean: boolean
   id: string
   question: string
   from?: FromVideo
 }) {
   const { outbox } = keeper
   const state = useSyncExternalStore(outbox.watch, () => outbox.state)
-  // Another sheet took this one's place on the screen.
-  const [turn, setTurn] = useState(0)
-  const [asked, setAsked] = useState<{ busy: boolean; error?: unknown }>({
-    busy: false,
-  })
+  // Another sheet takes this one's place on the screen.
+  const [{ turn, replaced }, setShown] = useState({ turn: 0, replaced: false })
+  const [asked, setAsked] = useState<{
+    busy: boolean
+    leaving?: boolean
+    error?: unknown
+  }>({ busy: false })
+  // The pause just made, or the clean sheet just asked for.
+  const now = !replaced && (clean || from?.start) ? from : undefined
 
-  // What the sheet goes on from: the pause just made, or the one it began at.
-  const start =
-    turn === 0 && from ? from.start : (keeper.work?.started_from ?? null)
+  // What the sheet goes on from: that pause, or the one it began at.
+  const start = now ? now.start : (keeper.work?.started_from ?? null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the lines are fixed until another sheet takes its place.
-  const prefill = useMemo(() => {
-    if (turn === 0 && from)
-      return from.start
-        ? toLines(
-            writtenSteps(from.explanation.steps ?? [], from.start.position_ms),
-          )
-        : []
-    return toLines(linesAt(explanation ?? from?.explanation ?? null, start))
-  }, [turn])
+  const prefill = useMemo(
+    () => toLines(linesAt(from?.explanation ?? keeper.explanation, start)),
+    [turn],
+  )
   // biome-ignore lint/correctness/useExhaustiveDependencies: as above; what is written after is the sheet's own.
   const draft = useMemo(
     () =>
@@ -108,23 +110,29 @@ function OpenedSheet({
   // Leaving with something unsaved is the one thing worth a browser warning.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (outbox.pending) event.preventDefault()
+      if (keeper.pending) event.preventDefault()
     }
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
-  }, [outbox])
+  }, [keeper])
 
-  const replace = async (change: () => void | Promise<void>) => {
+  const replace = async (change: () => Promise<void>) => {
     if (asked.busy) return
-    setAsked({ busy: true })
+    // The sheet leaves the screen first and hands over all that is on it.
+    // Nobody reads or writes on a sheet that is about to be another one.
+    flushSync(() => setAsked({ busy: true, leaving: true }))
+    let error: unknown
     try {
       await change()
-      setTurn((value) => value + 1)
-      setAsked({ busy: false })
-    } catch (error) {
-      setAsked({ busy: false, error })
+    } catch (reason) {
+      error = reason
     }
+    setShown({ turn: turn + 1, replaced: replaced || !error })
+    setAsked({ busy: false, error })
   }
+
+  const refusal =
+    outbox.refused && !keeper.conflict ? refusedSheet(outbox.error) : undefined
 
   return (
     <>
@@ -145,6 +153,7 @@ function OpenedSheet({
               <Button
                 variant="quiet"
                 onClick={async () => {
+                  if (asked.busy) return
                   setAsked({ busy: true })
                   try {
                     await keeper.keepMine()
@@ -164,9 +173,25 @@ function OpenedSheet({
               </Button>
             </div>
           </div>
-        ) : keeper.previous ? (
+        ) : refusal ? (
+          <div
+            data-refused
+            className="my-2 flex flex-col gap-1 rounded-task bg-warning-tint p-3.5"
+          >
+            <p>{refusal.message}</p>
+            {!refusal.tooMuch && (
+              <Button
+                variant="quiet"
+                disabled={state === "saving"}
+                onClick={() => outbox.retry()}
+              >
+                حاول مرة ثانية
+              </Button>
+            )}
+          </div>
+        ) : keeper.previousId && !asked.leaving ? (
           <p className="flex flex-wrap items-center gap-x-3">
-            ورقة جديدة. حلّك السابق محفوظ.
+            {!draft && "ورقة جديدة. "}حلّك السابق محفوظ.
             <Button
               variant="quiet"
               onClick={() => replace(() => keeper.backToPrevious())}
@@ -178,17 +203,22 @@ function OpenedSheet({
         {!!asked.error && <p role="alert">{apiErrorMessage(asked.error)}</p>}
       </div>
       <div data-sheet className="min-h-0 flex-1 overflow-y-auto">
-        <SolutionSheet
-          key={turn}
-          activityId={id}
-          question={question}
-          prefill={prefill}
-          draft={draft}
-          onChange={({ strokes, typed }) =>
-            keeper.save({ started_from: start, strokes, typed })
-          }
-          saveState={state}
-        />
+        {asked.leaving ? (
+          <Loading />
+        ) : (
+          <SolutionSheet
+            key={turn}
+            activityId={id}
+            question={question}
+            prefill={prefill}
+            draft={draft}
+            onChange={({ strokes, typed }) =>
+              keeper.save({ started_from: start, strokes, typed })
+            }
+            // Too much on the sheet: it must stay open for something to go.
+            saveState={refusal?.tooMuch && state === "failed" ? "idle" : state}
+          />
+        )}
       </div>
     </>
   )

@@ -18,7 +18,7 @@ from src.modules.s08_practice.constants import (
     SHEET_MAX_STROKES,
 )
 from src.modules.s08_practice.ledger import LEDGER
-from src.modules.s08_practice.models import RejectedSheetCopy, Sheet
+from src.modules.s08_practice.models import ArchivedSheet, RejectedSheetCopy, Sheet
 from src.wiring.events import LEDGERS
 from tests.integration.library.conftest import BOOK, Shelf, shelf  # noqa: F401
 from tests.integration.library.test_explanation import FIRST, SECOND
@@ -26,6 +26,7 @@ from tests.integration.skeleton.test_students import register, sign_in
 
 POSITION = "/api/v1/practice/explanation-position"
 SHEET = "/api/v1/practice/sheet"
+NEW, RESTORE, ARCHIVED = f"{SHEET}/new", f"{SHEET}/restore", f"{SHEET}/archived"
 EXAMPLE = f"{BOOK}/p010/ex1"
 STROKE = {"tool": "pen", "points": [{"x": 0.12, "y": 0.3, "p": 0.5}]}
 STARTED = {"explanation_version": 1, "position_ms": 12400, "step_index": 2}
@@ -40,8 +41,14 @@ class Student:
         self.client, self.csrf = client, csrf
 
     async def put(self, url: str, body: Any, operation: UUID | None = None) -> Response:
+        return await self.send("PUT", url, body, operation)
+
+    async def post(self, url: str, body: Any, operation: UUID | None = None) -> Response:
+        return await self.send("POST", url, body, operation)
+
+    async def send(self, method: str, url: str, body: Any, operation: UUID | None) -> Response:
         headers = {"X-CSRF-Token": self.csrf, "Idempotency-Key": str(operation or uuid4())}
-        return await self.client.put(url, json=body, headers=headers)
+        return await self.client.request(method, url, json=body, headers=headers)
 
     async def get(self, url: str, activity: str = EXAMPLE) -> Response:
         return await self.client.get(url, params={"activity": activity})
@@ -329,6 +336,181 @@ async def test_an_infinite_point_is_refused(student: Student):
     body = json.dumps(sheet(strokes=[{"tool": "pen", "points": [{"x": float("nan"), "y": 0, "p": 0}]}]))
 
     assert (await student.client.put(SHEET, content=body, headers=headers)).status_code == 422
+
+
+# --- a new sheet, and the ones put away --------------------------------------------------------------------------
+
+
+ASKED = {"activity_id": EXAMPLE}
+
+
+async def archived(student: Student) -> list[dict[str, Any]]:
+    answer = await student.get(ARCHIVED)
+    assert answer.status_code == 200
+    return answer.json()["archived_sheets"]
+
+
+async def restore(student: Student, sheet_id: str, operation: UUID | None = None) -> Response:
+    return await student.post(RESTORE, {"archived_sheet_id": sheet_id}, operation)
+
+
+async def test_a_new_sheet_is_clean_and_the_old_one_comes_back_whole(student: Student, db_session: AsyncSession):
+    await student.put(SHEET, sheet(0, "old"))
+    old = (await student.get(SHEET)).json()
+
+    cleared = await student.post(NEW, ASKED)
+    clean = (await student.get(SHEET)).json()
+    [kept] = await archived(student)
+
+    assert cleared.status_code == 200
+    assert cleared.json() == {"activity_id": EXAMPLE, "revision": 2, "archived_sheet_id": kept["id"]}
+    assert (clean["revision"], clean["started_from"], clean["strokes"], clean["typed"]) == (2, None, [], [])
+    assert (kept["saved_at"], kept["restored_at"]) == (old["saved_at"], None)
+
+    assert (await student.put(SHEET, sheet(2, "new", started_from=None))).json()["revision"] == 3
+    restored = await restore(student, kept["id"])
+    back = (await student.get(SHEET)).json()
+    newest, oldest = await archived(student)
+
+    assert restored.json() == {"activity_id": EXAMPLE, "revision": 4, "archived_sheet_id": newest["id"]}
+    assert (back["started_from"], back["strokes"], back["typed"]) == (STARTED, [STROKE], ["old"])
+    assert oldest["id"] == kept["id"]
+    assert oldest["restored_at"] is not None
+    assert newest["restored_at"] is None
+
+    # The newer work comes back the same way, and going to and fro adds no rows.
+    await restore(student, newest["id"])
+    assert (await student.get(SHEET)).json()["typed"] == ["new"]
+    assert [one["id"] for one in await archived(student)] == [kept["id"], newest["id"]]
+    assert await count(db_session, ArchivedSheet) == 2
+    outbox = LEDGER.outbox
+    events = await db_session.execute(select(outbox.c.event_type, outbox.c.record_version).order_by(outbox.c.position))
+    assert [tuple(event) for event in events] == [
+        ("SheetCreated", 1),
+        ("SheetCleared", 2),
+        ("SheetRestored", 4),
+        ("SheetRestored", 5),
+    ]
+
+
+async def test_work_changed_after_it_came_back_is_a_sheet_of_its_own(student: Student):
+    await student.put(SHEET, sheet(0, "old"))
+    first = (await student.post(NEW, ASKED)).json()["archived_sheet_id"]
+    await restore(student, first)
+    await student.put(SHEET, sheet(3, "old", "and more"))
+
+    second = (await student.post(NEW, ASKED)).json()["archived_sheet_id"]
+
+    assert [one["id"] for one in await archived(student)] == [second, first]
+    await restore(student, first)
+    assert (await student.get(SHEET)).json()["typed"] == ["old"]
+
+
+async def test_a_new_sheet_with_nothing_to_put_away(student: Student, db_session: AsyncSession):
+    never = await student.post(NEW, ASKED)
+    assert never.json() == {"activity_id": EXAMPLE, "revision": 0, "archived_sheet_id": None}
+    assert await count(db_session, Sheet) == 0
+
+    # Only the place it began at: no work, but the clean sheet does not keep it.
+    await student.put(SHEET, sheet(0, strokes=[]))
+    first, again = await student.post(NEW, ASKED), await student.post(NEW, ASKED)
+
+    assert (await student.get(SHEET)).json()["started_from"] is None
+    assert first.json() == again.json() == {"activity_id": EXAMPLE, "revision": 2, "archived_sheet_id": None}
+    assert await archived(student) == []
+
+
+async def test_a_retried_new_sheet_or_restore_happens_once(student: Student, db_session: AsyncSession):
+    await student.put(SHEET, sheet(0, "old"))
+    clear, back = uuid4(), uuid4()
+
+    first = await student.post(NEW, ASKED, clear)
+    await student.put(SHEET, sheet(2, "new"))
+    again = await student.post(NEW, ASKED, clear)
+
+    assert again.json() == first.json()
+    assert again.headers["Idempotency-Replayed"] == "true"
+    assert (await student.get(SHEET)).json()["typed"] == ["new"]
+
+    old = first.json()["archived_sheet_id"]
+    restored, replayed = await restore(student, old, back), await restore(student, old, back)
+    assert replayed.json() == restored.json()
+    assert (await student.get(SHEET)).json()["revision"] == 4
+    assert await count(db_session, ArchivedSheet) == 2
+
+    question = {"activity_id": f"{BOOK}/p011/pr1.a"}
+    assert said(await student.post(NEW, question, clear)) == (409, "operation_id_conflict")
+
+
+async def test_a_save_built_on_the_sheet_before_is_a_conflict(student: Student):
+    await student.put(SHEET, sheet(0, "old"))
+    await student.post(NEW, ASKED)
+
+    late = await student.put(SHEET, sheet(1, "late"))
+
+    assert said(late) == (409, "sheet_conflict")
+    kept = await student.client.get(f"{SHEET}/rejected-copies/{late.json()['rejected_copy_id']}")
+    assert kept.json()["typed"] == ["late"]
+
+
+async def test_new_sheets_and_a_save_at_the_same_moment_lose_nothing(racing: Student, db_session: AsyncSession):
+    await racing.put(SHEET, sheet(0, "old"))
+
+    *cleared, saved = await asyncio.gather(*(racing.post(NEW, ASKED) for _ in range(4)), racing.put(SHEET, sheet(1, "late")))
+
+    assert {answer.status_code for answer in cleared} == {200}
+    assert saved.status_code in (200, 409)
+    everywhere = [
+        *(await db_session.scalars(select(ArchivedSheet.content))),
+        *(await db_session.scalars(select(RejectedSheetCopy.content))),
+        *(await db_session.scalars(select(Sheet.content))),
+    ]
+    typed = [one["typed"] for one in everywhere]
+    assert ["late"] in typed
+    # Either it was put away, or the student's own save on it came first and replaced it.
+    assert ["old"] in typed or saved.status_code == 200
+
+
+async def test_an_activity_over_two_pages_has_one_archive(student: Student):
+    start, later = f"{BOOK}/p010/ex1.q2", f"{BOOK}/p011/ex1.q2"
+    await student.put(SHEET, sheet(0, "a", activity_id=start))
+
+    assert (await student.post(NEW, {"activity_id": later})).json()["activity_id"] == start
+    lists = [(await student.get(ARCHIVED, one)).json() for one in (start, later)]
+    assert lists[0] == lists[1]
+    assert len(lists[0]["archived_sheets"]) == 1
+
+
+async def test_archived_sheets_are_the_students_own(student: Student):
+    await student.put(SHEET, sheet(0, "mine"))
+    mine = (await student.post(NEW, ASKED)).json()["archived_sheet_id"]
+    student.client.cookies.clear()
+    await register(student.client, "omar_12")
+    other = Student(student.client, await sign_in(student.client, "omar_12"))
+    await other.put(SHEET, sheet(0, "other"))
+
+    assert await archived(other) == []
+    assert said(await restore(other, mine)) == (404, "no_archived_sheet")
+    assert (await other.get(SHEET)).json()["typed"] == ["other"]
+    assert said(await restore(other, str(uuid4()))) == (404, "no_archived_sheet")
+
+
+async def test_the_new_sheet_endpoints_refuse_what_the_others_do(student: Student):
+    nothing = {"activity_id": f"{BOOK}/p010/nope"}
+    assert said(await student.post(NEW, nothing)) == (404, "activity_not_found")
+    assert said(await student.get(ARCHIVED, nothing["activity_id"])) == (404, "activity_not_found")
+    assert (await student.post(NEW, {**ASKED, "typed": []})).status_code == 422
+
+    writes = ((NEW, ASKED), (RESTORE, {"archived_sheet_id": str(uuid4())}))
+    for url, body in writes:
+        no_token = await student.client.post(url, json=body, headers={"Idempotency-Key": str(uuid4())})
+        no_operation = await student.client.post(url, json=body, headers={"X-CSRF-Token": student.csrf})
+        assert no_token.status_code == 403
+        assert said(no_operation) == (400, "operation_id_required")
+    student.client.cookies.clear()
+    for url, body in writes:
+        assert (await student.post(url, body)).status_code == 401
+    assert (await student.get(ARCHIVED)).status_code == 401
 
 
 # --- both ---------------------------------------------------------------------------------------------------------
