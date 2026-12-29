@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 
 import { Arrow } from "@/components/book/arrow"
@@ -6,6 +6,7 @@ import { BookError } from "@/components/book/book-error"
 import { RichText } from "@/components/rich-text"
 import { Button } from "@/components/ui/button"
 import { type ActivityWork, ApiError } from "@/lib/api"
+import { lessonExamsQuery } from "@/lib/exam"
 import {
   BOOK_KIND,
   booksQuery,
@@ -47,12 +48,14 @@ export const Route = createFileRoute("/_student/book/$bookId/lesson/$first")({
   component: LessonEnd,
 })
 
-/** The five ways in of D124. None of them has anything behind it yet. */
+const EXAM = "امتحان الدرس"
+
+/** The five ways in of D124. Only the exam has anything behind it yet. */
 const ENTRIES = [
   "ملخّص الدرس",
   "الخرائط الذهنية",
   "اختبر نفسك",
-  "امتحان الدرس",
+  EXAM,
   "أسئلة السنوات",
 ]
 
@@ -65,6 +68,8 @@ function LessonEnd() {
   const { data: work } = useSuspenseQuery(
     lessonWorkQuery(bookId, Number(first)),
   )
+  // Without it the entry says that nothing is prepared, and the page stands.
+  const { data: exams = [] } = useQuery(lessonExamsQuery(bookId, Number(first)))
   const book = books.find(({ id }) => id === bookId)
   const lesson = lessons.find(({ first_page }) => String(first_page) === first)
   const title = lesson ? lessonTitle(lesson) : ""
@@ -230,7 +235,18 @@ function LessonEnd() {
               className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-body"
             >
               {name}
-              <span className="text-meta text-ink-secondary">لم يُجهَّز بعد</span>
+              {name === EXAM && exams.length > 0 ? (
+                // Opening it starts nothing: the page of the exam asks first.
+                <Button asChild variant="quiet" className="self-center">
+                  <Link to="/exams/$examId" params={{ examId: exams[0].id }}>
+                    افتح الامتحان
+                  </Link>
+                </Button>
+              ) : (
+                <span className="text-meta text-ink-secondary">
+                  لم يُجهَّز بعد
+                </span>
+              )}
             </li>
           ))}
         </ul>

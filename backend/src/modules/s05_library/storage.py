@@ -42,19 +42,21 @@ def read_png(path: Path) -> PageImage:
 
 
 def store_image(root: Path, image: PageImage) -> None:
-    """Put the image in its place, unless the same bytes are already there.
-
-    Written beside the target and renamed, so a reader never meets half a file.
-    """
+    """Put the image in its place, unless the same bytes are already there."""
     target = root / image.file
     if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == image.sha256:
         return
 
+    write_whole(target, image.content)
+
+
+def write_whole(target: Path, content: bytes) -> None:
+    """Write a file so that a reader meets all of it or nothing."""
     target.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=target.parent, delete=False) as partial:
-        partial.write(image.content)
+        partial.write(content)
         partial.flush()
         os.fsync(partial.fileno())
-    # A temporary file is private to its owner; the API may run as another user than the loader.
+    # Renamed once it is whole. A temporary file is private to its owner; the API may run as another user than the loader.
     os.chmod(partial.name, 0o644)
     os.replace(partial.name, target)

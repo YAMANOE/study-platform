@@ -14,7 +14,7 @@ import this module without having them installed.
 import hashlib
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -531,7 +531,17 @@ def _without_hatching(objects: list[tuple[Box, str]], page: Any) -> list[tuple[B
 def _drawing_regions(
     objects: list[tuple[Box, str]], reach: float = 3.0
 ) -> list[tuple[Box, dict[str, int], list[tuple[Box, str]]]]:
-    """Connected components of touching objects."""
+    """Connected components of touching objects.
+
+    A page can hold more than 40,000 strokes, so each object is compared with all that begin to the left of it at once.
+    """
+    if not objects:
+        return []
+    import numpy as np  # noqa: PLC0415
+
+    boxes = np.array([box for box, _ in objects], dtype=float)
+    order = np.argsort(boxes[:, 0], kind="stable")
+    left, top, right, bottom = boxes[order].T
     parent = list(range(len(objects)))
 
     def find(i: int) -> int:
@@ -540,27 +550,24 @@ def _drawing_regions(
             i = parent[i]
         return i
 
-    # Sweep from left to right over a coarse grid of rows, so a map with thousands of strokes stays affordable.
-    row_height = 12.0
-    rows: dict[int, list[int]] = {}
-    for i in sorted(range(len(objects)), key=lambda k: objects[k][0][0]):
-        a = objects[i][0]
-        for row in range(int((a[1] - reach) // row_height), int((a[3] + reach) // row_height) + 1):
-            open_items = rows.setdefault(row, [])
-            open_items[:] = [j for j in open_items if objects[j][0][2] + reach >= a[0]]
-            for j in open_items:
-                b = objects[j][0]
-                if find(i) != find(j) and a[1] - reach <= b[3] and b[1] - reach <= a[3]:
-                    parent[find(i)] = find(j)
-            open_items.append(i)
-    groups: dict[int, list[int]] = {}
-    for i in range(len(objects)):
-        groups.setdefault(find(i), []).append(i)
+    group = np.arange(len(objects))
+    """A group that each object was put in; `find` gives the one that it has become."""
+    for i in range(1, len(objects)):
+        touching = (right[:i] + reach >= left[i]) & (top[i] - reach <= bottom[:i]) & (top[:i] - reach <= bottom[i])
+        for other in np.unique(group[:i][touching]).tolist():
+            parent[find(other)] = i
+        if i % 256 == 0:  # keep the number of different groups in the array small
+            known, places = np.unique(group[: i + 1], return_inverse=True)
+            group[: i + 1] = np.array([find(g) for g in known.tolist()])[places]
+    members_of: dict[int, list[int]] = {}
+    root = {int(place): find(k) for k, place in enumerate(order.tolist())}
+    for index in range(len(objects)):
+        members_of.setdefault(root[index], []).append(index)
     regions = []
-    for members in groups.values():
+    for members in members_of.values():
         kinds: dict[str, int] = {}
-        for i in members:
-            kinds[objects[i][1]] = kinds.get(objects[i][1], 0) + 1
+        for index in members:
+            kinds[objects[index][1]] = kinds.get(objects[index][1], 0) + 1
         regions.append((union_boxes([objects[i][0] for i in members]), kinds, [objects[i] for i in members]))
     regions.sort(key=lambda r: (r[0][1], -r[0][2]))
     return regions
@@ -575,12 +582,23 @@ def extract_pages(
     furniture_margin: float = 0.09,
 ) -> list[RawPage]:
     """Extract the given sheets (1-based). When ``image_dir`` is given, a PNG of each sheet is written there."""
+    return list(iter_pages(pdf_path, page_indices, image_dir=image_dir, dpi=dpi, furniture_margin=furniture_margin))
+
+
+def iter_pages(
+    pdf_path: Path,
+    page_indices: Sequence[int],
+    *,
+    image_dir: Path | None = None,
+    dpi: int = RENDER_DPI,
+    furniture_margin: float = 0.09,
+) -> Iterator[RawPage]:
+    """The same, one sheet at a time: what a sheet needed is given back before the next one is read."""
     import pdfplumber  # noqa: PLC0415
     import pypdfium2  # noqa: PLC0415
 
     sha = file_sha256(pdf_path)
     name = pdf_path.stem
-    pages: list[RawPage] = []
     with pdfplumber.open(pdf_path) as pdf, pypdfium2.PdfDocument(str(pdf_path)) as document:
         for number in page_indices:
             page = pdf.pages[number - 1]
@@ -605,71 +623,72 @@ def extract_pages(
             if image_dir is not None:
                 image_file = f"{name}-p{number:03d}.png"
                 render_page(pdf_path, number, image_dir / image_file, dpi=dpi)
-            pages.append(
-                RawPage(
-                    source_name=name,
-                    source_sha256=sha,
-                    pdf_page_index=number,
-                    printed_page_number=words[printed]["text"] if printed is not None else None,
-                    printed_page_number_word=printed,
-                    width_pt=width,
-                    height_pt=height,
-                    rotation=int(page.rotation or 0),
-                    watermark=_watermark_text(chars),
-                    hidden_glyphs=hidden,
-                    image_file=image_file,
-                    image_dpi=dpi if image_file else None,
-                    words=[
-                        RawWord(
-                            index=i,
-                            text=w["text"],
-                            bbox=rel((w["x0"], w["top"], w["x1"], w["bottom"])),
-                            font=w["font"],
-                            size=w["size"],
-                            color=w["color"],
-                            arabic=w["arabic"],
-                            script=w["script"],
-                            fraction=w["fraction"],
-                        )
-                        for i, w in enumerate(words)
-                    ],
-                    segments=[
-                        RawSegment(
-                            index=i,
-                            bbox=rel(s["bbox"]),
-                            word_indices=sorted(s["members"]),
-                            text=s["text"],
-                            arabic=s["arabic"],
-                            color=s["color"],
-                            bold=s["bold"],
-                        )
-                        for i, s in enumerate(segments)
-                    ],
-                    drawings=[
-                        RawDrawing(
-                            index=i,
-                            bbox=rel(box),
-                            kinds=kinds,
-                            objects=[RawObject(kind=k, bbox=rel(b)) for b, k in items],
-                            furniture=fixed,
-                        )
-                        for i, (box, kinds, items, fixed) in enumerate(
-                            [(*r, False) for r in _drawing_regions(content)] + [(*r, True) for r in _drawing_regions(furniture)]
-                        )
-                    ],
-                    images=[
-                        RawImage(
-                            index=i,
-                            bbox=rel((m["x0"], m["top"], m["x1"], m["bottom"])),
-                            pixel_width=int(m["srcsize"][0]),
-                            pixel_height=int(m["srcsize"][1]),
-                        )
-                        for i, m in enumerate(page.images)
-                    ],
-                )
+            raw = RawPage(
+                source_name=name,
+                source_sha256=sha,
+                pdf_page_index=number,
+                printed_page_number=words[printed]["text"] if printed is not None else None,
+                printed_page_number_word=printed,
+                width_pt=width,
+                height_pt=height,
+                rotation=int(page.rotation or 0),
+                watermark=_watermark_text(chars),
+                hidden_glyphs=hidden,
+                image_file=image_file,
+                image_dpi=dpi if image_file else None,
+                words=[
+                    RawWord(
+                        index=i,
+                        text=w["text"],
+                        bbox=rel((w["x0"], w["top"], w["x1"], w["bottom"])),
+                        font=w["font"],
+                        size=w["size"],
+                        color=w["color"],
+                        arabic=w["arabic"],
+                        script=w["script"],
+                        fraction=w["fraction"],
+                    )
+                    for i, w in enumerate(words)
+                ],
+                segments=[
+                    RawSegment(
+                        index=i,
+                        bbox=rel(s["bbox"]),
+                        word_indices=sorted(s["members"]),
+                        text=s["text"],
+                        arabic=s["arabic"],
+                        color=s["color"],
+                        bold=s["bold"],
+                    )
+                    for i, s in enumerate(segments)
+                ],
+                drawings=[
+                    RawDrawing(
+                        index=i,
+                        bbox=rel(box),
+                        kinds=kinds,
+                        objects=[RawObject(kind=k, bbox=rel(b)) for b, k in items],
+                        furniture=fixed,
+                    )
+                    for i, (box, kinds, items, fixed) in enumerate(
+                        [(*r, False) for r in _drawing_regions(content)] + [(*r, True) for r in _drawing_regions(furniture)]
+                    )
+                ],
+                images=[
+                    RawImage(
+                        index=i,
+                        bbox=rel((m["x0"], m["top"], m["x1"], m["bottom"])),
+                        pixel_width=int(m["srcsize"][0]),
+                        pixel_height=int(m["srcsize"][1]),
+                    )
+                    for i, m in enumerate(page.images)
+                ],
             )
             page.close()
-    return pages
+            pdf.doc._cached_objs.clear()  # every decoded stream of the sheet; the file is read again where it is needed
+            del page, chars, words, segments, objects, furniture, content
+            yield raw
+            del raw
 
 
 def _printed_number(words: list[dict[str, Any]], segments: list[dict[str, Any]], width: float, height: float) -> int | None:

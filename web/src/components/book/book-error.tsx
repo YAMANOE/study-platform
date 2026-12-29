@@ -8,6 +8,7 @@ import {
 import { useEffect } from "react"
 
 import { Locked } from "@/components/locked"
+import { StudyElsewhere } from "@/components/study-device"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api"
 import {
@@ -17,6 +18,7 @@ import {
   otherPartsQuery,
   partTitle,
 } from "@/lib/library"
+import { type StudyStop, stopOf } from "@/lib/notices"
 import { type Lock, lockOf } from "@/lib/plan"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
@@ -31,7 +33,22 @@ const MISSING: Record<string, [title: string, text: string] | undefined> = {
 
 export function BookError({ error }: Pick<ErrorComponentProps, "error">) {
   const lock = lockOf(error)
+  const stop = stopOf(error)
+  if (stop) return <BookElsewhere stop={stop} />
   return lock ? <LockedLesson lock={lock} /> : <NotOpened error={error} />
+}
+
+/** The page of the book, while study is on another device (D160). */
+export function BookElsewhere({ stop }: { stop: StudyStop }) {
+  usePageTitle("دراستك مفتوحة على جهاز آخر")
+  return (
+    <div className="flex flex-col gap-3 pt-4 lg:pt-0">
+      <StudyElsewhere stop={stop} />
+      <Button asChild variant="quiet">
+        <Link to="/subjects">افتح موادي</Link>
+      </Button>
+    </div>
+  )
 }
 
 /** The index is open to everyone, so a locked lesson can still be named. */

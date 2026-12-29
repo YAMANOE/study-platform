@@ -9,10 +9,15 @@ import {
 } from "@tanstack/react-router"
 import { useEffect } from "react"
 
+import { AuthScreen } from "@/components/auth-screen"
 import { TabBar, TopNavigation } from "@/components/navigation"
 import { Sheet, Sky } from "@/components/screen"
+import { Button } from "@/components/ui/button"
 import { logout } from "@/lib/api"
-import { forgetStudent, meQuery } from "@/lib/student"
+import { displaced } from "@/lib/notices"
+import { hasUnsavedWork } from "@/lib/practice"
+import { forgetStudent, leaveForAnother, meQuery } from "@/lib/student"
+import { usePageTitle } from "@/lib/use-page-title"
 import { cn } from "@/lib/utils"
 import { apiErrorMessage } from "@/lib/validation"
 
@@ -34,6 +39,7 @@ function StudentShell() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: me } = useQuery(meQuery)
+  const locked = displaced.use()
   // On a phone the open book needs the height; its own bar has the way back.
   const readingBook = useMatch({
     from: "/_student/book/$bookId/$page",
@@ -50,6 +56,13 @@ function StudentShell() {
   }, [me, navigate])
 
   if (!me) return <Sky />
+  if (locked)
+    return (
+      <AccountLocked
+        name={me.name}
+        onSwitch={() => leaveForAnother(queryClient)}
+      />
+    )
 
   return (
     <Sky>
@@ -101,5 +114,43 @@ function StudentShell() {
       </Sheet>
       <TabBar />
     </Sky>
+  )
+}
+
+/**
+ * A sibling signed in on this browser in another tab (D157): nothing of this
+ * account is shown, and what was not saved waits here for its owner.
+ */
+function AccountLocked({
+  name,
+  onSwitch,
+}: {
+  name: string
+  onSwitch: () => void
+}) {
+  usePageTitle("أُقفل هذا الحساب")
+  const waiting = hasUnsavedWork()
+  // Closing the tab is what would lose it.
+  useEffect(() => {
+    if (!waiting) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [waiting])
+  return (
+    <AuthScreen title="أُقفل هذا الحساب">
+      <div data-account-locked className="flex flex-col gap-5">
+        <p role="status" className="text-body">
+          فُتح حساب آخر على هذا الجهاز، فأُقفل حساب <bdi>{name}</bdi>.
+        </p>
+        {waiting && (
+          <p className="text-body">
+            في هذه الصفحة كتابة لم تُحفظ. تبقى محمية ولا تُرسل من الحساب الآخر،
+            وتُحفظ عندما يدخل صاحبها من هنا. لا تغلق الصفحة قبل ذلك.
+          </p>
+        )}
+        <Button onClick={onSwitch}>تبديل الحساب</Button>
+      </div>
+    </AuthScreen>
   )
 }

@@ -98,13 +98,17 @@ Every page that can be opened, in order. The web uses it to open a page by the n
   "printed_page_number": "104",
   "width": 1241, "height": 1654,
   "image_url": "/api/v1/library/books/MT12_SE1/pages/104/image",
+  "image_widths": [828, 1241],
   "previous_page": 103, "next_page": 105,
   "lesson": {"lesson_number": "3", "lesson_name": "قاعدة السلسلة", "first_page": 103, "last_page": 120},
   "review_status": "unreviewed",
   "elements": [ ... ],
-  "relations": [ ... ]
+  "relations": [ ... ],
+  "help_closed": null
 }
 ```
+
+`help_closed` is null, or `{"attempt_id", "message"}` while the student has an exam under way: every `solution` on the page is then null, whether or not one is loaded (`docs/api-exams.md`, section 13).
 
 `previous_page` and `next_page` are the sheets directly before and after, and null when that sheet has no record: a gap is never skipped over. `printed_page_number` is null when the page prints none. `lesson` is null on a page outside any lesson, such as a unit opening: `other_parts` above names it. When two lessons share a page, it is the one that starts first.
 
@@ -157,7 +161,14 @@ Since D253, each `question` element also carries `solution` (null where none is 
 
 ## `GET /library/books/{book_id}/pages/{page}/image`
 
-The original page as `image/png`, untouched (D45). `Cache-Control: private, no-cache` with an `ETag`: the browser may keep the image but asks again before each use, and gets 304 without a body when it is the same. After signing out it gets 401. 404 `page_not_prepared` when there is no record for that page.
+The page as the book prints it, for reading. The original PNG is kept untouched (D45); what is sent is a lighter version made from it, or the original itself where the browser cannot show the version or it is not made yet.
+
+- `?width=N` in pixels: one of the page's `image_widths` (the last is the page's own width). The answer is the smallest version at least that wide. Left out, it is the full width. 422 outside 1 to 10000. Ask for the same width for every piece of a page, or it is downloaded twice.
+- The format follows the `Accept` header, and only a type the browser names counts (`image/webp`, not `image/*`). Look at `Content-Type`, not at the address.
+- What is served is the setting `LIBRARY_PAGE_IMAGES`: `webp-exact` (the default: at full width every pixel is the original's, and the smaller width is WebP at quality 92), `webp-q92`, `avif-q80` (with `webp-exact` for a browser without AVIF) or `original`. After changing it, make the versions (`backend/README.md`).
+- `Cache-Control: private, no-cache`, `Vary: Accept`, and an `ETag` for each version: the browser may keep the image but asks again before each use, and gets 304 without a body when it is the same. After signing out it gets 401.
+- The guards are the page's own: plan, consent, and the study device (409 `study_on_another_device`).
+- 404 `page_not_prepared` when there is no record for that page.
 
 ## Watermark code
 
@@ -165,4 +176,4 @@ The original page as `image/png`, untouched (D45). `Cache-Control: private, no-c
 
 ## Errors
 
-Same shape as `docs/api-auth.md`. Codes used here: `book_not_found` (404), `page_not_prepared` (404), `student_not_found` (404, a staff account). Not signed in is `401` without a `code`, like every other route: use the status. `422` for a page number that is not valid, `429` for more than 100 requests a minute to one route.
+Same shape as `docs/api-auth.md`. Codes used here: `book_not_found` (404), `page_not_prepared` (404), `student_not_found` (404, a staff account). Not signed in is `401` without a `code`, like every other route: use the status. `422` for a page number that is not valid, `429` with `Retry-After` for too many requests in a minute: each route has a budget of its own for each student, 240 for a page and 240 for its image (`READING_RATE_LIMIT_LIMIT`), and 100 for the others.

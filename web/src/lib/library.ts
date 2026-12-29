@@ -1,6 +1,7 @@
-import { queryOptions } from "@tanstack/react-query"
+import { type QueryClient, queryOptions } from "@tanstack/react-query"
 
 import {
+  ApiError,
   type Book,
   type BookElement,
   type BookPage,
@@ -39,7 +40,24 @@ export const bookPageQuery = (bookId: string, page: number) =>
   queryOptions({
     queryKey: ["books", bookId, "pages", page],
     queryFn: () => getBookPage(bookId, page),
-    staleTime: 10 * 60_000,
+    // Refused for asking too often: asked again when the server says.
+    retry: (count, error) =>
+      count < 3 && error instanceof ApiError
+        ? error.status === 429 || (count < 1 && error.status === 0)
+        : false,
+    retryDelay: (_, error) =>
+      ((error instanceof ApiError && error.retryAfterSeconds) || 1) * 1000,
+    // One read during an exam has no solutions, and is asked for again.
+    staleTime: ({ state }) => (state.data?.help_closed ? 0 : 10 * 60_000),
+  })
+
+/** An exam began or ended: what was read of hints and solutions is dropped. */
+export const forgetHelp = (queryClient: QueryClient) =>
+  queryClient.removeQueries({
+    predicate: ({ queryKey: [area, , kind, page] }) =>
+      area === "hints" ||
+      area === "exam-result" ||
+      (area === "books" && kind === "pages" && page !== undefined),
   })
 
 export const pagesQuery = (bookId: string) =>

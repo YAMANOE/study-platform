@@ -399,6 +399,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{report.solutions_unchanged} unchanged. "
         f"Hints: {report.hints_added} added, {report.hints_replaced} replaced, {report.hints_unchanged} unchanged."
     )
+    if report.pages_added or report.pages_replaced:
+        print("Next, the lighter page images: python -m src.modules.s05_library.versions")
     return 0
 
 

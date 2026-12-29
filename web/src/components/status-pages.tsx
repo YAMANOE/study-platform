@@ -1,11 +1,15 @@
+import { useQueryClient } from "@tanstack/react-query"
 import {
   type ErrorComponentProps,
   Link,
   useRouter,
 } from "@tanstack/react-router"
+import { useEffect } from "react"
 
 import { Sheet, Sky } from "@/components/screen"
 import { Button } from "@/components/ui/button"
+import { ApiError } from "@/lib/api"
+import { meQuery } from "@/lib/student"
 import { apiErrorMessage } from "@/lib/validation"
 
 export function LoadingPage() {
@@ -20,6 +24,13 @@ export function LoadingPage() {
 
 export function ErrorPage({ error }: ErrorComponentProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
+  // The session ended, perhaps from another device: asking who is signed in
+  // leads to the log-in page.
+  const signedOut = error instanceof ApiError && error.status === 401
+  useEffect(() => {
+    if (signedOut) queryClient.invalidateQueries(meQuery)
+  }, [signedOut, queryClient])
   return (
     <Sky className="pt-14 lg:p-6">
       <Sheet className="gap-3">

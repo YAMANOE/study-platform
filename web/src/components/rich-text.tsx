@@ -76,8 +76,12 @@ function Inline({ html }: { html: string }) {
   useLayoutEffect(() => {
     const formula = node.current
     if (!formula) return
+    // Against the line and not against itself: until the maths fonts arrive a
+    // short one sticks out of its own box, and would stay on its own line.
+    const line = formula.closest("div")
     const measure = () => {
-      if (formula.scrollWidth > formula.clientWidth + 1) setWide(true)
+      if (line?.clientWidth && formula.scrollWidth > line.clientWidth + 1)
+        setWide(true)
     }
     return onSize(formula, measure)
   }, [html, wide])

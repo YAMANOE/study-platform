@@ -29,7 +29,8 @@ Python 3.11 or later, in its own environment (the backend's environment does not
     uv pip install --python /path/outside/the/repository/.venv/bin/python -r tools/pyproject.toml --extra dev
 
 Run every command from the root of the repository with that Python. `pdfplumber` (MIT) and `pypdfium2` (Apache/BSD) are used
-instead of PyMuPDF, whose AGPL licence needs a decision before it can run in a commercial product.
+instead of PyMuPDF, whose AGPL licence needs a decision before it can run in a commercial product. `pint` (BSD-3-Clause) knows
+the sizes of units for `check_answers.py`, and `numpy` (BSD-3-Clause) groups the strokes of a drawing. The backend needs neither.
 
 ## Stages
 
@@ -49,6 +50,9 @@ instead of PyMuPDF, whose AGPL licence needs a decision before it can run in a c
 
 The notes format is described at the top of `annotation.py`. A reader names text lines and drawings; the positions come from the
 PDF. A box judged by eye (`~x0,y0,x1,y1`) is stored as `position_source: estimated` and drawn in pink on the overlay.
+
+Pages are extracted and written one by one. A page with 43,000 strokes takes about 20 seconds; 53 pages of such a book stayed
+below 450 MB.
 
 **Line numbers belong to one extraction.** A page that is extracted again with a newer extractor can have other line numbers,
 and then its old notes no longer fit. Compile old notes only with the raw file they were written for.
@@ -78,10 +82,29 @@ not there is reported and does not stop a check. `shown_as_wrong` is written onl
 - `check_records.py` also reports Hijri and Gregorian years that are printed together and do not overlap, Latin words that no
   element holds, and parts of one figure whose boxes are almost the same. It does not judge whether a date is historically right.
 - `check_answers.py` says of each line `holds`, `does not hold` or `cannot check` with the reason. It compares a line with what the
-  statement gives, by numbers, not by proof. When one digit or sign was changed in a line that holds, 86 of 100 changes were
-  found; some that were missed leave the line true, others were accepted wrongly. So `holds` is good evidence and not a proof,
-  and a sentence is judged only by the relations in it. Vectors, sets, and rules about any two functions are not followed.
+  statement gives, by numbers, not by proof. In 800 lines of mathematics with one number changed, 668 became `does not hold`, 92
+  `cannot check`, and 40 still held: 15 of these are still true, 24 have the change in a part of a sentence that states no
+  relation, and one was accepted wrongly. So `holds` is good evidence and not a proof, and a sentence is judged only by the
+  relations in it. Vectors, sets, and rules about any two functions are not followed.
+- Units: see the next section.
 - `check_book.py` finds what does not fit together. A finding can also be a fact of the book, such as a cover without a number.
+
+## Physics and chemistry in `check_answers.py`
+
+A line that prints a unit, and every line of an example whose statement ties a letter to a quantity (`$m=20\text{ kg}$`, in the
+text or in `givens`), is followed with units by `quantity_lines.py`.
+
+- `holds` needs the number and the unit to agree with something else: the letters, the units on the line, or the given quantities
+  whose numbers the line repeats (`28` for `28 cm`). When only the number agrees, the answer is `cannot check`.
+- Units are converted. Different dimensions, `kg` for `g`, and `J` for `W` are `does not hold`. Two different substances
+  (`mol P_4` and `mol O_2`) are `cannot check`, because the ratio of the equation is not read. So is `20 °C` beside `20 K`.
+- A law (`$Q=mc\Delta T$`) is taken from the book: the line with the law alone is `cannot check`, and the lines after it are
+  compared with it. The tool does not know whether the law is the right one.
+- One printed number that ends a line may be rounded to its last place, powers of ten included. A side with several numbers may
+  not. A number that was not given or printed before makes the line `cannot check`.
+- `ΔT` is read as `T_f-T_i`, and `c` as the only `c_…` that is given. What was read this way never makes a line `does not hold`.
+- Chemical equations are not balanced here. Units that are not in `_NAMES` of `quantity_units.py` are `cannot check`.
+- `check_answers.py` proves nothing about a value read from a figure, or about a line in words.
 
 ## Reader for the Gemini API
 

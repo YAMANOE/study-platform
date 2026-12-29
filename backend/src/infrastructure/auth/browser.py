@@ -8,6 +8,9 @@ and nothing stored links their accounts (D157). The token grants nothing: it onl
 import hashlib
 import re
 import secrets
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
 
 from crudauth import Principal
 from crudauth.transports.session.schemas import SessionData
@@ -50,26 +53,106 @@ def browser_key(token: str, account_id: int) -> str:
     return hashlib.sha256(f"{account_id}:{token}".encode()).hexdigest()
 
 
+@dataclass(frozen=True)
+class SessionBrowser:
+    """The browser a live session was opened in."""
+
+    key: str
+    name: str
+    """What to call it until the student names it, read from what the browser says of itself."""
+
+
+@dataclass(frozen=True)
+class OpenSession:
+    """One live session of an account. ``handle`` names it and signs nobody in."""
+
+    handle: str
+    browser_key: str | None
+    browser_name: str
+    signed_in_at: datetime
+    last_activity_at: datetime
+
+
+def _name_of(session: SessionData) -> str:
+    """«هاتف، Chrome»: the kind of device and the browser, as far as they are known."""
+    device = session.device_info
+    kind = (
+        "هاتف"
+        if device.get("is_mobile")
+        else "تابلت"
+        if device.get("is_tablet")
+        else "حاسوب"
+        if device.get("is_pc")
+        else "جهاز"
+    )
+    browser = str(device.get("browser") or "")
+
+    # A browser writes this itself, and it is shown and stored: keep it short.
+    return f"{kind}، {browser[:30]}" if browser and browser not in ("Unknown", "Other") else kind
+
+
+async def session_browser(session_id: str | None) -> SessionBrowser | None:
+    """The browser of a session that is live now, or ``None`` when it ended or recorded none."""
+    session = await auth.sessions.get_session(session_id) if session_id else None
+    key = session.metadata.get(BROWSER_METADATA) if session else None
+
+    return SessionBrowser(key, _name_of(session)) if session and key else None
+
+
 async def browser_of(principal: Principal) -> str | None:
     """The key of the browser the caller signed in from, if the session recorded one."""
-    session_id = principal.metadata.get("session_id")
-    session = await auth.sessions.get_session(session_id) if session_id else None
+    browser = await session_browser(principal.metadata.get("session_id"))
 
-    return session.metadata.get(BROWSER_METADATA) if session else None
+    return browser.key if browser else None
 
 
-async def end_browser_sessions(account_id: int, key: str) -> int:
-    """End every session ``account_id`` has open in one browser, and answer how many there were.
+async def open_sessions(account_id: int) -> list[OpenSession]:
+    """Every live session of an account, the last one used first.
 
     Goes to the session storage rather than through the manager's listing, which answers "none"
     when the storage fails: here a failure has to reach the caller.
     """
     storage = auth.sessions.storage
-    ended = 0
+    found = []
+    for handle in await storage.get_user_sessions(account_id):
+        session = await storage.get(handle, SessionData)
+        if session is not None:
+            key = session.metadata.get(BROWSER_METADATA)
+            found.append(OpenSession(handle, key, _name_of(session), session.created_at, session.last_activity))
 
-    for stored_id in await storage.get_user_sessions(account_id):
-        session = await storage.get(stored_id, SessionData)
-        if session is not None and session.metadata.get(BROWSER_METADATA) == key:
-            ended += await storage.delete(stored_id, user_id=session.user_id)
+    return sorted(found, key=lambda session: session.last_activity_at, reverse=True)
+
+
+async def end_sessions(account_id: int, handles: Iterable[str]) -> int:
+    """End these sessions of ``account_id``, and answer how many there were. A failure reaches the caller."""
+    storage = auth.sessions.storage
+    ended = 0
+    for handle in handles:
+        ended += await storage.delete(handle, user_id=account_id)
 
     return ended
+
+
+async def end_browser_sessions(account_id: int, key: str) -> int:
+    """End every session ``account_id`` has open in one browser, and answer how many there were."""
+    return await end_sessions(
+        account_id, [session.handle for session in await open_sessions(account_id) if session.browser_key == key]
+    )
+
+
+async def make_room(account_id: int, spared: str | None, replaced: str | None) -> None:
+    """End the sessions used longest ago until one more fits, and not the newest one of the browser ``spared``.
+
+    crudauth does the same when it opens a session, and would push out whichever is the oldest. That can be the
+    student's study, or their exam, on a device that lost its connection: signing in elsewhere must not end it (D160).
+    ``replaced`` is the session cookie the sign-in came with, whose session it takes the place of.
+    """
+    going = auth.sessions.session_handle(replaced) if replaced else None
+    sessions = [session for session in await open_sessions(account_id) if session.handle != going]
+    excess = len(sessions) - settings.MAX_SESSIONS_PER_USER + 1
+    if excess <= 0:
+        return
+
+    kept = next((session for session in sessions if spared is not None and session.browser_key == spared), None)
+    oldest = [session.handle for session in reversed(sessions) if session is not kept]
+    await end_sessions(account_id, oldest[:excess])

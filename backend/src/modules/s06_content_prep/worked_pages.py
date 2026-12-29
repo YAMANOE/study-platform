@@ -7,6 +7,7 @@ from typing import Any
 
 from .maths_value import MathsSyntaxError, parse_maths
 from .page_record import PageRecord, RelationType
+from .quantity_lines import Quantities
 from .solution_letters import Letters, rounding, same, value_of
 from .solution_relations import relations_of
 from .worked_solution import LineResult, Solution, Verdict
@@ -22,6 +23,8 @@ class Worked:
     statements: list[str] = field(default_factory=list)
     """From the example down to the part, without the printed result."""
     root: str = ""
+    givens: list[str] = field(default_factory=list)
+    """The quantities that the record lists as given, for the example and its part."""
     steps: list[Any] = field(default_factory=list)
     shown_as_wrong: bool = False
 
@@ -31,6 +34,7 @@ def solutions(records: Iterable[PageRecord]) -> list[Worked]:
     found: list[Worked] = []
     open_: dict[str, Worked] = {}
     texts: dict[str, str] = {}
+    givens: dict[str, list[str]] = {}
     """Statement of each element that may continue, by key without the page."""
     going_on: set[str] = set()
     last_page = 0
@@ -45,12 +49,14 @@ def solutions(records: Iterable[PageRecord]) -> list[Worked]:
 
         for key in [k for k in texts if not continued(k)]:
             del texts[key]
+            givens.pop(key, None)
         for key in [k for k in open_ if not continued(k)]:
             del open_[key]
         for element in record.elements:
             key = element.id.rpartition("/")[2]
             if element.type in ("example", "question"):
                 texts[key] = " ".join(t for t in (texts.get(key), element.text) if t)
+                givens.setdefault(key, []).extend(getattr(element, "givens", None) or [])
             if element.type != "solution_step" or element.parent_id is None:
                 continue
             owner = element.parent_id.rpartition("/")[2]
@@ -62,6 +68,7 @@ def solutions(records: Iterable[PageRecord]) -> list[Worked]:
                     (w.root for w in reversed(found) if w.root.rpartition("/")[2] == parts[0] and continued(parts[0])), None
                 )
                 open_[owner] = Worked(element.parent_id, [t for t in chain if t], earlier or root)
+                open_[owner].givens = [g for n in range(len(parts)) for g in givens.get(".".join(parts[: n + 1]), [])]
                 found.append(open_[owner])
             open_[owner].steps.append(element)
             parent = here.get(element.parent_id)
@@ -81,11 +88,15 @@ def check_solutions(worked: list[Worked]) -> dict[str, LineResult]:
         by_root.setdefault(item.root, []).append(item)
     for group in by_root.values():
         everything = [t for w in group for t in [*w.statements, *(s.text for s in w.steps)]]
+        quantities = Quantities()
         functions: dict[str, tuple[str, Any]] = {}
         for item in group:
-            solution = Solution(everything)
+            solution = Solution(everything, quantities)
+            quantities.next_part()
             for text in item.statements:
                 solution.give(text)
+            for text in item.givens:
+                solution.give_quantities(text)
             letters = solution.state.letters
             letters.functions = {
                 **{k: v for k, v in functions.items() if k.rstrip("'") not in letters.functions},

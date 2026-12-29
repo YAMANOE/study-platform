@@ -12,6 +12,19 @@ from ..modules.s01_identity.ledger import LEDGER as identity_ledger
 from ..modules.s04_entitlements.ledger import LEDGER as entitlements_ledger
 from ..modules.s05_library.ledger import LEDGER as library_ledger
 from ..modules.s08_practice.ledger import LEDGER as practice_ledger
+from ..modules.s09_exams.ledger import LEDGER as exams_ledger
+from ..modules.s11_progress.handlers import on_exam_scored, on_help_opened
+from ..modules.s11_progress.ledger import LEDGER as progress_ledger
 
-LEDGERS: tuple[Ledger, ...] = (identity_ledger, entitlements_ledger, library_ledger, practice_ledger)
-EVENT_HANDLERS: Mapping[str, Sequence[EventHandler]] = {}
+LEDGERS: tuple[Ledger, ...] = (
+    identity_ledger,
+    entitlements_ledger,
+    library_ledger,
+    practice_ledger,
+    exams_ledger,
+    progress_ledger,
+)
+EVENT_HANDLERS: Mapping[str, Sequence[EventHandler]] = {
+    "ExamScored": (on_exam_scored,),
+    "HelpOpened": (on_help_opened,),
+}

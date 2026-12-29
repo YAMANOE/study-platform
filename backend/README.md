@@ -1,8 +1,8 @@
 # Platform backend
 
 One FastAPI program, one PostgreSQL database, sixteen modules with one schema each (D200, D250).
-S01 (identity), S04 (plans and entitlements), S05 (library) and S08 (practice and MathLab) have tables and routes. S06 (content preparation) holds the page record and the code of
-`../tools`. The others are empty packages with their schema created.
+S01 (identity), S04 (plans and entitlements), S05 (library), S08 (practice and MathLab), S09 (exams) and S11 (learning progress) have tables and routes. S06 (content preparation) holds the page record and the code of
+`../tools`, and S07 (quality) the form of an approved exam. The others are empty packages with their schema created.
 
 ## Run
 
@@ -14,7 +14,7 @@ POSTGRES_DB=platform uv run alembic upgrade head
 POSTGRES_DB=platform SESSION_SECURE_COOKIES=false uv run uvicorn src.interfaces.main:app
 ```
 
-The delivery of events needs two more processes: `uv run taskiq worker src.infrastructure.taskiq.worker:default_broker`
+The delivery of events, and the submission of exams whose time ended while nobody was there, need two more processes: `uv run taskiq worker src.infrastructure.taskiq.worker:default_broker`
 and `uv run taskiq scheduler src.infrastructure.taskiq.scheduler:scheduler`. Every variable is in `../.env.example`.
 
 ## Load book pages
@@ -31,6 +31,22 @@ stops the whole load. `--solutions` takes a JSON object from question id to its 
 a solution whose content changed replaces the old one and gets the next version number. `--hints` takes a JSON object from question id to its two hints, with the same rules (section 5 there). This stands in for the approved release of S07, which does not exist yet.
 
 `"trial_lesson": PAGE` on a book marks its subject's trial lesson (`docs/api-library.md`).
+
+## Make the lighter page images
+
+```
+POSTGRES_DB=platform uv run python -m src.modules.s05_library.versions --jobs 2
+```
+
+Run it after each load, with the settings of the API. It makes the versions that are missing under `LIBRARY_STORAGE_DIR/versions`, from the
+originals, which it never changes. The folder can be deleted and made again. Until a version is there, its page is served as the original.
+`LIBRARY_PAGE_IMAGES` says which are made and served (`docs/api-library.md`, the image).
+
+## Load an exam
+
+`POSTGRES_DB=platform uv run python -m src.modules.s09_exams.load --exam FILE [--unreviewed]` (`docs/api-exams.md`, section 9). A question no teacher approved stops the load unless `--unreviewed` is given, which is for local use.
+
+After a crash, `scripts/exam_fault.py open --from TIME --reason ... --by ...` **before** the API and the worker start again: it stops the clock of every running exam until `close` (section 4 there).
 
 ## Give a student a plan
 

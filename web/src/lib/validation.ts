@@ -67,6 +67,25 @@ export const signupSchema = signupFields.refine(
   },
 )
 
+/** The rule of a new password, without the username it must differ from. */
+export const newPasswordSchema = signupFields.shape.password
+
+export const recoverSchema = z.object({
+  username: username.pipe(z.string().min(1, "اكتب اسم المستخدم.")),
+  recovery_code: z.string().trim().min(1, "اكتب رمز الاستعادة."),
+  new_password: newPasswordSchema,
+})
+
+export const recoveryRequestSchema = z.object({
+  username,
+  statement: z
+    .string()
+    .trim()
+    .refine((value) => characters(value) >= 1 && characters(value) <= 1000, {
+      message: "اكتب ما تعرفه عن حسابك، حتى 1000 خانة.",
+    }),
+})
+
 export const addDeviceSchema = z.object({
   name: z
     .string()
@@ -151,8 +170,25 @@ export function refusedSheet(error: unknown): {
   }
 }
 
+/** These come with words of the server's own for the student. */
+const SAID_BY_THE_SERVER = [
+  "study_on_another_device",
+  "study_device_changed",
+  "study_confirmation_required",
+  "device_not_registered",
+  "another_account",
+  "exam_in_progress",
+]
+
 /** What went wrong and what to do, for errors that belong to no single field. */
 export function apiErrorMessage(error: unknown): string {
+  if (
+    error instanceof ApiError &&
+    SAID_BY_THE_SERVER.includes(error.code ?? "")
+  ) {
+    const { message } = (error.body ?? {}) as { message?: unknown }
+    if (typeof message === "string") return message
+  }
   const status = error instanceof ApiError ? error.status : undefined
   if (status === 0) {
     return "لم يصل الطلب إلى الخادم. تأكّد من اتصالك بالإنترنت ثم حاول مرة ثانية."

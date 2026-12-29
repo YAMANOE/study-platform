@@ -21,6 +21,7 @@ from crudauth import AuthHooks, CookieConfig, CRUDAuth, EmailConfig, NewUserCont
 from crudauth.constants import DEFAULT_FRESH_SIGN_IN_SECONDS
 from crudauth.ratelimit import LockoutConfig
 
+from ...modules.s01_identity.recovery.after_reset import void_the_recovery_code
 from ...modules.s01_identity.user.constants import NAME_MAX_LENGTH
 from ...modules.s01_identity.user.models import User
 from ...wiring.email import EMAIL_SENDER
@@ -141,6 +142,7 @@ auth = CRUDAuth(
         on_login_failed=record_a_refused_login,
         on_lockout=record_a_lockout,
         on_oauth_login=refresh_the_provider_profile,
+        on_after_password_reset=void_the_recovery_code,
         on_after_email_changed=end_every_session_through(session_transport),
     ),
     password_policy=password_policy,

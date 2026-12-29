@@ -41,3 +41,28 @@ class PasswordIncorrectError(PermissionDeniedError):
 
     public_detail = "The password is incorrect."
     code = "password_incorrect"
+
+
+class PasswordRequiredError(PermissionDeniedError):
+    public_detail = "Type the password to end other sessions: use /students/me/sessions."
+    code = "password_required"
+
+
+class AccountPasswordRequiredError(PermissionDeniedError):
+    """The account may be open on the family's tablet: having it open is not enough to change or close it."""
+
+    public_detail = "Type the password to change or close the account."
+    code = "password_required"
+
+
+class SessionNotFoundError(ResourceNotFoundError):
+    public_detail = "No such session on this account. It may have ended."
+    code = "session_not_found"
+
+
+class AnotherAccountError(ResourceExistsError):
+    """The page that asked belongs to one student, and another is signed in on this browser now (D157)."""
+
+    public_detail = "Another account is signed in on this browser now."
+    code = "another_account"
+    extra = {"message": "فُتح حساب آخر على هذا الجهاز، فأُقفل هذا الحساب. بدّل الحساب لتكمل."}

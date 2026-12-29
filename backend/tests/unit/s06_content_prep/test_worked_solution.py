@@ -76,6 +76,22 @@ WRONG = {
 }
 
 
+@pytest.mark.parametrize(
+    ("statement", "right", "wrong"),
+    [
+        (
+            r"$|z|=3, \text{Arg}(z)=\frac{\pi}{4}$",
+            [r"$z=r(\cos\theta+i\sin\theta)$"],
+            r"$z=5(\cos\frac{\pi}{4}+i\sin\frac{\pi}{4})$",
+        ),
+        (r"$a=1$ $b=-6$ $c=5$", [r"$\Delta=b^2-4ac$"], r"$=(-6)^2-7(1)(5)$"),
+        (r"أجد زاوية المرجع", [r"$\beta=\pi-\theta$"], r"$=\pi-\frac{8\pi}{9}$"),
+    ],
+)
+def test_a_letter_does_not_take_a_number_that_only_this_line_prints(statement: str, right: list[str], wrong: str) -> None:
+    assert _follow(statement, *right, wrong)[-1] is not HOLDS
+
+
 @pytest.mark.parametrize("name", WRONG)
 def test_a_wrong_line_does_not_hold(name: str) -> None:
     assert _follow(*WRONG[name]) == [FAILS]

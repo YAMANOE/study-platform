@@ -53,7 +53,7 @@ def _sides(piece: str) -> tuple[list[str], list[str]]:
 def relations_of(maths: str) -> list[Relation]:
     """``x=2, 3`` is ``x=2`` and ``x=3``. A piece without a relation sign has one side."""
     found: list[Relation] = []
-    for piece in (p for part in split(maths, _OR) for p in split(part, ",") if p and p != r"\ldots"):
+    for piece in (p for part in split(maths, _OR) for p in split(part, r"(?<!\\),") if p and p != r"\ldots"):
         sides, signs = _sides(piece)
         if not signs and found and found[-1].signs in (["="], [r"\approx"]) and found[-1].sides[0]:
             if found[-1].sides[0].startswith("(") or not re.match(r"\\?[a-zA-Z]+$", found[-1].sides[0]):

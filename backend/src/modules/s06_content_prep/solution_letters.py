@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from .maths_value import MathsSyntaxError
+from .maths_value import MathsSyntaxError, parse_maths
 
 DIGITS = 50
 _TOLERANCE = 1e-9
@@ -160,12 +160,45 @@ def is_real(value: Any) -> bool:
     return bool(abs(getattr(value, "imag", 0)) <= 1e-18 * max(1.0, float(abs(value))))
 
 
+POWER_OF_TEN = r"\s*\\(?:times|cdot)\s*10\s*\^\s*(?:\{\s*(-?\d+)\s*\}|(\d))"
+_ONE_NUMBER = re.compile(
+    rf"\s*-?\d*(?:\.(\d+))?(?:{POWER_OF_TEN})?\s*(?:\^\{{?\\circ\}}?|\\(?:text|mathrm)\{{.*\}}(?:\^\{{?-?\d\}}?)?)*\s*"
+)
+
+
 def rounding(side: str) -> float | None:
-    """Half a unit of the last printed place, when the side holds a decimal number or is one whole number."""
-    numbers = re.findall(r"\d+\.(\d+)", side)
-    if numbers:
-        return 0.51 * 10.0 ** -min(len(n) for n in numbers)
-    return 0.51 if re.fullmatch(r"\s*-?\d+\s*(?:\\text\{.*\})?\s*", side) else None
+    """Half a unit of the last printed place, when the side holds a decimal number or is one whole number.
+
+    ``1.73\\times 10^{-2}`` is printed to 0.0001, so its half unit is 0.00005 and not 0.005. In a longer side the half unit
+    of each decimal number is carried through to the value of the side: ``6.7/10`` is known to 0.005.
+    """
+    if re.search(r"\d", side) and (one := _ONE_NUMBER.fullmatch(side)):
+        return 0.51 * 10.0 ** (int(one[2] or one[3] or 0) - len(one[1] or ""))
+    decimals = list(re.finditer(r"\d+\.(\d+)", side))
+    if not decimals:
+        return None
+    printed = 0.51 * 10.0 ** -min(len(d[1]) for d in decimals)
+    carried = _carried(side, decimals)
+    if carried is None:
+        powers = [int(a or b) for a, b in re.findall(POWER_OF_TEN, side)]
+        return printed * 10.0 ** min([0, *powers])
+    return min(printed, carried)
+
+
+def _carried(side: str, decimals: list[re.Match[str]]) -> float | None:
+    """How far the side moves when each of its decimal numbers moves by half a unit of its last place."""
+    try:
+        middle = value_of(parse_maths(side), {})
+        total = 0.0
+        for number in decimals:
+            moved = float(number[0]) + 0.51 * 10.0 ** -len(number[1])
+            other = value_of(parse_maths(f"{side[: number.start()]}{moved:.12f}{side[number.end() :]}"), {})
+            if middle is None or other is None:
+                return None
+            total += float(abs(other - middle))
+        return total
+    except MathsSyntaxError:
+        return None
 
 
 def compare(one: Any, sign: str, two: Any) -> bool:

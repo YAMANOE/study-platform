@@ -37,7 +37,12 @@ function SubjectsPage() {
 
   return (
     <>
-      <h1 className="text-title">موادي</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-title">موادي</h1>
+        <Button asChild variant="quiet" className="self-center">
+          <Link to="/exams">امتحاناتي</Link>
+        </Button>
+      </div>
       <p className="text-meta text-ink-secondary">{GRADES[me.grade]}</p>
       <ul className="mt-3 grid items-start gap-3 lg:grid-cols-2">
         {subjects.map((subject) => (

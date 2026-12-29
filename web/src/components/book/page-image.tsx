@@ -1,5 +1,55 @@
-import type { BookPage, Box } from "@/lib/api"
+import { useEffect, useState } from "react"
+
+import { type BookPage, type Box, imageWait } from "@/lib/api"
 import { cn } from "@/lib/utils"
+
+/**
+ * The page's image, no larger than the screen can show when the whole page is
+ * `across` CSS pixels wide.
+ */
+function imageAt({ image_url, image_widths = [] }: BookPage, across: number) {
+  const pixels = across * window.devicePixelRatio
+  const width = image_widths.find((one) => one >= pixels) ?? image_widths.at(-1)
+  return width ? `${image_url}?width=${width}` : image_url
+}
+
+/**
+ * The address of the image for a page that is `width` CSS pixels wide now. All
+ * the pieces of the page take it from here, so they share one download. After
+ * zooming in, the one on the screen stays until the larger has arrived; after
+ * zooming out, nothing new is asked for.
+ */
+export function usePageImage(page: BookPage, width: number) {
+  const [across, setAcross] = useState(0)
+  if (width > across) setAcross(width)
+  const wanted = imageAt(page, Math.max(width, across))
+  const [src, setSrc] = useState<string>()
+  if (!src && width > 0) setSrc(wanted)
+
+  useEffect(() => {
+    if (!src || src === wanted) return
+    let timer: number | undefined
+    let left = false
+    const larger = new Image()
+    larger.onload = () => setSrc(wanted)
+    // The softer print can be read meanwhile, so nothing is said.
+    larger.onerror = async () => {
+      const wait = await imageWait(wanted)
+      if (wait && !left)
+        timer = window.setTimeout(() => {
+          larger.src = wanted
+        }, wait * 1000)
+    }
+    larger.src = wanted
+    return () => {
+      left = true
+      clearTimeout(timer)
+      larger.onload = null
+      larger.onerror = null
+    }
+  }, [src, wanted])
+  return src ?? wanted
+}
 
 /** A region of the original page, untouched (D45), as wide as its box asks. */
 export function PageRegion({
@@ -7,6 +57,7 @@ export function PageRegion({
   box: [x0, y0, x1, y1],
   alt,
   className,
+  src = imageAt(page, Number.POSITIVE_INFINITY),
   onError,
   onLoad,
   children,
@@ -15,7 +66,9 @@ export function PageRegion({
   box: Box
   alt: string
   className?: string
-  onError?: () => void
+  /** From `usePageImage`. Left out: the full image. */
+  src?: string
+  onError?: (url: string) => void
   onLoad?: (image: HTMLImageElement) => void
   children?: React.ReactNode
 }) {
@@ -30,14 +83,16 @@ export function PageRegion({
       }}
     >
       <img
-        src={page.image_url}
+        src={src}
         alt={alt}
         draggable={false}
-        onError={onError}
+        onError={onError && ((event) => onError(event.currentTarget.src))}
         onLoad={onLoad && ((event) => onLoad(event.currentTarget))}
         className="absolute max-w-none select-none"
         style={{
           width: `${100 / width}%`,
+          // The page's own shape: a smaller image is rounded to whole pixels.
+          height: `${100 / height}%`,
           left: `${(-100 * x0) / width}%`,
           top: `${(-100 * y0) / height}%`,
         }}

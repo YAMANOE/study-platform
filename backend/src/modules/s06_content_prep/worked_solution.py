@@ -17,7 +17,9 @@ from enum import StrEnum
 from typing import Any
 
 from .maths_value import MathsSyntaxError, parse_maths
-from .solution_letters import World, compare, is_real, rounding, same, value_of
+from .quantity_lines import BAD, NO_UNIT, OK, Quantities
+from .quantity_text import has_unit
+from .solution_letters import POWER_OF_TEN, World, compare, is_real, rounding, same, value_of
 from .solution_relations import Relation, relations_of, split
 from .solution_worlds import DIGITS, WHOLE, Constraint, Worlds
 
@@ -46,6 +48,8 @@ class _Answer:
     reason: str = ""
 
 
+_ROUNDED = re.compile(rf"\s*-?\d*\.\d+(?:{POWER_OF_TEN})?\s*(?:\^\{{?\\circ\}}?|\\text\{{.*\}})?\s*")
+"""One decimal number: with ``=`` before it, it may still be rounded."""
 _NAMED = re.compile(r"^(\\?[a-zA-Z]+(?:_\{?\w+\}?)?)('*)\(\s*(\\theta|[a-zA-Z])\s*\)$")
 _AT = re.compile(r"(?:\\left\.)?(.*?)(?:\\right)?\|_(?:\{(.*?)\}|([a-z]=\d))\s*$", re.DOTALL)
 
@@ -54,18 +58,40 @@ _AT = re.compile(r"(?:\\left\.)?(.*?)(?:\\right)?\|_(?:\{(.*?)\}|([a-z]=\d))\s*$
 
 
 class Solution(Worlds):
-    """Feed the statement with ``give`` and then the lines, in printed order, with ``follow``."""
+    """Feed the statement with ``give`` and then the lines, in printed order, with ``follow``.
+
+    Two readers follow every solution in which a unit is printed. This class drops units and knows equations, functions and
+    derivatives; ``Quantities`` knows units and named quantities. A line with a unit, and every line of a solution whose
+    statement ties letters to quantities, is judged by the second one alone: a number that agrees says nothing of its unit.
+    """
+
+    def __init__(self, everything: list[str], quantities: Quantities | None = None) -> None:
+        super().__init__(everything)
+        self.quantities = quantities or Quantities()
+        self._units = any(has_unit(m) for text in everything for m in re.findall(r"\$([^$]*)\$", text))
+        self._seen = 0
+        """How many of the numbers seen so far were printed before the line that is being judged."""
+        self._unit_before = False
+        """The line before was judged with its units."""
 
     # --- the statement
 
     def give(self, text: str) -> None:
         """Take the relations of a statement, a given or a reason as true."""
+        self.give_quantities(text)
         for maths in re.findall(r"\$([^$]*)\$", text):
             for relation in relations_of(maths):
                 try:
                     self._take_as_given(relation)
                 except Exception:  # what cannot be read in a statement is simply not known
                     continue
+
+    def give_quantities(self, text: str) -> None:
+        """Take only the quantities that a text gives, such as the record's own ``givens``."""
+        pieces = re.findall(r"\$([^$]*)\$", text)
+        self._units |= any(has_unit(piece) for piece in pieces)
+        if self._units:
+            self.quantities.give(text, [r for piece in pieces for r in _relations(piece)])
 
     def give_choices(self, text: str) -> None:
         """Remember only the values that a text gives to letters: «عندما x=2»."""
@@ -153,14 +179,38 @@ class Solution(Worlds):
             parts = split(inner[1] or inner[2] or "", ",")
             if len(parts) > 1:
                 return tuple(parse_maths(p, self.state.letters) for p in parts)
-        if text.startswith((r"\{", r"\emptyset", "R")) and not text.startswith("R(") and len(text) != 1:
+        if text.startswith((r"\{", r"\emptyset", "R")) and not text.startswith(("R(", "R_")) and len(text) != 1:
             raise MathsSyntaxError("a set")
         return parse_maths(text, self.state.letters)
 
     # --- the lines
 
     def follow(self, key: str, text: str) -> LineResult:
+        result = self._follow_numbers(key, text)
+        if not self._units or not result.has_maths:
+            self._unit_before = self._unit_before and not result.has_maths
+            return result
+        pieces = re.findall(r"\$([^$]*)\$", text)
+        words = bool(_ARABIC.search(re.sub(r"\$[^$]*\$", " ", text)))
+        relations = [r for piece in pieces for r in _relations(piece)]
+        outcomes = self.quantities.follow(text, relations, words)
+        printed = any(r.signs and has_unit(r.text) for r in relations)
+        goes_on = bool(relations) and bool(relations[0].signs) and not relations[0].sides[0] and self._unit_before
+        self._unit_before = self.quantities.with_units or goes_on or any(has_unit(piece) for piece in pieces)
+        if not (self.quantities.with_units or printed or goes_on):
+            return result
+        count = sum(o.kind in (OK, BAD) for o in outcomes)
+        for kind, verdict in ((BAD, Verdict.FAILS), ("open", Verdict.UNCHECKED), (OK, Verdict.HOLDS)):
+            reasons = [o.reason for o in outcomes if o.kind == kind]
+            if reasons:
+                if kind == "open" and result.verdict is Verdict.HOLDS and not self.quantities.with_units:
+                    reasons = [NO_UNIT]
+                return LineResult(key, verdict, "; ".join(dict.fromkeys(r for r in reasons if r)), count)
+        return LineResult(key, Verdict.UNCHECKED, _NO_CLAIM)
+
+    def _follow_numbers(self, key: str, text: str) -> LineResult:
         state = self.state
+        self._seen = len(state.letters.numbers)
         pieces = re.findall(r"\$([^$]*)\$", text)
         words = bool(_ARABIC.search(re.sub(r"\$[^$]*\$", " ", text)))
         if not pieces:
@@ -372,6 +422,9 @@ class Solution(Worlds):
         import mpmath  # noqa: PLC0415
 
         letter = self.state.letters.symbol(name)
+        # A modulus and an argument together make one number: it has to have both of them.
+        polar = [c.zero for c in tied if len(c.alternatives) == 1 and c.zero.has(_absolute()) != c.zero.has(_argument())]
+        polar = polar if len({z.has(_absolute()) for z in polar}) == 2 else []
         for number in (0, 1, -1) if zero.free_symbols - {letter} else (0,):
             fixed = {n: mpmath.mpf(number) for n in WHOLE}
             roots = self._roots(zero, letter, fixed)
@@ -390,7 +443,7 @@ class Solution(Worlds):
                         near = self._near_root(constraint.zero, letter, root)
                         hit |= near is not None and abs(near - root) <= slack
                 hit |= any(abs(w[name] - root) <= max(slack, 1e-9) for w in worlds if name in w)
-            if not hit:
+            if not hit or any(abs(value_of(p, {name: r}) or 0) > max(slack, 1e-9) for r in roots for p in polar):
                 return False
         return True
 
@@ -736,11 +789,11 @@ class Solution(Worlds):
         """How far a printed number may be from the exact value: half a unit of its last place."""
         half = (rounding(printed) or 0.0) * 1.02 * (0.01745329252 if r"\circ" in printed else 1.0)
         if sign == r"\approx":
-            return half or 0.005
+            return half or 0.005 * min(1.0, float(abs(value_of(two, {}) or 0)) if two.is_number else 1.0)
         if not two.is_number:
             return 0.0
         again = any(same(value_of(two - r, {}) or 0, 0) for r in self.state.rounded if r.is_number)
-        return half if again or re.fullmatch(r"\s*-?\d*\.\d+\s*(?:\^\{?\\circ\}?|\\text\{.*\})?\s*", printed) else 0.0
+        return half if again or _ROUNDED.fullmatch(printed) else 0.0
 
     def _one_case(self, one: Any, two: Any) -> _Answer | None:
         """``f(x)=-2x+1`` where f was defined by cases and this is one of them."""
@@ -766,9 +819,7 @@ class Solution(Worlds):
         """Letters replaced by numbers: look for them among the values that were chosen or given, and printed on the line."""
         state = self.state
         names = sorted({str(s) for s in (one - two).free_symbols} - set(at))
-        standing = {
-            str(s) for s in (one.free_symbols | two.free_symbols if one.is_Symbol else one.free_symbols & two.free_symbols)
-        }
+        standing = {str(s) for s in (one.free_symbols | two.free_symbols if one.is_Symbol else two.free_symbols)}
         chosen = {n: state.chosen[n][:3] for n in state.chosen if n not in standing}
         solving = (
             len(names) == 1
@@ -792,9 +843,13 @@ class Solution(Worlds):
             return None  # an equation of its own, or a value of the letter itself: only the relations before can judge it
         if not dropped or len(dropped) > 3 or two.free_symbols - one.free_symbols:
             return None
-        pool = list(dict.fromkeys([v for n in dropped for v in state.chosen.get(n, [])] + state.letters.numbers[-14:][::-1]))
+        if not continued and two.is_number and not set(dropped) & set(state.chosen) and one.is_Add and two == 0:
+            return None  # a+b=0 ties the letters to each other; that some numbers fit it shows nothing
+        before = state.letters.numbers[: self._seen][-14:][::-1]
+        pool = list(dict.fromkeys([v for n in dropped for v in state.chosen.get(n, [])] + before))
         pool = pool[: {1: 20, 2: 14, 3: 9}[len(dropped)]]
-        for values in itertools.product(pool, repeat=len(dropped)):
+        # A letter whose value is known may not take another number that happens to stand on the line.
+        for values in itertools.product(*(state.chosen.get(n) or pool for n in dropped)):
             put = {state.letters.symbol(n): v for n, v in zip(dropped, values, strict=True)}
             if any(not s.is_Symbol for s in put):
                 return None
@@ -867,6 +922,13 @@ class Solution(Worlds):
 _NO_CLAIM = "it states a value or an expression, and claims nothing"
 
 
+def _relations(maths: str) -> list[Relation]:
+    try:
+        return relations_of(maths)
+    except (IndexError, ValueError):
+        return []
+
+
 def _in_words(side: str) -> bool:
     return bool(re.search(r"\\text\{[^}]*[\u0621-\u064a]", side))
 
@@ -881,6 +943,12 @@ def _absolute() -> Any:
     import sympy  # noqa: PLC0415
 
     return sympy.Abs
+
+
+def _argument() -> Any:
+    import sympy  # noqa: PLC0415
+
+    return sympy.arg
 
 
 class _Pair:

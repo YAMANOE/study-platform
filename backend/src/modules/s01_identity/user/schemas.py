@@ -132,6 +132,29 @@ class UserUpdate(EncodableText, PartialUpdate):
     ] = None
 
 
+class ProfileUpdate(UserUpdate):
+    """What the profile route takes: the changes, and the password a student types again."""
+
+    password: Annotated[
+        str | None, Field(min_length=1, description="The current password. Required of a student account, not of staff.")
+    ] = None
+
+    def changes(self) -> UserUpdate:
+        return UserUpdate(**self.model_dump(exclude_unset=True, exclude={"password"}))
+
+
+class AccountClose(EncodableText):
+    """The body of closing an account, which only a student has to send."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: Annotated[str | None, Field(min_length=1, description="As in the profile update.")] = None
+
+
+class AccountDone(BaseModel):
+    message: str
+
+
 class UserAdminUpdate(UserUpdate):
     """Schema for updates only an administrator may make.
 

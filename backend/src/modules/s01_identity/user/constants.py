@@ -9,4 +9,8 @@ PROFILE_IMAGE_URL_MAX_LENGTH = 2048
 DEFAULT_PROFILE_IMAGE_URL = "https://profileimageurl.com"
 """The avatar an account is created with, until it or its OAuth provider supplies one."""
 
+ACCOUNT_CHANGED = "AccountChanged"
+ACCOUNT_CLOSED = "AccountClosed"
+"""Of a student's account, by the student."""
+
 STAFF_ACCOUNT_CREATED = "StaffAccountCreated"

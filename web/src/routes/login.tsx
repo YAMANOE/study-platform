@@ -116,6 +116,9 @@ function LoginPage() {
           <Button asChild variant="quiet">
             <Link to="/signup">أنشئ حسابًا جديدًا</Link>
           </Button>
+          <Button asChild variant="quiet">
+            <Link to="/recover">نسيت كلمة المرور</Link>
+          </Button>
         </form>
       </Form>
     </AuthScreen>

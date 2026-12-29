@@ -1,10 +1,12 @@
 // A stand-in for the backend, following docs/api-auth.md, docs/api-library.md,
-// docs/api-practice.md and docs/api-entitlements.md. In memory, for tests and for working on the front end
+// docs/api-practice.md, docs/api-entitlements.md and docs/api-exams.md. In memory, for tests and for working on the front end
 // alone. Never deploy it.
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 
+import { examRule, exams, runningExam } from "./stub-exams.mjs"
+import { progress } from "./stub-progress.mjs"
 import {
   bookPage,
   books,
@@ -94,7 +96,9 @@ async function handle(request) {
     const id = randomUUID()
     const csrf = randomUUID()
     const browser = cookies(request).browser_id ?? randomUUID()
-    sessions.set(id, { username, csrf, browser })
+    // The account before is locked: a browser holds one session (D157).
+    sessions.delete(cookies(request).session_id)
+    sessions.set(id, { username, csrf, browser, at: new Date().toISOString() })
     return [
       200,
       { id: 1, username, csrf_token: csrf },
@@ -112,8 +116,14 @@ async function handle(request) {
   if (request.url.startsWith("/api/v1/entitlements/grants"))
     return staffGrant(route, JSON.parse(raw))
   if (request.url.startsWith("/api/v1/consents/")) return guardian(request, raw)
+  if (request.url.startsWith("/api/v1/recovery/")) return recovery(request, raw)
 
   if (!session) return [401, { detail: "Not authenticated" }]
+
+  const asking = request.headers["x-student-id"]
+  if (asking && asking !== students.get(session.username).profile.id)
+    return [409, { code: "another_account", message: "حساب آخر مفتوح." }]
+  session.at = new Date().toISOString()
 
   if (route === "GET /api/v1/students/me")
     return [200, students.get(session.username).profile]
@@ -122,8 +132,14 @@ async function handle(request) {
   if (route === "GET /api/v1/entitlements/me") return [200, myPlan(own)]
   if (request.url.startsWith("/api/v1/students/me/consent"))
     return ownConsent(own, request, raw, csrfOk)
+  const mine = account(own, session, request, raw, csrfOk)
+  if (mine) return mine
   const locked = guard(own, request, raw)
   if (locked) return locked
+  const closed = helpGuard(own, request)
+  if (closed) return closed
+  const elsewhere = studyGuard(own, session, request)
+  if (elsewhere) return elsewhere
 
   const library = route.match(
     /^GET \/api\/v1\/library\/books(?:\/(\w+)\/(lessons|pages)(?:\/(\d+)(\/image)?)?)?$/,
@@ -140,7 +156,7 @@ async function handle(request) {
     if (!page) return [200, { pages: preparedPages(bookId) }]
     const found = bookPage(bookId, Number(page))
     if (!found) return [404, { code: "page_not_prepared" }]
-    if (!image) return [200, found]
+    if (!image) return [200, withoutHelp(own, found)]
     return [
       200,
       pageImage(bookId, Number(page)),
@@ -149,6 +165,10 @@ async function handle(request) {
   }
 
   const student = students.get(session.username)
+  const sitting = exams(student, session, request, raw, csrfOk, takeStudy)
+  if (sitting) return sitting
+  const learnt = progress(student, session, request, raw, csrfOk)
+  if (learnt) return learnt
   const flow = lessonFlow(student, request, raw, csrfOk)
   if (flow) return flow
   const sheets = request.url.match(
@@ -248,6 +268,8 @@ async function handle(request) {
     const device = student.devices.find((one) => one.id === removed)
     if (!device) return [404, { code: "device_not_found" }]
     student.devices = student.devices.filter((one) => one !== device)
+    if (student.study?.device === device)
+      student.study = { device: null, version: student.study.version + 1 }
     const ended = [...sessions].filter(
       ([, one]) =>
         one.username === session.username && one.browser === device.browser,
@@ -273,6 +295,241 @@ async function handle(request) {
     ]
   }
   return [404, { detail: "Not found" }]
+}
+
+const newCode = () =>
+  randomUUID()
+    .replaceAll("-", "")
+    .slice(0, 16)
+    .toUpperCase()
+    .match(/.{4}/g)
+    .join("-")
+const plain = (code) => code.replace(/[\s-]/g, "").toUpperCase()
+
+/** docs/api-auth.md: the study device, the sessions and the recovery code. */
+function account(student, session, request, raw, csrfOk) {
+  const what = request.url.replace("/api/v1/students/me/", "")
+  const sent = request.method === "POST" && raw ? JSON.parse(raw) : {}
+  if (!/^(study-device|sessions|recovery-code)/.test(what)) return undefined
+  if (request.method === "POST" && !csrfOk)
+    return [403, { detail: "CSRF token validation failed" }]
+  if (request.method === "POST" && !request.headers["idempotency-key"])
+    return [400, { code: "operation_id_required" }]
+  const wrong = sent.password !== student.password
+
+  if (what === "study-device") {
+    if (request.method === "GET") return [200, studyState(student, session)]
+    if (sent.password && wrong) return [403, { code: "password_incorrect" }]
+    const device = deviceHere(student, session)
+    if (!device) return [409, NO_PLACE]
+    const { study } = student
+    if (study?.device === device) {
+      study.confirmed ||= !!sent.password
+      return [200, studyState(student, session)]
+    }
+    if (sent.version !== (study?.version ?? 0))
+      return [
+        409,
+        {
+          code: "study_device_changed",
+          message: "تغيّر جهاز الدراسة.",
+          study: studyState(student, session),
+        },
+      ]
+    if (studyState(student, session).password_needed && !sent.password)
+      return [
+        403,
+        { code: "study_confirmation_required", message: "اكتب كلمة المرور." },
+      ]
+    student.moves = sent.password ? 0 : (student.moves ?? 0) + 1
+    student.study = {
+      device,
+      version: (study?.version ?? 0) + 1,
+      confirmed: !!sent.password,
+    }
+    return [200, studyState(student, session)]
+  }
+
+  if (what === "recovery-code") {
+    if (request.method === "GET")
+      return [200, { issued_at: student.recovery?.issued_at ?? null }]
+    if (wrong) return [403, { code: "password_incorrect" }]
+    const issued_at = new Date().toISOString()
+    student.recovery = { code: newCode(), issued_at }
+    return [201, { recovery_code: student.recovery.code, issued_at }]
+  }
+
+  const own = [...sessions].filter(
+    ([, { username }]) => username === session.username,
+  )
+  if (what === "sessions")
+    return [
+      200,
+      {
+        sessions: own
+          .map(([id, one]) => {
+            const device = student.devices.find(
+              ({ browser }) => browser === one.browser,
+            )
+            return {
+              id,
+              device_id: device?.id ?? null,
+              device_name: device?.name ?? "حاسوب، Chrome",
+              signed_in_at: one.at,
+              last_activity_at: one.at,
+              current: one === session,
+              studying: !!device && student.study?.device === device,
+            }
+          })
+          .sort((a, b) => (a.last_activity_at < b.last_activity_at ? 1 : -1)),
+      },
+    ]
+  if (wrong) return [403, { code: "password_incorrect" }]
+  const asked = what.match(/^sessions\/(.+)\/end$/)?.[1]
+  const going = own.filter(([id, one]) =>
+    asked ? id === asked : one !== session,
+  )
+  if (asked && going.length === 0) return [404, { code: "session_not_found" }]
+  for (const [id] of going) sessions.delete(id)
+  return [200, { sessions_ended: going.length, current: false }]
+}
+
+const NO_PLACE = {
+  code: "device_not_registered",
+  message: "هذا الجهاز غير مسجّل، وعندك 3 أجهزة.",
+}
+
+/** This browser's device, registered now when there is room for it. */
+function deviceHere(student, { browser }) {
+  const known = student.devices.find((one) => one.browser === browser)
+  if (known || student.devices.length >= 3) return known
+  const created_at = new Date().toISOString()
+  const device = {
+    id: randomUUID(),
+    name: "حاسوب، Chrome",
+    created_at,
+    browser,
+  }
+  student.devices.push(device)
+  return device
+}
+
+function studyState(student, { browser }) {
+  const { device, version = 0 } = student.study ?? {}
+  const now = new Date().toISOString()
+  const password_reason = runningExam(student)
+    ? "running_exam"
+    : (student.moves ?? 0) >= 6
+      ? "unusual_moves"
+      : null
+  return {
+    active_device: device
+      ? {
+          id: device.id,
+          name: device.name,
+          last_activity_at: now,
+          since: device.created_at,
+        }
+      : null,
+    here: device?.browser === browser,
+    registered: student.devices.some((one) => one.browser === browser),
+    version,
+    password_needed: !!password_reason,
+    password_reason,
+  }
+}
+
+/** Studying takes the place when it is free, and is refused elsewhere (D160). */
+function studyGuard(student, session, { method, url }) {
+  const studies =
+    /^\/api\/v1\/library\/(books\/\w+\/pages\/\d+$|explanation)/.test(url) ||
+    (method !== "GET" && url.startsWith("/api/v1/practice/"))
+  return studies ? takeStudy(student, session) : undefined
+}
+
+/** Why this browser may not study now, or nothing once it is the one. */
+function takeStudy(student, session) {
+  if (!student.study?.device) {
+    const device = deviceHere(student, session)
+    if (!device) return [409, NO_PLACE]
+    student.study = { device, version: (student.study?.version ?? 0) + 1 }
+  }
+  if (student.study.device.browser === session.browser) return undefined
+  return [
+    409,
+    {
+      code: "study_on_another_device",
+      message:
+        "دراستك مفتوحة على جهاز آخر. انقلها إلى هذا الجهاز لتكمل من آخر عمل محفوظ.",
+      study: studyState(student, session),
+    },
+  ]
+}
+
+/** D131, D132: no hint, explanation or solution while an exam runs. */
+function helpGuard(student, { url }) {
+  const help =
+    /^\/api\/v1\/(library\/explanation|practice\/(hints|solutions)|progress\/mistakes)/.test(
+      url,
+    )
+  const exam = help && runningExam(student)
+  return exam && [409, { code: "exam_in_progress", ...exam }]
+}
+
+function withoutHelp(student, page) {
+  const help_closed = runningExam(student) ?? null
+  const elements = page.elements.map((one) =>
+    help_closed && one.solution ? { ...one, solution: null } : one,
+  )
+  return { ...page, elements, help_closed }
+}
+
+const requests = new Map() // token -> { reference, state, asked_at, username }
+
+/** Recovering an account, for someone who is signed in nowhere. */
+function recovery(request, raw) {
+  const what = request.url.replace("/api/v1/recovery/", "")
+  const sent = JSON.parse(raw)
+  const reset = (username) => {
+    const student = students.get(username)
+    student.password = sent.new_password
+    for (const [id, one] of sessions)
+      if (one.username === username) sessions.delete(id)
+    student.recovery = { code: newCode(), issued_at: new Date().toISOString() }
+    return [200, { username, recovery_code: student.recovery.code }]
+  }
+  if (what === "code") {
+    const code = students.get(sent.username)?.recovery?.code
+    if (!code || plain(code) !== plain(sent.recovery_code))
+      return [403, { code: "recovery_refused" }]
+    return reset(sent.username)
+  }
+  if (what === "requests") {
+    const token = `${randomUUID()}=`
+    const reference = token.slice(0, 8).toUpperCase()
+    const { username } = sent
+    const asked_at = new Date().toISOString()
+    requests.set(token, { reference, state: "open", asked_at, username })
+    const link = `${request.headers.origin}/recover/request#${token}`
+    return [201, { reference, link }]
+  }
+  // The staff's decision, which here asks nobody who they are.
+  if (what === "stub-approve") {
+    for (const one of requests.values())
+      if (one.reference === sent.reference) one.state = "approved"
+    return [200, {}]
+  }
+  const asked = requests.get(sent.token)
+  if (!asked) return [404, { code: "recovery_request_not_found" }]
+  const { reference, state, asked_at, username } = asked
+  if (what === "requests/open") {
+    const approved_until = new Date(Date.now() + 86_400_000).toISOString()
+    const usable = state === "approved"
+    return [200, { reference, state, asked_at, approved_until, usable }]
+  }
+  if (state !== "approved") return [409, { code: "recovery_not_approved" }]
+  asked.state = "completed"
+  return reset(username)
 }
 
 const CONSENT = {
@@ -341,6 +598,21 @@ function guard(student, { method, url }, raw) {
     ({ id }) => id === sent?.archived_sheet_id,
   )
   const lesson = [searchParams.get("book"), searchParams.get("first_page")]
+  if (/^exams(\/|$)/.test(at)) {
+    const [key, { lesson: of, kept }] = examRule(method, at, searchParams) ?? [
+      undefined,
+      {},
+    ]
+    const trial = !!of && isTrial(of.book_id, of.first_page)
+    const locked = key && refusal(student, key, { trial, kept })
+    return locked && [403, { detail: "Locked", ...locked }]
+  }
+  if (at.startsWith("progress/")) {
+    const key =
+      at === "progress/record" ? "progress.record" : "progress.mastery"
+    const locked = refusal(student, key, { kept: method === "GET" })
+    return locked && [403, { detail: "Locked", ...locked }]
+  }
   const rule =
     page && bookPage(page[1], Number(page[2]))
       ? ["book.full_page", { trial: isTrial(page[1], Number(page[2])) }]
@@ -673,6 +945,7 @@ function lessonFlow(student, request, raw, csrfOk) {
     ...sent,
     printed_page_number: page.printed_page_number,
     lesson_name: page.lesson?.lesson_name ?? null,
+    saved_at: new Date().toISOString(),
   }
   const others = student.places.filter(
     ({ book_id }) => book_id !== sent.book_id,

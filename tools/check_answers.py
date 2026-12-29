@@ -4,7 +4,8 @@
 
 Each line gets one of three answers. `holds`: the relation is true of what the statement gives. `does not hold`: it is not, so
 look at the page; either the reading or the book is wrong. `cannot check`: with the reason, such as a sentence without a
-relation, or a formula that the statement does not give. Long divisions, tables of values, and notes that say where two graphs
+relation, or a formula that the statement does not give. Quantities are compared with their units, and a unit that could not
+be compared never gives `holds`. Long divisions, tables of values, and notes that say where two graphs
 meet are checked too. The details go to `checks/answers.json`.
 
 `--cases` is a list of {"id", "expected", "expression"}: `expected` is LaTeX that must stand in the record's `result` or text,

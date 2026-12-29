@@ -3,9 +3,10 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { Arrow } from "@/components/book/arrow"
-import { BookError } from "@/components/book/book-error"
+import { BookElsewhere, BookError } from "@/components/book/book-error"
 import { InteractivePage } from "@/components/book/book-page"
 import { FullScreen } from "@/components/book/full-screen"
+import { TooFast } from "@/components/book/too-fast"
 import { ApiError, type BookPage } from "@/lib/api"
 import {
   activitiesOf,
@@ -20,8 +21,9 @@ import {
   Reading,
   subjectColours,
 } from "@/lib/library"
+import { studyStop } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
-import { savePlace } from "@/lib/practice"
+import { flushPlaces, savePlace } from "@/lib/practice"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
 import { cn } from "@/lib/utils"
@@ -55,14 +57,28 @@ export const Route = createFileRoute("/_student/book/$bookId/$page")({
       queryClient.ensureQueryData(lessonsQuery(params.bookId)),
     ])
   },
-  pendingComponent: () => (
-    <p role="status" className="py-4 text-body">
-      جارٍ التحميل…
-    </p>
-  ),
+  pendingComponent: PageOnItsWay,
   errorComponent: BookError,
   component: BookRoute,
 })
+
+function PageOnItsWay() {
+  const { bookId, page } = Route.useParams()
+  const { failureReason } = useQuery({
+    ...bookPageQuery(bookId, Number(page)),
+    enabled: false,
+  })
+  return (
+    <>
+      <p role="status" className="py-4 text-body">
+        جارٍ التحميل…
+      </p>
+      {failureReason instanceof ApiError && failureReason.status === 429 && (
+        <TooFast />
+      )}
+    </>
+  )
+}
 
 function BookRoute() {
   const { bookId, page: pageParam } = Route.useParams()
@@ -78,6 +94,7 @@ function BookRoute() {
   const { data: lessons } = useSuspenseQuery(lessonsQuery(bookId))
   const { data: parts } = useSuspenseQuery(otherPartsQuery(bookId))
   const { data: me } = useQuery(meQuery)
+  const stop = studyStop.use()
   // The pages beside this one: an example can start on one and end on another.
   const previous = useQuery({
     ...bookPageQuery(bookId, page.previous_page ?? 0),
@@ -163,6 +180,8 @@ function BookRoute() {
     })
   }, [bookId, page.page, placeId, video, mathlab])
 
+  useEffect(() => flushPlaces, [])
+
   // The full screen is a step forward, so the phone's back button closes it.
   const entered = useRef(false)
   const enter = (search: Search) => {
@@ -200,6 +219,9 @@ function BookRoute() {
 
   // Read a moment ago and locked since: a plan ended, or consent was withdrawn.
   if (lockOf(error)) return <BookError error={error} />
+  // Study moved to another device. What is written on an open sheet stays on
+  // the screen until the student closes it.
+  if (stop && !activity) return <BookElsewhere stop={stop} />
 
   return (
     <div className="flex flex-col">

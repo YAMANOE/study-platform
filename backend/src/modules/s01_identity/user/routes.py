@@ -1,6 +1,8 @@
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Response
+from crudauth import Principal
+from fastapi import APIRouter, Header, Request, Response
 from fastcrud import PaginatedListResponse, compute_offset, paginated_response
 
 from ....infrastructure.auth.authorization import load_permissions, require_permissions
@@ -15,20 +17,76 @@ from ....infrastructure.auth.scope import carries_a_scope
 from ....infrastructure.dependencies import AsyncSessionDep
 from ...common.events import record_event
 from ...common.exceptions import PermissionDeniedError
-from ...common.operations import OperationIdDep, run_once
+from ...common.operations import OPERATION_HEADER, OperationIdDep, operation_id_from_header, run_once
 from ...common.pagination import ItemsPerPageDep, PageDep
 from ..ledger import LEDGER
-from .constants import STAFF_ACCOUNT_CREATED
+from ..student.exceptions import AccountPasswordRequiredError
+from ..student.routes import count_password_attempt
+from ..student.service import check_password, is_student_account
+from .constants import ACCOUNT_CHANGED, ACCOUNT_CLOSED, STAFF_ACCOUNT_CREATED
 from .dependencies import UserServiceDep
 from .permissions import UserPermission
 from .schemas import (
+    AccountClose,
+    AccountDone,
+    ProfileUpdate,
     UserCreate,
     UserProfileRead,
     UserRead,
-    UserUpdate,
 )
 
 router = APIRouter(tags=["Users"])
+
+GuardedOperationId = Annotated[
+    str | None,
+    Header(alias=OPERATION_HEADER, description="A UUID, the same on every retry. Required of a student account."),
+]
+
+
+async def _by_a_student(
+    db: AsyncSessionDep,
+    request: Request,
+    response: Response,
+    principal: Principal,
+    operation: str | None,
+    asked: ProfileUpdate | AccountClose | None,
+    target_id: int,
+    event: str,
+    message: str,
+    change: Callable[[], Awaitable[Any]],
+) -> Response:
+    """Change or close an account for a student: with the password typed again, once, and with its event.
+
+    As removing a device and ending a session do (D159, D160): the account may be open on the family's tablet.
+
+    Raises:
+        AccountPasswordRequiredError: No password was sent.
+        PasswordIncorrectError: It is not the student's.
+    """
+    operation_id = operation_id_from_header(operation)
+    if asked is None or asked.password is None:
+        raise AccountPasswordRequiredError(f"account {principal.user_id} sent no password")
+    await count_password_attempt(request, response, principal)
+    await check_password(db, principal.user_id, asked.password)
+
+    async def work() -> AccountDone:
+        await change()
+        await record_event(db, LEDGER, event, record_id=str(target_id), record_version=1)
+
+        return AccountDone(message=message)
+
+    done = await run_once(
+        db,
+        LEDGER,
+        actor=f"account:{principal.user_id}",
+        operation_id=operation_id,
+        action=f"account.{event}.{target_id}",
+        body=asked,
+        status_code=200,
+        work=work,
+    )
+
+    return done.as_response()
 
 
 @router.post(
@@ -232,26 +290,34 @@ async def get_active_and_inactive_user_by_username(
             address a confirmation link and tells the old one once it is used.
 
             Username changes are validated to ensure uniqueness.
+
+            A student account sends its current `password` with the changes, and an
+            `Idempotency-Key` header. Attempts count against the budget of a password change.
             """,
     responses={
         200: {"description": "Profile updated successfully"},
         400: {"description": "Invalid profile data"},
-        403: {"description": "Not authorized to update this profile"},
+        403: {"description": "Not authorized to update this profile, or a student's password missing or incorrect"},
         404: {"description": "User not found"},
-        409: {"description": "Username already exists"},
+        409: {"description": "Username already exists, or operation id reused with different content"},
+        429: {"description": "Too many attempts at the password"},
     },
     response_description="Success confirmation message",
 )
 async def update_user_profile(
     username: str,
-    values: UserUpdate,
+    asked: ProfileUpdate,
     current_user: CurrentUserDep,
     principal: CurrentPrincipalDep,
     permissions: CurrentPermissionsDep,
     db: AsyncSessionDep,
     user_service: UserServiceDep,
-) -> dict[str, str]:
+    request: Request,
+    response: Response,
+    operation: GuardedOperationId = None,
+) -> Any:
     """Update user profile information."""
+    values = asked.changes()
     acting_as_superuser = principal.is_superuser
     await user_service.verify_update_permission(
         current_user, username, permissions, is_superuser=acting_as_superuser, scoped=carries_a_scope(principal)
@@ -262,8 +328,18 @@ async def update_user_profile(
         target_permissions = await load_permissions(db, user["id"])
         user_service.verify_no_privilege_escalation(user, values, permissions, target_permissions)
 
+    message = "User updated successfully"
+    if await is_student_account(db, principal.user_id):
+
+        async def change() -> None:
+            await user_service.update(user["id"], values, db, commit=False)
+
+        return await _by_a_student(
+            db, request, response, principal, operation, asked, user["id"], ACCOUNT_CHANGED, message, change
+        )
+
     await user_service.update(user["id"], values, db)
-    return {"message": "User updated successfully"}
+    return {"message": message}
 
 
 @router.delete(
@@ -282,13 +358,19 @@ async def update_user_profile(
             - The caller must be signed in to a session; an API key cannot close an account
             - With `FRESH_SIGN_IN_SECONDS` set, the sign-in must be no older than that
 
+            - A student account sends its current `password` in a JSON body, and an
+              `Idempotency-Key` header
+
             Deactivated accounts cannot be used for login and are typically hidden
             from regular user listings.
             """,
     responses={
         200: {"description": "Account deactivated successfully"},
         401: {"description": "Not signed in to a session"},
-        403: {"description": "Not authorized to deactivate this account, or signed in too long ago"},
+        403: {
+            "description": "Not authorized to deactivate this account, signed in too long ago, "
+            "or a student's password missing or incorrect"
+        },
         404: {"description": "User not found"},
     },
     response_description="Success confirmation message",
@@ -299,15 +381,29 @@ async def delete_user_account(
     db: AsyncSessionDep,
     user_service: UserServiceDep,
     principal: FreshSessionPrincipalDep,
-) -> dict[str, str]:
+    request: Request,
+    response: Response,
+    asked: AccountClose | None = None,
+    operation: GuardedOperationId = None,
+) -> Any:
     """Soft delete a user account, for a caller signed in to a session recently enough."""
     await user_service.verify_user_permission(
         current_user, username, "delete this account", is_superuser=principal.is_superuser
     )
     user = await user_service.get_by_username(username, db)
 
+    message = "User account deactivated"
+    if await is_student_account(db, principal.user_id):
+
+        async def change() -> None:
+            await user_service.delete(user["id"], db, commit=False)
+
+        return await _by_a_student(
+            db, request, response, principal, operation, asked, user["id"], ACCOUNT_CLOSED, message, change
+        )
+
     await user_service.delete(user["id"], db)
-    return {"message": "User account deactivated"}
+    return {"message": message}
 
 
 @router.delete(

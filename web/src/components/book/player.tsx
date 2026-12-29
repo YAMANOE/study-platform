@@ -13,9 +13,11 @@ import { PrintedRegion } from "@/components/book/page-image"
 import { ShownWith, Statement, Unsettled } from "@/components/book/printed"
 import { RichText } from "@/components/rich-text"
 import { StepBlock } from "@/components/step-block"
+import { StudyNote } from "@/components/study-device"
 import { Button } from "@/components/ui/button"
 import type { ExplanationStep } from "@/lib/api"
 import type { Reading } from "@/lib/library"
+import { type StudyStop, studyStop } from "@/lib/notices"
 import { currentStep, type OpenExplanation, writtenShare } from "@/lib/practice"
 import { cn } from "@/lib/utils"
 
@@ -100,6 +102,7 @@ export function Player({
     keeper.outbox.watch,
     () => keeper.outbox.state,
   )
+  const stop = studyStop.use()
   const ended = position >= duration
   const step = steps.length > 0 ? currentStep(steps, position) : undefined
 
@@ -137,8 +140,8 @@ export function Player({
   )
   // D122, D228: nothing goes on past a place the server has not confirmed.
   useEffect(() => {
-    if (saving === "failed") clock.pause()
-  }, [saving, clock.pause])
+    if (saving === "failed" || stop) clock.pause()
+  }, [saving, stop, clock.pause])
 
   if (steps.length === 0 || !step)
     return (
@@ -184,6 +187,7 @@ export function Player({
       <div className="flex-none border-t border-border pb-[max(10px,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-224 flex-col px-4 pt-1.5">
           <Notices
+            stop={stop}
             changed={changed}
             failed={saving === "failed"}
             elsewhere={!!keeper.elsewhere}
@@ -207,6 +211,7 @@ export function Player({
             <button
               type="button"
               onClick={playing ? clock.pause : clock.play}
+              disabled={!!stop}
               className="flex min-h-13 flex-none items-center gap-1.5 rounded-button bg-brand-tint ps-3 pe-4 text-section text-brand-link active:text-brand-pressed"
             >
               <svg
@@ -535,11 +540,14 @@ const Result = memo(function Result({
 })
 
 function Notices({
+  stop,
   changed,
   failed,
   elsewhere,
   onTakeOver,
 }: {
+  /** Study is on another device (D160). */
+  stop?: StudyStop
   changed: boolean
   failed: boolean
   elsewhere: boolean
@@ -547,7 +555,9 @@ function Notices({
 }) {
   return (
     <div role="status" className="text-meta">
-      {elsewhere ? (
+      {stop ? (
+        <StudyNote stop={stop} />
+      ) : elsewhere ? (
         <div className="flex flex-wrap items-center gap-x-3">
           <p>تابعت هذا الشرح من مكان ثانٍ، فتوقّف حفظ موضعك هون.</p>
           <Button variant="quiet" onClick={onTakeOver}>

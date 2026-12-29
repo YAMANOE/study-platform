@@ -9,6 +9,7 @@ from sqlalchemy import cast, func, select, tuple_
 from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import versions
 from .constants import REVIEWED, UNREVIEWED, UNSETTLED
 from .exceptions import BookNotFoundError, LessonNotFoundError, NoSolutionError, PageNotPreparedError
 from .models import BookEdition, BookPage, QuestionSolution
@@ -45,6 +46,7 @@ LATIN_TAIL = re.compile(r"\s+[A-Za-z][A-Za-z ,'’()-]*$")
 class StoredImage:
     file: str
     sha256: str
+    width: int
 
 
 async def list_books(db: AsyncSession) -> BookList:
@@ -360,6 +362,7 @@ async def read_page(db: AsyncSession, book_id: str, pdf_page: int, image_url: st
         width=page.image_width,
         height=page.image_height,
         image_url=image_url,
+        image_widths=versions.widths_of(page.image_width),
         previous_page=pdf_page - 1 if pdf_page - 1 in beside else None,
         next_page=pdf_page + 1 if pdf_page + 1 in beside else None,
         lesson=_lesson_of_page(pdf_page, page.record["sections"]),
@@ -401,13 +404,15 @@ async def find_image(db: AsyncSession, book_id: str, pdf_page: int) -> StoredIma
         PageNotPreparedError: The book has no record for this page.
     """
     found = await db.execute(
-        select(BookPage.image_file, BookPage.image_hash).where(BookPage.book_id == book_id, BookPage.pdf_page == pdf_page)
+        select(BookPage.image_file, BookPage.image_hash, BookPage.image_width).where(
+            BookPage.book_id == book_id, BookPage.pdf_page == pdf_page
+        )
     )
     row = found.one_or_none()
     if row is None:
         raise await _missing_page(db, book_id, pdf_page)
 
-    return StoredImage(row.image_file, row.image_hash)
+    return StoredImage(row.image_file, row.image_hash, row.image_width)
 
 
 async def _require_book(db: AsyncSession, book_id: str) -> None:

@@ -4,8 +4,10 @@ version = "0.1.0"
 description = "Command-line stages for reading textbook pages (S06 content preparation)."
 requires-python = ">=3.11"
 dependencies = [
+    "numpy>=2",
     "pdfplumber>=0.11.11",
     "pillow>=12",
+    "pint>=0.24",
     "pydantic>=2.10.6",
     "pypdfium2>=5",
     "sympy>=1.14",

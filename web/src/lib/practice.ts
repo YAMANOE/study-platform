@@ -23,6 +23,7 @@ import {
   type StoredSheet,
   startNewSheet,
 } from "@/lib/api"
+import { examIn } from "@/lib/notices"
 
 /**
  * The first part of a step's time is for writing it, the rest for reading it.
@@ -162,7 +163,13 @@ class Outbox {
         this.error = error
         if (later) {
           this.refused = false
-          setTimeout(() => !this.stopped && this.run(), RETRY_MS)
+          // Refused for sending too often: earlier than this is refused again.
+          const wait =
+            error instanceof ApiError ? (error.retryAfterSeconds ?? 0) : 0
+          setTimeout(
+            () => !this.stopped && this.run(),
+            Math.max(RETRY_MS, wait * 1000),
+          )
         } else {
           this.sending = undefined
           // Going on over a newer copy is the student's choice, not ours.
@@ -372,7 +379,14 @@ function storedIn<T>(error: unknown, field: string): T | undefined {
   )
 }
 
-/** The place in one book: of the ones waiting, only the newest is sent. */
+/** A page left sooner than this was only turned past. */
+const STAYED_MS = 1500
+
+/**
+ * The place in one book: of the ones waiting, only the newest is sent. A page
+ * counts once the student stays on it, opens something on it, or leaves the
+ * book from it.
+ */
 class PlaceKeeper {
   readonly outbox = new Outbox(
     async (body, operationId) => {
@@ -381,16 +395,36 @@ class PlaceKeeper {
     () => false,
   )
   private last = ""
+  private staying?: { body: string; timer: number }
 
   save(place: PlaceInBook) {
     const body = JSON.stringify(place)
     if (body === this.last) return
     this.last = body
-    this.outbox.put(() => body)
+    this.forget()
+    const timer = window.setTimeout(() => this.flush(), STAYED_MS)
+    this.staying = { body, timer }
+    if (place.activity_id) this.flush()
+  }
+
+  /** The student stops here: sent without waiting. */
+  flush() {
+    const { staying } = this
+    if (!staying) return
+    this.forget()
+    this.outbox.put(() => staying.body)
+  }
+
+  forget() {
+    clearTimeout(this.staying?.timer)
+    this.staying = undefined
   }
 }
 
-/** Which solutions the student had shown, each one told to the server once. */
+/** Longer than this the student does not wait for a slow line. */
+const ASK_MS = 2000
+
+/** Which solutions the student had shown. The server is told, and may refuse. */
 class ShownSolutions {
   readonly outbox = new Outbox(
     async (body, operationId) => {
@@ -399,17 +433,22 @@ class ShownSolutions {
     },
     () => false,
   )
-  private readonly known = new Set<string>()
   private readonly waiting = new Set<string>()
 
-  add(ids: string[]) {
-    const fresh = ids.filter((id) => !this.known.has(id))
-    if (fresh.length === 0) return
-    for (const id of fresh) {
-      this.known.add(id)
-      this.waiting.add(id)
-    }
+  async ask(ids: string[]) {
+    for (const id of ids) this.waiting.add(id)
     this.outbox.put(() => JSON.stringify({ activity_ids: [...this.waiting] }))
+    await Promise.race([
+      this.outbox.settled(),
+      new Promise((done) => setTimeout(done, ASK_MS)),
+    ])
+    const exam = this.outbox.refused ? examIn(this.outbox.error) : undefined
+    if (exam) {
+      // They were not shown, so they are not told later.
+      for (const id of ids) this.waiting.delete(id)
+      this.outbox.drop()
+    }
+    return exam
   }
 }
 
@@ -429,9 +468,22 @@ export function savePlace(place: PlaceInBook) {
   keeper.save(place)
 }
 
-/** Showing does not wait for this: the solution came with the page (D253). */
-export function solutionsShown(ids: string[]) {
-  solutions.add(ids)
+/** The student leaves the book, or the app: the page on the screen is the place. */
+export function flushPlaces() {
+  for (const keeper of places.values()) keeper.flush()
+}
+window.addEventListener("pagehide", flushPlaces)
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushPlaces()
+})
+
+/**
+ * Before a solution is shown. The page may have been read before an exam began
+ * in another tab, so the server is asked; the exam it answers with keeps the
+ * solution closed. Without an answer it is shown: it came with the page (D253).
+ */
+export function askForSolutions(ids: string[]) {
+  return solutions.ask(ids)
 }
 
 const settled = (kept: Iterable<{ outbox: Outbox }>) =>
@@ -441,6 +493,7 @@ const settled = (kept: Iterable<{ outbox: Outbox }>) =>
 export const placesQuery = queryOptions({
   queryKey: ["places"],
   queryFn: async () => {
+    flushPlaces()
     await settled(places.values())
     return getBookPlaces()
   },
@@ -467,6 +520,7 @@ async function unsaved<T extends { outbox: Outbox; pending: boolean }>(
 
 /** Siblings share devices (D157). */
 export function forgetWork() {
+  for (const keeper of places.values()) keeper.forget()
   for (const kept of [positions, sheets, places]) {
     for (const { outbox } of kept.values()) outbox.close()
     kept.clear()
@@ -474,6 +528,22 @@ export function forgetWork() {
   solutions.outbox.close()
   solutions = new ShownSolutions()
 }
+
+const kept = () => [
+  ...positions.values(),
+  ...sheets.values(),
+  ...places.values(),
+  solutions,
+]
+
+/** What was refused while the student was on another device, or away. */
+export function resumeWork() {
+  for (const { outbox } of kept()) if (outbox.refused) outbox.retry()
+}
+
+/** Whether the student wrote something that has not reached the server. */
+export const hasUnsavedWork = () =>
+  [...sheets.values()].some(({ pending }) => pending)
 
 export type OpenExplanation = {
   explanation: Explanation

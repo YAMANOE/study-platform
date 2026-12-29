@@ -7,7 +7,9 @@ from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.bodies import route_with_body_limit
 from ..common.operations import OperationIdDep
 from ..s01_identity.student.routes import CurrentStudentDep
+from ..s01_identity.study.access import require_study_device
 from ..s04_entitlements.access import ENDED_LONG_AGO, LAST_SAVE
+from ..s09_exams.access import no_exam_running
 from . import hints, lessons, service
 from .constants import SHEET_MAX_BYTES
 from .exceptions import SheetTooLargeError
@@ -55,6 +57,7 @@ async def read_position(activity_id: ActivityQuery, caller: CurrentStudentDep, d
     "/explanation-position",
     response_model=PositionRead,
     summary="Save where I stopped in an explanation",
+    dependencies=[require_study_device()],
     responses={
         **BAD_OPERATION,
         **LOCKED,
@@ -84,6 +87,7 @@ async def read_sheet(activity_id: ActivityQuery, caller: CurrentStudentDep, db: 
     "/sheet",
     response_model=SheetSaved,
     summary="Save my sheet on an activity",
+    dependencies=[require_study_device()],
     responses={
         **BAD_OPERATION,
         **LOCKED,
@@ -108,6 +112,7 @@ async def save_sheet(
     "/sheet/new",
     response_model=SheetReplaced,
     summary="Archive my sheet on an activity and start a clean one",
+    dependencies=[require_study_device()],
     responses={
         **BAD_OPERATION,
         **LOCKED,
@@ -138,6 +143,7 @@ async def list_archived_sheets(activity_id: ActivityQuery, caller: CurrentStuden
     "/sheet/restore",
     response_model=SheetReplaced,
     summary="Make an archived sheet the current one",
+    dependencies=[require_study_device()],
     responses={
         **BAD_OPERATION,
         **LOCKED,
@@ -169,8 +175,8 @@ async def read_rejected_copy(copy_id: uuid.UUID, caller: CurrentStudentDep, db: 
 @router.get(
     "/hints",
     summary="Read the hints I opened on a question",
-    dependencies=[own_work("practice.hints")],
-    responses={**LOCKED, 404: {"description": "No such activity"}},
+    dependencies=[own_work("practice.hints"), no_exam_running],
+    responses={**LOCKED, 404: {"description": "No such activity"}, 409: {"description": "An exam is under way"}},
 )
 async def read_hints(activity_id: ActivityQuery, caller: CurrentStudentDep, db: AsyncSessionDep) -> HintList:
     """How many there are, and the text of the opened ones alone."""
@@ -181,11 +187,12 @@ async def read_hints(activity_id: ActivityQuery, caller: CurrentStudentDep, db: 
     "/hints/open",
     response_model=HintList,
     summary="Open the next hint",
+    dependencies=[no_exam_running, require_study_device()],
     responses={
         **BAD_OPERATION,
         **LOCKED,
         404: {"description": "No such activity, or no hints prepared for it"},
-        409: {"description": "The second before the first, or operation id reused with different content"},
+        409: {"description": "The second before the first, an exam under way, or operation id reused with different content"},
     },
 )
 async def open_hint(asked: HintOpen, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep) -> Response:
@@ -198,11 +205,12 @@ async def open_hint(asked: HintOpen, operation_id: OperationIdDep, caller: Curre
     "/solutions/opened",
     response_model=SolutionsRecorded,
     summary="Record that I had solutions shown",
+    dependencies=[no_exam_running, require_study_device()],
     responses={
         **BAD_OPERATION,
         **LOCKED,
         404: {"description": "One of the questions has no solution"},
-        409: {"description": "Operation id reused with different content"},
+        409: {"description": "An exam under way, or operation id reused with different content"},
     },
 )
 async def record_solutions(
@@ -223,6 +231,7 @@ async def list_places(caller: CurrentStudentDep, db: AsyncSessionDep) -> PlaceLi
     "/book-place",
     response_model=PlaceRead,
     summary="Save where I am in a book",
+    dependencies=[require_study_device()],
     responses={
         **BAD_OPERATION,
         **LOCKED,

@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..common.schemas import EncodableText
+from ..s09_exams.schemas import RunningExam
 
 ReviewStatus = Literal["unreviewed", "reviewed"]
 
@@ -208,12 +209,26 @@ class PageRead(BaseModel):
     width: int
     height: int
     image_url: str
+    image_widths: list[int]
+    """What ``?width=`` on the image address can choose from, in pixels. The last is the page's own."""
     previous_page: int | None
     next_page: int | None
     lesson: PageLesson | None
     review_status: ReviewStatus
     elements: list[ElementRead]
     relations: list[RelationRead]
+    help_closed: RunningExam | None = None
+    """The exam under way, for which ``solution`` is null on every question of the page. Null when none is."""
+
+    def with_help_closed(self, exam: RunningExam | None) -> Self:
+        """The page as it is sent: ``exam`` always named, and no loaded solution while there is one."""
+        self.help_closed = exam
+        if exam is not None:
+            for element in self.elements:
+                if element.type == "question":
+                    element.solution = None
+
+        return self
 
 
 class ExplanationQuestion(BaseModel):

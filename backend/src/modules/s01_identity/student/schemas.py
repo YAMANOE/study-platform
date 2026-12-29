@@ -81,3 +81,38 @@ class DeviceRemoved(BaseModel):
     sessions_ended: int
     current: bool
     """Whether it was the device in use, whose session is over too."""
+
+
+class SessionRead(BaseModel):
+    id: Annotated[str, Field(description="Names the session. It signs nobody in.")]
+    device_id: uuid.UUID | None
+    """The registered device it is open on, or null on a browser that is not one."""
+    device_name: str
+    signed_in_at: datetime
+    last_activity_at: datetime
+    current: bool
+    """Whether it is the session making the request."""
+    studying: bool
+    """Whether it is on the active study device."""
+
+
+class SessionList(BaseModel):
+    sessions: list[SessionRead]
+
+
+class SessionsEnd(EncodableText):
+    model_config = ConfigDict(extra="forbid")
+
+    password: Annotated[str, Field(min_length=1, description="The student's current password, typed again (D160).")]
+
+
+class SessionEnding(SessionsEnd):
+    """What the operation id remembers. ``session_id`` is null for all the others."""
+
+    session_id: str | None
+
+
+class SessionsEnded(BaseModel):
+    sessions_ended: int
+    current: bool
+    """Whether the caller's own ended too."""

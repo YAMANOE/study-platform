@@ -3,11 +3,14 @@ import { useEffect, useRef, useState } from "react"
 import { Player } from "@/components/book/player"
 import { SheetView } from "@/components/book/sheet-view"
 import { Watermark } from "@/components/book/watermark"
+import { HelpClosed } from "@/components/exam/help-closed"
 import { Locked } from "@/components/locked"
 import { RichText } from "@/components/rich-text"
+import { StudyElsewhere } from "@/components/study-device"
 import { Button } from "@/components/ui/button"
 import type { Explanation, SheetStart } from "@/lib/api"
 import { type Reading, spoken } from "@/lib/library"
+import { examIn, stopOf } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
 import { openExplanation } from "@/lib/practice"
 import { apiErrorMessage } from "@/lib/validation"
@@ -202,6 +205,21 @@ export function Failed({
     return (
       <div className="mx-auto w-full max-w-160 p-4">
         <Locked lock={lock} title={locked} level={3} />
+      </div>
+    )
+  const exam = examIn(error)
+  if (exam)
+    return (
+      <div className="mx-auto flex w-full max-w-160 flex-col gap-3 p-4">
+        <h3 className="text-title">{title}</h3>
+        <HelpClosed exam={exam} />
+      </div>
+    )
+  const stop = stopOf(error)
+  if (stop)
+    return (
+      <div className="mx-auto w-full max-w-160 p-4">
+        <StudyElsewhere stop={stop} level={3} />
       </div>
     )
   return (

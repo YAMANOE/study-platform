@@ -169,10 +169,12 @@ async def test_a_page(student: AsyncClient):
         "width": 6,
         "height": 8,
         "image_url": f"{PAGES}/11/image",
+        "image_widths": [6],
         "previous_page": 10,
         "next_page": 12,
         "lesson": {"lesson_number": "2", "lesson_name": "درس", "first_page": 10, "last_page": 12},
         "review_status": "unreviewed",
+        "help_closed": None,
     }
     assert [element["reading_order"] for element in page["elements"]] == list(range(8))
     assert elements["ex1"]["printed_label"] == "مثال 1"

@@ -8,6 +8,8 @@ All paths start with `/api/v1`. A signed-in student session is required. Writes 
 
 Everything here but `GET /practice/book-places` needs consent and a plan, except in the trial lesson: 403 with a code and an Arabic `message`. What still answers after a plan ends is in `docs/api-entitlements.md`, section 7.
 
+While the student has an exam under way, the explanation (section 1), the hints (section 5) and `POST /practice/solutions/opened` (section 6) answer 409 `exam_in_progress` with `attempt_id` and an Arabic `message`, and solutions are left out of the page (section 4). They open again with the submission (`docs/api-exams.md`, section 13).
+
 An "activity" is a tappable unit on a book page: a solved example (or one of its numbered questions) or an unsolved question. Its id is the page element id, for example `MT12_SE1/p104/ex1.q1`. Because ids contain `/`, they travel as a query parameter, never in the path. Only `example` and `question` elements are activities: any other id answers 404 `activity_not_found`, and an id of the wrong shape answers 422.
 
 An activity that runs onto the next page has an id on each page. Every endpoint accepts either one, and the `activity_id` in an answer is always the id on the page where it starts, so the student has one position and one sheet whichever page they open it from. Compare with the `activity_id` in the answer, not with the one you sent.
@@ -66,7 +68,7 @@ The server also keeps the furthest `position_ms` a version was saved at. It is n
 
 A stored position in an older version is answered as it is, with its own `explanation_version`. The web then starts the new version from its beginning and says «تغيّر هذا الشرح من آخر مرة، فبدأ من أوله.» once. The new version has a position and a `client_sequence` of its own.
 
-Moving the right to another device and mastery are not built yet.
+Only the active study device may write it, and moving study is in `docs/api-auth.md`. Mastery is not built yet.
 
 ## 3. MathLab sheet: `GET /practice/sheet?activity=ID` and `PUT /practice/sheet` (S08)
 
@@ -196,9 +198,9 @@ The rules are those of the solutions file: checked whole before anything is writ
 
 `POST /practice/solutions/opened` with `{"activity_ids": ["…"]}`, 1 to 100 of them, answers 200 with `{"recorded": 1}`, the number not opened before. One question without a solution refuses the whole request with 404 `no_solution`.
 
-The web sends it on «إظهار الحل» and «إظهار حلول كل الفروع». The student does not wait for it: the solution came with the page. If it does not arrive it is sent again while the site stays open.
+The web sends it on «إظهار الحل» and «إظهار حلول كل الفروع». The solution came with the page, and is shown when this answers, when it fails, or after 2 seconds. Only 409 `exam_in_progress` keeps it closed: the page may have been read before an exam began in another tab. If it does not arrive it is sent again while the site stays open.
 
-The first opening of each hint and solution is an event, `HelpOpened`, with the id of its record. It is evidence for S11 later, and no proof of weakness (D100). Loading hints records `HintsPublished`.
+The first opening of each hint and solution is an event, `HelpOpened`, with the id of its record. S11 receives it and asks `s08_practice/evidence.py` (`docs/api-progress.md`): it is evidence, and no proof of weakness (D100). Loading hints records `HintsPublished`.
 
 ## 7. Place in each book, and the lesson's end (S08)
 
@@ -210,6 +212,7 @@ The first opening of each hint and solution is an event, `HelpOpened`, with the 
 
 - One place per student and book (D54). `page` is the PDF sheet, as in the page address.
 - `activity_id` and `view` go together, and both can be null. `view` says how the activity was open: `question` (its panel), `explanation` or `sheet`. The activity must be on that page: 422 otherwise.
+- The web sends a page once the student stays on it 1.5 seconds, opens something on it, or leaves the book, the tab or the app from it. A page only turned past is not sent.
 - The last write that arrives wins. There is no `client_sequence`: the place is where the student read last, on whichever device.
 - 404 `book_not_found`, `page_not_prepared` or `activity_not_found`.
 

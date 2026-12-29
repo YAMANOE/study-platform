@@ -280,6 +280,8 @@ class UserService:
         user_id: int,
         user_update: UserUpdate,
         db: AsyncSession,
+        *,
+        commit: bool = True,
     ) -> dict[str, Any]:
         """Update user information.
 
@@ -290,6 +292,7 @@ class UserService:
             user_id: ID of the user to update.
             user_update: Fields to update with new values.
             db: Database session for the operation.
+            commit: Leave ``False`` to write in the caller's open transaction.
 
         Returns:
             Updated user data dictionary.
@@ -333,7 +336,7 @@ class UserService:
                 raise UserExistsError("Username already taken")
 
         updated_user = await crud_users.update(
-            db=db, object=update_data, id=user_id, return_columns=list(UserSchema.model_fields.keys())
+            db=db, object=update_data, id=user_id, return_columns=list(UserSchema.model_fields.keys()), commit=commit
         )
         if not updated_user:
             raise UserNotFoundError(f"User with ID {user_id} not found")
@@ -479,7 +482,7 @@ class UserService:
         if not set(target_permissions) <= set(requester_permissions):
             raise PermissionDeniedError("You don't have permission to update profile on this user")
 
-    async def delete(self, user_id: int, db: AsyncSession) -> None:
+    async def delete(self, user_id: int, db: AsyncSession, *, commit: bool = True) -> None:
         """Soft delete a user.
 
         Marks a user as deleted without removing them from the database.
@@ -488,6 +491,7 @@ class UserService:
         Args:
             user_id: ID of the user to soft delete.
             db: Database session for the operation.
+            commit: Leave ``False`` to write in the caller's open transaction.
 
         Raises:
             UserNotFoundError: If the user doesn't exist.
@@ -498,7 +502,7 @@ class UserService:
             preventing login and making the user invisible in normal queries.
         """
         try:
-            await crud_users.delete(db=db, id=user_id)
+            await crud_users.delete(db=db, id=user_id, commit=commit)
         except NoResultFound:
             raise UserNotFoundError(f"User with ID {user_id} not found")
         except MultipleResultsFound:

@@ -22,8 +22,14 @@ import {
 import { GradeInput } from "@/components/ui/grade-input"
 import { ArabicInput, Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
-import { ApiError, login, type Registration, register } from "@/lib/api"
-import { meQuery } from "@/lib/student"
+import {
+  ApiError,
+  login,
+  type Registration,
+  register,
+  takeRecoveryCode,
+} from "@/lib/api"
+import { meQuery, newCodeQuery } from "@/lib/student"
 import { useOperationId } from "@/lib/use-operation-id"
 import { usePageTitle } from "@/lib/use-page-title"
 import { apiErrorMessage, signupSchema } from "@/lib/validation"
@@ -60,6 +66,13 @@ function SignupPage() {
       await register(data, operationId(data))
       await login(data)
       await queryClient.fetchQuery({ ...meQuery, staleTime: 0 })
+      // D158: every student gets one here. «خطتي» shows it, and says so when
+      // it did not arrive.
+      const code = await takeRecoveryCode(
+        data.password,
+        crypto.randomUUID(),
+      ).catch(() => null)
+      queryClient.setQueryData(newCodeQuery.queryKey, code)
     },
     onSuccess: () => navigate({ to: "/" }),
     onError: (error) => {

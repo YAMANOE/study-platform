@@ -4,6 +4,7 @@ import { Hints } from "@/components/book/hints"
 import { PageRegion, PrintedRegion } from "@/components/book/page-image"
 import { Statement, Unsettled } from "@/components/book/printed"
 import { Solutions } from "@/components/book/solution"
+import { HelpClosed } from "@/components/exam/help-closed"
 import { RichText } from "@/components/rich-text"
 import type { Box } from "@/lib/api"
 import {
@@ -79,6 +80,14 @@ export function Panel({
 function PracticePanel({ spot, reading }: PanelProps) {
   const placed = reading.get(spot.id)
   if (!placed) return null
+  const { help_closed } = placed.page
+  if (help_closed)
+    return (
+      <>
+        <Statement id={spot.id} reading={reading} />
+        <HelpClosed exam={help_closed} />
+      </>
+    )
   return (
     <>
       <Statement id={spot.id} reading={reading} />

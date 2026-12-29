@@ -1,16 +1,24 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import {
   ActivityButtons,
   type Column,
   layPage,
 } from "@/components/book/activity-buttons"
-import { PageRegion } from "@/components/book/page-image"
+import { PageRegion, usePageImage } from "@/components/book/page-image"
 import { Panel } from "@/components/book/panel"
 import { Spots } from "@/components/book/spots"
+import { TooFast } from "@/components/book/too-fast"
 import { Watermark } from "@/components/book/watermark"
 import { Button } from "@/components/ui/button"
-import type { Box } from "@/lib/api"
+import { type Box, imageWait } from "@/lib/api"
 import {
   activitiesOf,
   bandsOf,
@@ -58,6 +66,14 @@ export function InteractivePage({
   const keep = useRef<{ id: string; top: number }>(undefined)
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
+  const [refused, setRefused] = useState(false)
+  const image = useRef<{ asking?: boolean; again?: boolean; timer?: number }>(
+    {},
+  )
+  useEffect(() => {
+    const { current } = image
+    return () => clearTimeout(current.timer)
+  }, [])
   const [scan, setScan] = useState<HTMLImageElement>()
   const { page } = reading
   const scroller = useRef<HTMLDivElement>(null)
@@ -73,6 +89,7 @@ export function InteractivePage({
   }, [])
   const width = available * zoom
   const height = (width * page.height) / page.width
+  const src = usePageImage(page, width)
 
   const { activities, bands, splits, spots } = useMemo(() => {
     const activities = [...activitiesOf(reading), ...crowdedFigures(reading)]
@@ -88,6 +105,27 @@ export function InteractivePage({
   )
   const open = spots.find(({ id }) => id === openId)
   const tap = (id: string) => change(id === open?.id ? undefined : id)
+
+  /** Every piece of the page reports the one image, so it is asked about once. */
+  const imageFailed = async (url: string) => {
+    const { current } = image
+    if (current.asking) return
+    current.asking = true
+    const wait = await imageWait(url)
+    current.asking = false
+    if (wait === undefined || (wait === 0 && current.again)) {
+      setFailed(true)
+      onImageFailed()
+      return
+    }
+    current.again = true
+    setRefused(wait > 0)
+    clearTimeout(current.timer)
+    current.timer = window.setTimeout(() => {
+      setRefused(false)
+      setAttempt((count) => count + 1)
+    }, wait * 1000)
+  }
 
   const spotTop = (id: string) =>
     document
@@ -152,11 +190,12 @@ export function InteractivePage({
         page={page}
         box={box}
         alt={onTop ? alt : ""}
-        onLoad={scan ? undefined : setScan}
-        onError={() => {
-          setFailed(true)
-          onImageFailed()
+        src={src}
+        onLoad={(loaded) => {
+          image.current.again = false
+          if (!scan) setScan(loaded)
         }}
+        onError={imageFailed}
       >
         <Spots
           spots={inside}
@@ -199,6 +238,7 @@ export function InteractivePage({
 
   return (
     <div className="flex flex-col gap-2">
+      {refused && <TooFast />}
       {failed && (
         <div role="alert" className="flex flex-col px-4 text-body lg:px-0">
           <p>لم تصل صورة الصفحة. تأكّد من اتصالك بالإنترنت.</p>

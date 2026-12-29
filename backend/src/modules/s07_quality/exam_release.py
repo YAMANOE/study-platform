@@ -1,0 +1,152 @@
+"""An approved exam, as S07 hands it to S09 (D200: ``ReleaseApproved``).
+
+S07 has no tables yet, so a release comes from a JSON file. When it has, it builds the same ``ExamRelease`` and nothing
+in S09 changes. The answers and the solutions travel here and nowhere else before a student submits.
+"""
+
+import re
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+from pydantic import AfterValidator, ConfigDict, Field, ValidationError, model_validator
+
+from ..common.schemas import EncodableText
+
+FIGURE_MAX_BYTES = 256 * 1024
+MAX_QUESTIONS = 100
+MAX_DURATION_MINUTES = 300
+"""Bounds on a mistake in a file, not rules of an exam."""
+
+
+class ReleaseError(Exception):
+    """The file is no release S09 may take."""
+
+
+def _closes_its_formulas(text: str) -> str:
+    if text.count("$") % 2:
+        raise ValueError("a formula is not closed")
+
+    return text
+
+
+def _only_draws(svg: str) -> str:
+    """Refuse a drawing that could run or fetch something. The web shows it as an image, which does neither anyway."""
+    if len(svg.encode()) > FIGURE_MAX_BYTES:
+        raise ValueError(f"a figure is over {FIGURE_MAX_BYTES} bytes")
+    if "<!ENTITY" in svg:
+        raise ValueError("a figure declares an entity")
+    try:
+        root = ElementTree.fromstring(svg)
+    except ElementTree.ParseError as error:
+        raise ValueError("a figure is not XML") from error
+    if root.tag != "{http://www.w3.org/2000/svg}svg":
+        raise ValueError("a figure is not SVG")
+    for node in root.iter():
+        if node.tag.rpartition("}")[2] in ("script", "foreignObject"):
+            raise ValueError("a figure holds more than a drawing")
+        for name, value in node.attrib.items():
+            plain = name.rpartition("}")[2].lower()
+            if plain.startswith("on") or (plain == "href" and not value.startswith("#")):
+                raise ValueError("a figure points outside itself")
+    if re.search(r"url\(\s*['\"]?(?!#)|@import", svg):
+        raise ValueError("a figure points outside itself")
+
+    return svg
+
+
+Text = Annotated[str, Field(min_length=1, max_length=4000, pattern=r"\S"), AfterValidator(_closes_its_formulas)]
+"""Arabic text with maths as LaTeX between dollar signs."""
+ShortText = Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")]
+
+
+class _Part(EncodableText):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ReleasedFigure(_Part):
+    svg: Annotated[str, AfterValidator(_only_draws)]
+    description: ShortText | None = None
+    """What a student who cannot see it is told. It must not give the answer away."""
+
+
+class ReleasedOption(_Part):
+    id: Annotated[str, Field(pattern=r"^[a-z0-9]{1,8}$")]
+    text: Text
+    why_wrong: Text | None = None
+    """Shown after submission, when there is one (D125)."""
+
+
+class ReleasedQuestion(_Part):
+    id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
+    text: Text
+    figure: ReleasedFigure | None = None
+    options: Annotated[list[ReleasedOption], Field(min_length=2, max_length=6)]
+    answer: str
+    solution: Annotated[list[Text], Field(min_length=1)]
+    idea: ShortText | None = None
+    """What it asks about. Never on the paper: the student is to see alone which way fits (D131)."""
+    marks: Annotated[int, Field(ge=1, le=100)] = 1
+    approved_by: ShortText | None = None
+    """The teacher who approved it. Every question of an exam needs one (D115, D244)."""
+
+    @model_validator(mode="after")
+    def _has_one_answer(self) -> Self:
+        ids = [option.id for option in self.options]
+        if len(set(ids)) != len(ids):
+            raise ValueError("an option is there twice")
+        if self.answer not in ids:
+            raise ValueError("the answer is not one of the options")
+        if any(option.id == self.answer and option.why_wrong for option in self.options):
+            raise ValueError("the answer is said to be wrong")
+
+        return self
+
+
+class LessonOfExam(_Part):
+    book_id: Annotated[str, Field(min_length=1, max_length=40)]
+    first_page: Annotated[int, Field(ge=1)]
+    """The PDF sheet it starts on, as the library names a lesson."""
+
+
+class ExamRelease(_Part):
+    id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
+    title: ShortText
+    subject: ShortText
+    grade: Literal[11, 12]
+    kind: Literal["lesson", "unit"]
+    """The two of D131 that are a fixed paper. A custom exam and a simulation are put together from a stock."""
+    scope: ShortText
+    """What it covers, in words the student reads before starting."""
+    lesson: LessonOfExam | None = None
+    curriculum_version: ShortText | None = None
+    """D248. Null until the books carry it too."""
+    duration_minutes: Annotated[int, Field(ge=1, le=MAX_DURATION_MINUTES)]
+    counted_by_school: bool = False
+    """A counted school exam has no allowance for a lost connection (D130)."""
+    questions: Annotated[list[ReleasedQuestion], Field(min_length=1, max_length=MAX_QUESTIONS)]
+
+    @model_validator(mode="after")
+    def _holds_together(self) -> Self:
+        ids = [question.id for question in self.questions]
+        if len(set(ids)) != len(ids):
+            raise ValueError("a question is there twice")
+        if (self.kind == "lesson") != (self.lesson is not None):
+            raise ValueError("a lesson exam names its lesson, and no other does")
+
+        return self
+
+    @property
+    def approved(self) -> bool:
+        return all(question.approved_by for question in self.questions)
+
+
+def read_release(path: Path) -> ExamRelease:
+    """
+    Raises:
+        ReleaseError: The file cannot be read, or something in it is not as a release must be.
+    """
+    try:
+        return ExamRelease.model_validate_json(path.read_bytes())
+    except (OSError, ValidationError) as error:
+        raise ReleaseError(f"{path.name}: {error}") from error

@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 
+import { HelpClosed } from "@/components/exam/help-closed"
 import { LockNote } from "@/components/locked"
 import { RichText } from "@/components/rich-text"
 import { Button } from "@/components/ui/button"
 import { getHints, openHint } from "@/lib/api"
+import { examIn } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
 import { useOperationId } from "@/lib/use-operation-id"
 import { apiErrorMessage } from "@/lib/validation"
@@ -49,6 +51,9 @@ export function Hints({
     asked.current = false
   }, [shown])
 
+  // Also over hints read before the exam began.
+  const exam = examIn(error) ?? examIn(opening.error)
+  if (exam) return <HelpClosed exam={exam} />
   const lock = lockOf(opening.error) ?? (data ? undefined : lockOf(error))
   if (lock && !data) return <LockNote lock={lock} />
   if (error && !data)

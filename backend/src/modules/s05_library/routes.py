@@ -1,14 +1,17 @@
+from functools import partial
 from typing import Annotated, Any
 
+from anyio import to_thread
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 
-from ...infrastructure.config.settings import settings
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.pagination import MAX_INTEGER_ID
 from ..s01_identity.student.routes import get_current_student
+from ..s01_identity.study.access import StudyUse, require_study_device
 from ..s04_entitlements.access import require_feature
-from . import explanation, service, trial
+from ..s09_exams.access import RunningExamDep, no_exam_running
+from . import explanation, service, trial, versions
 from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
 from .schemas import BookList, ExplanationRead, LessonList, PageRead, PreparedPageList
 
@@ -21,6 +24,10 @@ router = APIRouter(tags=["Library"], dependencies=[Depends(get_current_student)]
 
 BookIdDep = Annotated[str, Path(description="Book id", examples=["MT12_SE1"])]
 PageDep = Annotated[int, Path(ge=1, le=MAX_INTEGER_ID, description="Order of the sheet in the PDF, starting at 1")]
+ImageWidthQuery = Annotated[
+    int | None,
+    Query(ge=1, le=10_000, description="Pixels across the screen; one of the page's ``image_widths``. Left out: the widest"),
+]
 
 ActivityIdQuery = Annotated[
     str,
@@ -69,47 +76,70 @@ async def list_pages(book_id: BookIdDep, db: AsyncSessionDep) -> PreparedPageLis
     summary="Read a page",
     responses={**NO_PAGE, **LOCKED},
     response_model_exclude_unset=True,
-    dependencies=[FULL_PAGE],
+    dependencies=[FULL_PAGE, require_study_device(StudyUse.READ)],
 )
-async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep) -> PageRead:
-    """The page's elements and relations. The words are the book's own; the image is at ``image_url``."""
+async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep, exam: RunningExamDep) -> PageRead:
+    """The page's elements and relations. The words are the book's own; the image is at ``image_url``.
+
+    While an exam runs the page can be read, and its loaded solutions stay behind (D131, D132).
+    """
     image_url = str(request.app.url_path_for("read_page_image", book_id=book_id, page=page))
 
-    return await service.read_page(db, book_id, page, image_url)
+    return (await service.read_page(db, book_id, page, image_url)).with_help_closed(exam)
 
 
 @router.get(
     "/books/{book_id}/pages/{page}/image",
-    summary="Read a page's original image",
+    summary="Read a page's image",
     response_class=FileResponse,
     responses={
         **NO_PAGE,
         **LOCKED,
-        200: {"content": {"image/png": {}}},
+        200: {"content": {"image/webp": {}, "image/avif": {}, "image/png": {}}},
+        409: {"description": "Study is on another device"},
         304: {"description": "The browser's copy is current"},
     },
-    dependencies=[FULL_PAGE],
+    dependencies=[FULL_PAGE, require_study_device(StudyUse.READ)],
 )
-async def read_page_image(book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep) -> Response:
-    """The original page, untouched (D45)."""
-    image = await service.find_image(db, book_id, page)
-    etag = f'"{image.sha256}"'
+async def read_page_image(
+    book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep, width: ImageWidthQuery = None
+) -> Response:
+    """The page as the book prints it (D45): a lighter version for a browser that shows it, or else the stored original."""
+    stored = await service.find_image(db, book_id, page)
+    image = await to_thread.run_sync(
+        partial(
+            versions.choose,
+            stored.file,
+            stored.sha256,
+            stored.width,
+            accept=",".join(request.headers.getlist("Accept")),
+            width=width,
+        )
+    )
     # no-cache: the browser may keep the image, and asks here before each use, so it is not shown after signing out.
-    headers = {"Cache-Control": "private, no-cache", "ETag": etag}
-    if etag in request.headers.get("If-None-Match", ""):
+    headers = {"Cache-Control": "private, no-cache", "ETag": image.etag, "Vary": "Accept"}
+    if image.etag in request.headers.get("If-None-Match", ""):
         return Response(status_code=304, headers=headers)
 
-    # A PNG is already compressed. Naming an encoding is what keeps GZipMiddleware from doing it again.
+    # An image is already compressed. Naming an encoding is what keeps GZipMiddleware from doing it again.
     headers["Content-Encoding"] = "identity"
 
-    return FileResponse(settings.LIBRARY_STORAGE_DIR / image.file, media_type="image/png", headers=headers)
+    return FileResponse(image.file, media_type=image.media_type, headers=headers)
 
 
 @router.get(
     "/explanation",
     summary="Read an activity's explanation",
-    responses={**LOCKED, 404: {"description": "No such example or question"}},
-    dependencies=[require_feature("video.recorded", trial_lesson=_trial_activity)],
+    responses={
+        **LOCKED,
+        404: {"description": "No such example or question"},
+        409: {"description": "An exam is under way, or study is on another device"},
+    },
+    dependencies=[
+        require_feature("video.recorded", trial_lesson=_trial_activity),
+        no_exam_running,
+        require_study_device(StudyUse.READ),
+    ],
 )
 async def read_explanation(activity_id: ActivityIdQuery, db: AsyncSessionDep) -> ExplanationRead:
     """What the full-screen player shows. Today a board draft: the book's printed steps with made-up times, no voice."""

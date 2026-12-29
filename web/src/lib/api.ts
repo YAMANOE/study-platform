@@ -1,6 +1,6 @@
 /**
  * The whole API layer. Contracts: docs/api-auth.md, docs/api-library.md,
- * docs/api-practice.md and docs/api-entitlements.md.
+ * docs/api-practice.md, docs/api-entitlements.md and docs/api-exams.md.
  * The session lives in an HttpOnly cookie; nothing is kept in localStorage.
  */
 const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")
@@ -36,6 +36,45 @@ export type Device = {
   current: boolean
 }
 export type DeviceList = { limit: number; devices: Device[] }
+
+export type StudyDevice = {
+  /** Null when no device studies now. */
+  active_device: {
+    id: string
+    name: string
+    last_activity_at: string
+    /** When study came to it. */
+    since: string
+  } | null
+  /** Whether it is this browser. */
+  here: boolean
+  registered: boolean
+  /** Goes back with a move, so that of two at once one is refused. */
+  version: number
+  /** The next move asks for the password. */
+  password_needed: boolean
+  password_reason: "running_exam" | "unusual_moves" | null
+}
+
+export type OpenSession = {
+  id: string
+  device_id: string | null
+  device_name: string
+  signed_in_at: string
+  last_activity_at: string
+  current: boolean
+  studying: boolean
+}
+
+/** What the end of a recovery gives: the next code, shown once. */
+export type Recovered = { username: string; recovery_code: string }
+export type RecoveryStatus = {
+  reference: string
+  state: "open" | "referred" | "approved" | "refused" | "completed"
+  asked_at: string
+  approved_until: string | null
+  usable: boolean
+}
 
 export type ReviewStatus = "unreviewed" | "reviewed"
 
@@ -139,6 +178,9 @@ export type Solution = {
   platform_explanation?: SolutionStep[] | null
 }
 
+/** The exam under way that keeps hints, explanations and solutions closed. */
+export type RunningExam = { attempt_id: string; message: string }
+
 export type BookPage = {
   book_id: string
   page: number
@@ -146,12 +188,16 @@ export type BookPage = {
   width: number
   height: number
   image_url: string
+  /** What the image can be asked for in, in pixels. The last is its own. */
+  image_widths?: number[]
   previous_page: number | null
   next_page: number | null
   lesson: { lesson_number: string | null; lesson_name: string | null } | null
   review_status: ReviewStatus
   elements: BookElement[]
   relations: { type: string; source: string; target: string }[]
+  /** Then `solution` is null on every question of the page. */
+  help_closed?: RunningExam | null
 }
 
 export type ExplanationStep = {
@@ -242,6 +288,7 @@ export type PlaceInBook = {
 export type StoredPlace = PlaceInBook & {
   printed_page_number: string | null
   lesson_name: string | null
+  saved_at?: string
 }
 
 /** What was recorded of the student's work. It says nothing about mastery. */
@@ -322,6 +369,168 @@ export type GuardianPage = {
   expires_at: string
 }
 
+export type AttemptSummary = {
+  id: string
+  state: "in_progress" | "submitted"
+  submitted_at: string | null
+  score: number | null
+  percentage: number | null
+}
+/** What is known of an exam before starting it (D131). */
+export type Exam = {
+  id: string
+  title: string
+  subject: string
+  grade: number
+  kind: "lesson" | "unit"
+  scope: string
+  duration_minutes: number
+  question_count: number
+  total_marks: number
+  /** Then a lost connection does not stop the clock (D130). */
+  counted_by_school: boolean
+  outage_allowance_seconds: number
+  review_status: ReviewStatus
+  attempt: AttemptSummary | null
+}
+export type ExamQuestion = {
+  id: string
+  text: string
+  figure: { svg: string; description: string | null } | null
+  options: { id: string; text: string }[]
+  marks: number
+}
+export type Receipt = {
+  receipt_id: string
+  submitted_at: string
+  submitted_by: "student" | "time"
+  answered: number
+  question_count: number
+}
+export type AttemptClock = {
+  remaining_ms: number
+  /** Of the five minutes for a lost connection, for the whole attempt. */
+  allowance_left_ms: number
+  stopped_by_fault: boolean
+  contact_every_ms: number
+}
+/** One of `clock` and `receipt` is there. */
+export type AttemptStatus = {
+  id: string
+  exam_id: string
+  state: "in_progress" | "submitted"
+  clock: AttemptClock | null
+  receipt: Receipt | null
+}
+export type StoredAnswer = {
+  question_id: string
+  option_id: string | null
+  /** Grows with every choice, so that a late one cannot undo a newer one. */
+  sequence: number
+  marked: boolean
+}
+export type Attempt = AttemptStatus & {
+  title: string
+  subject: string
+  counted_by_school: boolean
+  questions: ExamQuestion[]
+  answers: StoredAnswer[]
+}
+export type ReviewedQuestion = ExamQuestion & {
+  option_id: string | null
+  outcome: "correct" | "wrong" | "blank"
+  answer: string
+  solution: string[]
+  why_wrong: string | null
+  spent_seconds: number
+  changes: { option_id: string; saved_at: string }[]
+}
+export type ExamResult = {
+  exam_id: string
+  title: string
+  subject: string
+  review_status: ReviewStatus
+  receipt: Receipt
+  score: number
+  total_marks: number
+  percentage: number
+  correct: number
+  wrong: number
+  blank: number
+  questions: ReviewedQuestion[]
+}
+
+/** Counts of what happened. They judge nothing (docs/api-progress.md). */
+export type Tally = { correct: number; wrong: number; blank: number }
+export type LessonPlace = {
+  book_id: string
+  first_page: number
+  lesson_number: string | null
+  lesson_name: string | null
+  unit_number: string | null
+  unit_name: string | null
+}
+export type SubjectRecord = Tally & {
+  subject: string
+  grade: number
+  exams: (Tally & {
+    attempt_id: string
+    title: string
+    submitted_at: string
+    score: number
+    total_marks: number
+  })[]
+  ideas: (Tally & { idea: string })[]
+  lessons: (Tally & {
+    lesson: LessonPlace
+    /** Questions where a hint or the solution was opened. */
+    hints: number
+    solutions: number
+  })[]
+}
+export type MistakeState = "active" | "reviewed"
+/** A card of «دفتر أخطائي» (D141). */
+export type Mistake = {
+  id: string
+  subject: string
+  idea: string | null
+  /** Null while no attempt proves one. */
+  cause: string | null
+  state: MistakeState
+  reviewed_at: string | null
+  note: string | null
+  lesson: LessonPlace | null
+  scope: string
+  /** The last one first. */
+  occurrences: {
+    attempt_id: string
+    exam_title: string
+    question_id: string
+    question_number: number
+    submitted_at: string
+  }[]
+}
+export type MistakeFilter = {
+  state?: MistakeState
+  subject?: string
+  unit?: string
+  book?: string
+  first_page?: number
+}
+export type MistakeList = {
+  /** Both of the whole notebook, whatever the filter. */
+  active: number
+  reviewed: number
+  subjects: string[]
+  lessons: { subject: string; lesson: LessonPlace }[]
+  mistakes: Mistake[]
+}
+export type OpenMistake = Mistake & {
+  question: ReviewedQuestion
+  /** Of the exam it comes from. */
+  review_status: ReviewStatus
+}
+
 /** `status` is 0 when no answer arrived at all. */
 export class ApiError extends Error {
   constructor(
@@ -336,11 +545,27 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Whose page this is. A sibling can sign in on this browser in another tab,
+ * and this one must not read or write in their account (D157): the server
+ * compares the two, because the cookie is shared by all the tabs.
+ */
+let pageOf: string | undefined
+
+const refusalWatchers = new Set<(error: ApiError) => void>()
+/** For a refusal that concerns the whole app, whichever request met it. */
+export function watchRefusals(watcher: (error: ApiError) => void) {
+  refusalWatchers.add(watcher)
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (pageOf) headers.set("X-Student-Id", pageOf)
   let response: Response
   try {
     response = await fetch(`${API_URL}/api/v1${path}`, {
       ...init,
+      headers,
       credentials: "include",
     })
   } catch {
@@ -351,12 +576,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const body = await response.json().catch(() => undefined)
   if (!response.ok) {
     const retryAfter = Number(response.headers.get("Retry-After"))
-    throw new ApiError(
+    const error = new ApiError(
       response.status,
       typeof body?.code === "string" ? body.code : undefined,
       retryAfter > 0 ? retryAfter : undefined,
       body,
     )
+    for (const watcher of refusalWatchers) watcher(error)
+    throw error
   }
   return body as T
 }
@@ -376,7 +603,9 @@ async function csrfToken(): Promise<string> {
 /** The signed-in student, or `null` when nobody (or a staff account) is. */
 export async function getMe(): Promise<Student | null> {
   try {
-    return await request<Student>("/students/me")
+    const me = await request<Student>("/students/me")
+    pageOf = me.id
+    return me
   } catch (error) {
     if (error instanceof ApiError) {
       if (error.status === 401 || error.code === "student_not_found")
@@ -408,6 +637,21 @@ export async function getBookPage(bookId: string, page: number) {
   const path = `/library/books/${encodeURIComponent(bookId)}/pages/${page}`
   const data = await request<BookPage>(path)
   return { ...data, image_url: `${API_URL}${data.image_url}` }
+}
+
+/**
+ * An `<img>` that failed does not say why. Answers how many seconds to wait
+ * before asking again: 0 when the image is there after all, and nothing when
+ * waiting would not bring it.
+ */
+export async function imageWait(url: string): Promise<number | undefined> {
+  try {
+    const { ok, status, headers } = await fetch(url, { credentials: "include" })
+    if (status === 429) return Number(headers.get("Retry-After")) || 5
+    return ok ? 0 : undefined
+  } catch {
+    return undefined
+  }
 }
 
 const activity = (id: string) => `activity=${encodeURIComponent(id)}`
@@ -518,6 +762,111 @@ export async function getLessonWork(bookId: string, firstPage: number) {
   return (await request<{ activities: ActivityWork[] }>(path)).activities
 }
 
+/** Of the student's grade, or of the one lesson. */
+export async function getExams(lesson?: { bookId: string; first: number }) {
+  const of = lesson
+    ? `?book=${encodeURIComponent(lesson.bookId)}&first_page=${lesson.first}`
+    : ""
+  return (await request<{ exams: Exam[] }>(`/exams${of}`)).exams
+}
+
+export function getExam(id: string) {
+  return request<Exam>(`/exams/${encodeURIComponent(id)}`)
+}
+
+/** The clock starts with the answer to this (D130). */
+export function startAttempt(examId: string, operationId: string) {
+  const path = `/exams/${encodeURIComponent(examId)}/attempts`
+  return write<Attempt>("POST", path, "null", operationId)
+}
+
+export function getExamResult(attemptId: string) {
+  return request<ExamResult>(`/exams/attempts/${attemptId}/result`)
+}
+
+/**
+ * How long an answer may take while an exam runs. After it the connection
+ * counts as lost: the paper must not stay open over a dead line.
+ */
+const EXAM_ANSWER_MS = 5000
+/** The paper comes with its figures, and nothing is on the screen meanwhile. */
+const EXAM_PAPER_MS = 15_000
+
+const inTime = (ms = EXAM_ANSWER_MS) => ({ signal: AbortSignal.timeout(ms) })
+
+export function getAttempt(id: string) {
+  return request<Attempt>(`/exams/attempts/${id}`, inTime(EXAM_PAPER_MS))
+}
+
+export function postPresence(
+  id: string,
+  said: { away: boolean; viewing: string | null },
+  operationId: string,
+) {
+  // The last one must still leave when the student closes the page.
+  const init = { ...inTime(), keepalive: true }
+  const path = `/exams/attempts/${id}/presence`
+  const body = JSON.stringify(said)
+  return write<AttemptStatus>("POST", path, body, operationId, init)
+}
+
+export function putAnswer(
+  id: string,
+  answer: { question_id: string; option_id: string; sequence: number },
+  operationId: string,
+) {
+  const path = `/exams/attempts/${id}/answers`
+  const body = JSON.stringify(answer)
+  return write<StoredAnswer>("PUT", path, body, operationId, inTime())
+}
+
+export function putMark(
+  id: string,
+  mark: { question_id: string; marked: boolean },
+  operationId: string,
+) {
+  const path = `/exams/attempts/${id}/marks`
+  const body = JSON.stringify(mark)
+  return write<StoredAnswer>("PUT", path, body, operationId, inTime())
+}
+
+export function moveAttempt(id: string, operationId: string) {
+  const path = `/exams/attempts/${id}/move`
+  return write<Attempt>("POST", path, "null", operationId)
+}
+
+export function submitAttempt(id: string, operationId: string) {
+  const path = `/exams/attempts/${id}/submit`
+  return write<Receipt>("POST", path, "null", operationId, inTime())
+}
+
+export async function getProgressRecord() {
+  return (await request<{ subjects: SubjectRecord[] }>("/progress/record"))
+    .subjects
+}
+
+export function getMistakes(filter: MistakeFilter) {
+  const asked = new URLSearchParams()
+  for (const [name, value] of Object.entries(filter))
+    if (value !== undefined) asked.set(name, String(value))
+  return request<MistakeList>(`/progress/mistakes?${asked}`)
+}
+
+export function getMistake(id: string) {
+  return request<OpenMistake>(`/progress/mistakes/${id}`)
+}
+
+export function putMistakeNote(id: string, note: string, operationId: string) {
+  const path = `/progress/mistakes/${id}/note`
+  return write<Mistake>("PUT", path, JSON.stringify({ note }), operationId)
+}
+
+/** Takes a card back from «راجعتها». */
+export function restoreMistake(id: string, operationId: string) {
+  const path = `/progress/mistakes/${id}/restore`
+  return write<Mistake>("POST", path, "null", operationId)
+}
+
 export function getPlans() {
   return request<PlanCatalogue>("/entitlements/plans")
 }
@@ -615,7 +964,79 @@ export async function removeDevice(
   )
 }
 
+export function getStudyDevice() {
+  return request<StudyDevice>("/students/me/study-device")
+}
+
+/** Moves study to this browser. `password` only when the server asks for it. */
+export function moveStudyHere(
+  asked: { version: number; password?: string },
+  operationId: string,
+) {
+  const path = "/students/me/study-device"
+  return write<StudyDevice>("POST", path, JSON.stringify(asked), operationId)
+}
+
+export async function getSessions() {
+  const path = "/students/me/sessions"
+  return (await request<{ sessions: OpenSession[] }>(path)).sessions
+}
+
+/** Ends one session, or all the others when none is named. */
+export function endSessions(
+  { id, password }: { id?: string; password: string },
+  operationId: string,
+) {
+  const path = `/students/me/sessions/${id ? `${id}/end` : "end-others"}`
+  const body = JSON.stringify({ password })
+  return write<{ current: boolean }>("POST", path, body, operationId)
+}
+
+export function getRecoveryCodeStatus() {
+  const path = "/students/me/recovery-code"
+  return request<{ issued_at: string | null }>(path)
+}
+
+/** The first code or the next one. It is in this answer and nowhere else. */
+export async function takeRecoveryCode(password: string, operationId: string) {
+  const path = "/students/me/recovery-code"
+  const body = JSON.stringify({ password })
+  return (
+    await write<{ recovery_code: string }>("POST", path, body, operationId)
+  ).recovery_code
+}
+
+/** Whoever recovers an account is signed in nowhere. */
+export function recoverWithCode(
+  data: { username: string; recovery_code: string; new_password: string },
+  operationId: string,
+) {
+  return fromLink<Recovered>("/recovery/code", data, operationId)
+}
+
+export function askForRecovery(
+  data: { username: string | null; statement: string },
+  operationId: string,
+) {
+  const path = "/recovery/requests"
+  return fromLink<{ reference: string; link: string }>(path, data, operationId)
+}
+
+export function openRecovery(token: string) {
+  return fromLink<RecoveryStatus>("/recovery/requests/open", { token })
+}
+
+export function completeRecovery(
+  data: { token: string; new_password: string },
+  operationId: string,
+) {
+  const path = "/recovery/requests/complete"
+  return fromLink<Recovered>(path, data, operationId)
+}
+
 export async function login({ username, password }: Credentials) {
+  // From here on the page belongs to whoever signs in.
+  pageOf = undefined
   await request("/auth/login", {
     method: "POST",
     body: new URLSearchParams({ username, password }),
@@ -644,4 +1065,5 @@ export async function logout() {
     // 401: the session had already ended, which is what was asked for.
     if (!(error instanceof ApiError && error.status === 401)) throw error
   }
+  pageOf = undefined
 }

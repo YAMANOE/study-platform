@@ -153,6 +153,20 @@
   background-image: linear-gradient(270deg, #0c5cc9 0%, #1b82ee 100%);
 }
 
+/* The answer button: a border and a hard edge under it, both of --edge, and
+   the way it goes down when pressed (DESIGN.md section 4). */
+@utility answer-button {
+  border: 2px solid var(--edge);
+  box-shadow: 0 4px 0 var(--edge);
+  transition:
+    transform 80ms,
+    box-shadow 80ms;
+  &:active:not([aria-disabled="true"]) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--edge);
+  }
+}
+
 /* The colour under the gradient is what shows on hover, when it is removed. */
 @utility bg-button {
   background-color: var(--color-brand-hover);

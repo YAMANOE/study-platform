@@ -67,6 +67,14 @@ async def remove_device(
     return await client.post(f"{DEVICES}/{device_id}/remove", json={"password": password}, headers=headers)
 
 
+async def rename(client: AsyncClient, csrf: str, **more) -> Response:
+    """Change the username, with the password typed again."""
+    headers = {"X-CSRF-Token": csrf, "Idempotency-Key": str(uuid4())}
+    body = {"username": "ahmad_12", "password": PASSWORD, **more}
+
+    return await client.patch("/api/v1/users/ahmad_11", json=body, headers=headers)
+
+
 async def count(db: AsyncSession, what) -> int:
     return await db.scalar(select(func.count()).select_from(what)) or 0
 
@@ -102,7 +110,7 @@ async def test_each_account_has_a_watermark_code_that_stays(client: AsyncClient)
     first = (await register(client, family_phone="+962790000000")).json()
     second = (await register(client, "omar_12", family_phone="+962790000000")).json()
     csrf = await sign_in(client)
-    await client.patch("/api/v1/users/ahmad_11", json={"username": "ahmad_12"}, headers={"X-CSRF-Token": csrf})
+    await rename(client, csrf)
 
     assert (await client.get(f"{STUDENTS}me")).json()["watermark_code"] == first["watermark_code"]
     assert first["watermark_code"] != second["watermark_code"]
@@ -137,7 +145,7 @@ async def test_the_id_survives_a_new_username(client: AsyncClient):
     student_id = (await register(client)).json()["id"]
     csrf = await sign_in(client)
 
-    renamed = await client.patch("/api/v1/users/ahmad_11", json={"username": "ahmad_12"}, headers={"X-CSRF-Token": csrf})
+    renamed = await rename(client, csrf)
     me = (await client.get(f"{STUDENTS}me")).json()
 
     assert renamed.status_code == 200

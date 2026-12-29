@@ -80,6 +80,7 @@ class PlainScope:
 def strip_units(text: str) -> str:
     """Leave out units and the words written upright; `rad` is the number 1."""
     text = re.sub(r"\^\{?\\circ\}?\s*\\text\{\s*[CF]\s*\}", "", text)
+    text = re.sub(r"_\s*(\{?)\s*\\(?:text|mathrm)\{\s*([a-zA-Z0-9, ]+?)\.?\s*\}\s*(\}?)", _index, text)
 
     def unit(match: re.Match[str]) -> str:
         if UNIT.fullmatch(match[1]):
@@ -89,7 +90,19 @@ def strip_units(text: str) -> str:
             return r"\Arg "
         raise MathsSyntaxError(f"words inside the maths: {name[:20]}")
 
-    return re.sub(r"\\(?:text|mathrm|operatorname)\{([^{}]*)\}(?:\^\{?\d\}?)?(?:\s*/\s*(?=\\text))?", unit, text)
+    # One level of braces may stand inside, as in \mathrm{g\ H_{2}O}: that is no unit of this list, so it is refused.
+    inside = r"((?:[^{}]|\{[^{}]*\})*)"
+    text = re.sub(rf"\\(?:text|mathrm|operatorname)\{{{inside}\}}(?:\^\{{?\d\}}?)?(?:\s*/\s*(?=\\text))?", unit, text)
+    if left := re.search(r"\\(?:text|mathrm|operatorname)\s*\{(.{0,20})", text):
+        raise MathsSyntaxError(f"words inside the maths: {left[1]}")
+    return text
+
+
+def _index(match: re.Match[str]) -> str:
+    """Words in a subscript are part of the letter's name: ``v_{\\text{max}}`` is ``v_{max}``."""
+    if bool(match[1]) != bool(match[3]):
+        return match[0]
+    return f"_{{{match[2]}}}"
 
 
 class _Parser:

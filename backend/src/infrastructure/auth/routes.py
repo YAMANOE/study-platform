@@ -26,10 +26,13 @@ from crudauth.utils import is_cross_site
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.routing import APIRoute
 
+from ...modules.s01_identity.student.exceptions import PasswordRequiredError
+from ...modules.s01_identity.student.service import is_student_account
+from ...modules.s01_identity.study.service import study_browser
 from ...modules.s01_identity.user.crud import crud_users
 from ..dependencies import AsyncSessionDep
 from ..logging import get_logger
-from .browser import BROWSER_METADATA, browser_key, browser_token, remember_browser
+from .browser import BROWSER_METADATA, browser_key, browser_token, make_room, remember_browser
 from .dependencies import get_optional_principal, get_session_principal
 from .deps import OAuth2FormDep, a_redirect_a_link_can_carry, body_a_database_can_hold
 from .setup import auth as crud_auth
@@ -45,20 +48,41 @@ SESSION_ONLY_PATHS = ("/change-password", "/email/change-request")
 PASSWORD_BUDGET_PATHS = ("/email/change-request",)
 """The crudauth routes whose own password check counts against the account's budget."""
 
+STAFF_SESSION_PATHS = ("/logout-all", "/sessions/{session_handle}")
+"""The crudauth routes that end other sessions and ask for no password.
+
+A student types it first (D160): the account may be open on the family's tablet. Theirs are under
+``/students/me/sessions``.
+"""
+
 PASSWORD_ATTEMPT_ACTION = "change_password"
 """The action that budget is counted under, the one crudauth's password change uses."""
 
 _password_budget = crud_auth.rate_limit(PASSWORD_ATTEMPT_ACTION, key=KeyBy.USER)
 
 
+async def _a_student_types_the_password(
+    principal: Annotated[Principal, Depends(get_session_principal)], db: AsyncSessionDep
+) -> None:
+    """Refuse a student account, whatever its session.
+
+    Raises:
+        PasswordRequiredError: The account is a student's.
+    """
+    if await is_student_account(db, principal.user_id):
+        raise PasswordRequiredError(f"account {principal.user_id} is a student's")
+
+
 def _mount(source: APIRouter) -> None:
     """Mount ``source``'s routes under ``router``, each with the gates its path calls for."""
-    open_router, session_only, counted = APIRouter(), APIRouter(), APIRouter()
+    open_router, session_only, counted, staff = APIRouter(), APIRouter(), APIRouter(), APIRouter()
     for route in source.routes:
         api_route = cast(APIRoute, route)
         api_route.tags = []
         if api_route.path in PASSWORD_BUDGET_PATHS:
             counted.routes.append(api_route)
+        elif api_route.path in STAFF_SESSION_PATHS:
+            staff.routes.append(api_route)
         else:
             target = session_only if api_route.path in SESSION_ONLY_PATHS else open_router
             target.routes.append(api_route)
@@ -68,6 +92,7 @@ def _mount(source: APIRouter) -> None:
     router.include_router(open_router, dependencies=guards)
     router.include_router(session_only, dependencies=[*guards, session])
     router.include_router(counted, dependencies=[*guards, session, Depends(_password_budget)])
+    router.include_router(staff, dependencies=[*guards, Depends(_a_student_types_the_password)])
 
 
 _account_router = build_account_router(crud_auth, crud_auth.sessions)
@@ -141,6 +166,9 @@ async def login(
 
     user = await crud_auth.authenticate_password(db, form_data.username, form_data.password, request=request)
     browser = browser_token(request)
+    account_id = crud_auth.repo.user_id(user)
+    replaced = request.cookies.get(crud_auth.sessions.session_cookie_name)
+    await make_room(account_id, await study_browser(db, account_id), replaced)
     signed_in = await session_transport.complete_login(
         request,
         response,
@@ -150,7 +178,7 @@ async def login(
             "metadata": {
                 "login_type": "password",
                 "username": crud_auth.repo.get(user, "username"),
-                BROWSER_METADATA: browser_key(browser, crud_auth.repo.user_id(user)),
+                BROWSER_METADATA: browser_key(browser, account_id),
             },
         },
     )

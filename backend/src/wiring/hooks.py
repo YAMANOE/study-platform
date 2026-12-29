@@ -13,9 +13,10 @@ from ..infrastructure.database.health import readiness as database_readiness
 from ..infrastructure.database.health import schema_readiness
 from ..infrastructure.taskiq.health import readiness as broker_readiness
 from ..modules.s01_identity.role.sources import role_permissions
+from ..modules.s05_library.limits import reading_rate_limit
 
 PERMISSION_SOURCES: tuple[PermissionSource, ...] = (role_permissions,)
-RATE_LIMIT_RESOLVERS: tuple[RateLimitResolver, ...] = ()
+RATE_LIMIT_RESOLVERS: tuple[RateLimitResolver, ...] = (reading_rate_limit,)
 TIER_DELETE_GUARDS: tuple[TierDeleteGuard, ...] = ()
 TIER_DELETE_RELEASES: tuple[TierDeleteRelease, ...] = ()
 CRITICAL_READINESS_CHECKS: tuple[ReadinessCheck, ...] = (

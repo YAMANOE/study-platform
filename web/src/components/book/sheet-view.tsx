@@ -8,9 +8,11 @@ import { Hints } from "@/components/book/hints"
 import { PrintedRegion } from "@/components/book/page-image"
 import { LockNote } from "@/components/locked"
 import { SolutionSheet } from "@/components/mathlab"
+import { StudyNote } from "@/components/study-device"
 import { Button } from "@/components/ui/button"
 import type { ArchivedSheet } from "@/lib/api"
 import type { Reading } from "@/lib/library"
+import { stopOf, studyStop } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
 import {
   linesAt,
@@ -157,6 +159,7 @@ function OpenedSheet({
     setAsked({ busy: false, error })
   }
 
+  const stop = studyStop.use()
   const lock = outbox.refused ? lockOf(outbox.error) : undefined
   const refusal =
     outbox.refused && !keeper.conflict ? refusedSheet(outbox.error) : undefined
@@ -167,7 +170,17 @@ function OpenedSheet({
         role="status"
         className="mx-auto w-full max-w-160 flex-none px-4 text-body empty:hidden"
       >
-        {keeper.conflict ? (
+        {stop ? (
+          <div className="my-2">
+            <StudyNote stop={stop}>
+              {keeper.pending && (
+                <p className="text-body">
+                  كل اللي كتبته باقي هون على الورقة، بس آخر تعديل ما انحفظ.
+                </p>
+              )}
+            </StudyNote>
+          </div>
+        ) : keeper.conflict ? (
           <div
             data-conflict
             className="my-2 flex flex-col gap-1 rounded-task bg-warning-tint p-3.5"
@@ -239,7 +252,9 @@ function OpenedSheet({
             onOpen={(id) => replace(() => keeper.backTo(id))}
           />
         ) : null}
-        {!!asked.error && <p role="alert">{apiErrorMessage(asked.error)}</p>}
+        {!!asked.error && !stopOf(asked.error) && (
+          <p role="alert">{apiErrorMessage(asked.error)}</p>
+        )}
       </div>
       <div data-sheet className="min-h-0 flex-1 overflow-y-auto">
         {/* They scroll away with the question, and leave the paper its room. */}

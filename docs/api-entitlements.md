@@ -16,7 +16,7 @@ All paths start with `/api/v1`. Writes need `Idempotency-Key`, and those of a si
 ```
 
 - Three plans (43, 56, 61 features) and all 61 features, in the plan file's order and words. The catalogue is `s04_entitlements/catalogue.py`; a test parses the plan file's tables and fails when the two differ in anything.
-- `fixed_limits` are the only numbers the file gives: two hints per question (S08 enforces it), three registered devices (S01 does), one active study session (not built).
+- `fixed_limits` are the only numbers the file gives: two hints per question (S08 enforces it), three registered devices (S01 does), one active study device (S01, `docs/api-auth.md`).
 
 ## 2. My plan: `GET /entitlements/me` (student)
 
