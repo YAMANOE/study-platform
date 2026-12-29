@@ -1,10 +1,11 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useId, useState } from "react"
 
 import { Arrow } from "@/components/book/arrow"
 import { Books } from "@/components/book/book-tile"
 import { EmptyPage } from "@/components/empty-page"
+import { LockIcon } from "@/components/locked"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Book, Lesson, PreparedPage } from "@/lib/api"
@@ -20,6 +21,7 @@ import {
   SEMESTERS,
   subjectsOf,
 } from "@/lib/library"
+import { booksLocked, myPlanQuery } from "@/lib/plan"
 import { placesQuery } from "@/lib/practice"
 import { usePageTitle } from "@/lib/use-page-title"
 import { westernDigits } from "@/lib/validation"
@@ -30,6 +32,7 @@ export const Route = createFileRoute("/_student/subjects_/$grade/$title")({
     const [books] = await Promise.all([
       queryClient.ensureQueryData(booksQuery),
       queryClient.fetchQuery(placesQuery),
+      queryClient.prefetchQuery(myPlanQuery),
     ])
     const own = subjectOf(books, params)?.books ?? []
     await Promise.all(
@@ -51,6 +54,8 @@ function SubjectPage() {
   const params = Route.useParams()
   const { data: books } = useSuspenseQuery(booksQuery)
   const { data: places } = useSuspenseQuery(placesQuery)
+  const { data: mine } = useQuery(myPlanQuery)
+  const locked = booksLocked(mine)
   const subject = subjectOf(books, params)
   usePageTitle(params.title)
   if (!subject)
@@ -79,7 +84,7 @@ function SubjectPage() {
         <h1 className="text-title">{subject.title}</h1>
       </div>
       <div className="mt-1.5">
-        <Books subject={subject} places={places}>
+        <Books subject={subject} places={places} locked={locked}>
           <p className="text-section">{GRADES[subject.grade]}</p>
         </Books>
       </div>
@@ -88,6 +93,7 @@ function SubjectPage() {
           <BookIndex
             key={book.id}
             book={book}
+            locked={locked}
             name={[
               `فهرس ${BOOK_KIND[book.kind]}`,
               several && SEMESTERS[book.semester],
@@ -102,7 +108,15 @@ function SubjectPage() {
 }
 
 /** The lessons known so far, under their units, in the order of the pages. */
-function BookIndex({ book, name }: { book: Book; name: string }) {
+function BookIndex({
+  book,
+  name,
+  locked,
+}: {
+  book: Book
+  name: string
+  locked: boolean
+}) {
   const { data: lessons } = useSuspenseQuery(lessonsQuery(book.id))
   const { data: pages } = useSuspenseQuery(pagesQuery(book.id))
   const heading = useId()
@@ -141,6 +155,8 @@ function BookIndex({ book, name }: { book: Book; name: string }) {
                 bookId={book.id}
                 lesson={lesson}
                 pages={pagesOf(lesson, pages)}
+                trial={lesson.first_page === book.trial_lesson?.first_page}
+                locked={locked}
               />
             ))}
           </ul>
@@ -154,9 +170,15 @@ function LessonRow({
   bookId,
   lesson,
   pages,
+  trial,
+  locked,
 }: {
   bookId: string
   lesson: Lesson
+  /** The subject's trial lesson, open to everyone (D238). */
+  trial: boolean
+  /** Whether only that one opens for this student. */
+  locked: boolean
   /** The ones of this lesson that can be opened. */
   pages: PreparedPage[]
 }) {
@@ -182,6 +204,17 @@ function LessonRow({
     <>
       <span className="text-subject">{title}</span>
       {about && <span className="text-meta text-ink-secondary">{about}</span>}
+      {trial && locked && (
+        <span className="text-meta font-bold text-correct">
+          الدرس التجريبي، مفتوح لك
+        </span>
+      )}
+      {!trial && locked && (
+        <span className="flex items-center gap-1 text-meta font-bold text-ink-secondary">
+          <LockIcon className="size-4.5" />
+          مقفل
+        </span>
+      )}
       {!lesson.prepared && (
         <span className="text-meta text-warning">
           {pages.length > 0

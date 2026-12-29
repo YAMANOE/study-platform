@@ -80,6 +80,35 @@ export const removeDeviceSchema = z.object({
   password: z.string().min(1, "اكتب كلمة المرور."),
 })
 
+const birthPart = z
+  .string()
+  .transform((value) => Number(westernDigits(value).trim() || Number.NaN))
+
+/** `YYYY-MM-DD` of a day there was, or `null`. */
+function realDay(year: number, month: number, day: number) {
+  const at = new Date(Date.UTC(year, month - 1, day))
+  const real =
+    year >= 1900 &&
+    at.getUTCMonth() === month - 1 &&
+    at.getUTCDate() === day &&
+    at.getTime() <= Date.now()
+  return real ? at.toISOString().slice(0, 10) : null
+}
+
+/** The birth date, asked for only from a student who consents alone (D246). */
+export const birthDateSchema = z
+  .object({ day: birthPart, month: birthPart, year: birthPart })
+  .transform(({ day, month, year }, context) => {
+    const birth_date = realDay(year, month, day)
+    if (birth_date) return { birth_date }
+    context.addIssue({
+      code: "custom",
+      path: ["day"],
+      message: "اكتب تاريخ ميلادك كاملًا بالأرقام: اليوم ثم الشهر ثم السنة.",
+    })
+    return z.NEVER
+  })
+
 /**
  * Why the server would not keep a sheet. `tooMuch` means the same sheet will be
  * refused every time, so something has to go from it first.

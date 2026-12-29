@@ -18,6 +18,7 @@ import {
   Reading,
   subjectColours,
 } from "@/lib/library"
+import { lockOf } from "@/lib/plan"
 import { savePlace } from "@/lib/practice"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
@@ -66,9 +67,11 @@ function BookRoute() {
   const { open, video, mathlab } = Route.useSearch()
   const router = useRouter()
   const navigate = Route.useNavigate()
-  const { data: page } = useSuspenseQuery(
-    bookPageQuery(bookId, Number(pageParam)),
-  )
+  const {
+    data: page,
+    error,
+    refetch,
+  } = useSuspenseQuery(bookPageQuery(bookId, Number(pageParam)))
   const { data: books } = useSuspenseQuery(booksQuery)
   const { data: lessons } = useSuspenseQuery(lessonsQuery(bookId))
   const { data: me } = useQuery(meQuery)
@@ -186,6 +189,9 @@ function BookRoute() {
   const endOf = here?.last_page === page.page ? here.first_page : undefined
   const sides = { bookId, page, pageCount: book?.page_count ?? 0, endOf }
 
+  // Read a moment ago and locked since: a plan ended, or consent was withdrawn.
+  if (lockOf(error)) return <BookError error={error} />
+
   return (
     <div className="flex flex-col">
       {activity && (
@@ -271,6 +277,7 @@ function BookRoute() {
           onOpen={openElement}
           onVideo={(id) => enter({ video: elementKey(id) })}
           onSheet={(id) => enter({ mathlab: elementKey(id) })}
+          onImageFailed={refetch}
         />
       </div>
       <nav

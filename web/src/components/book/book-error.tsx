@@ -1,13 +1,17 @@
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   type ErrorComponentProps,
   Link,
+  useParams,
   useRouter,
 } from "@tanstack/react-router"
 import { useEffect } from "react"
 
+import { Locked } from "@/components/locked"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api"
+import { lessonAt, lessonsQuery, lessonTitle } from "@/lib/library"
+import { type Lock, lockOf } from "@/lib/plan"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
 import { apiErrorMessage } from "@/lib/validation"
@@ -19,7 +23,31 @@ const MISSING: Record<string, [title: string, text: string] | undefined> = {
   lesson_not_found: ["هذا الدرس غير موجود", "اختر درسًا من فهرس الكتاب."],
 }
 
-export function BookError({ error }: ErrorComponentProps) {
+export function BookError({ error }: Pick<ErrorComponentProps, "error">) {
+  const lock = lockOf(error)
+  return lock ? <LockedLesson lock={lock} /> : <NotOpened error={error} />
+}
+
+/** The index is open to everyone, so a locked lesson can still be named. */
+function LockedLesson({ lock }: { lock: Lock }) {
+  const { bookId = "", page, first } = useParams({ strict: false })
+  const { data: lessons = [] } = useQuery(lessonsQuery(bookId))
+  const lesson = lessonAt(lessons, Number(page ?? first))
+  const title = lesson
+    ? `درس «${lessonTitle(lesson)}» مقفل`
+    : "هذه الصفحة مقفلة"
+  usePageTitle(title)
+  return (
+    <div className="flex flex-col gap-3 pt-4 lg:pt-0">
+      <Locked lock={lock} title={title} bookId={bookId} />
+      <Button asChild variant="quiet">
+        <Link to="/subjects">افتح موادي</Link>
+      </Button>
+    </div>
+  )
+}
+
+function NotOpened({ error }: Pick<ErrorComponentProps, "error">) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { status, code } =

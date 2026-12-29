@@ -32,6 +32,10 @@ class BookEdition(Base, TimestampMixin):
         CheckConstraint("grade IN (11, 12)", name="grade"),
         CheckConstraint("semester IN (1, 2)", name="semester"),
         CheckConstraint("page_count > 0", name="page_count"),
+        CheckConstraint(
+            "(trial_first_page IS NULL) = (trial_last_page IS NULL) AND trial_first_page <= trial_last_page",
+            name="trial_lesson",
+        ),
         {"schema": SCHEMA},
     )
 
@@ -44,6 +48,9 @@ class BookEdition(Base, TimestampMixin):
     page_count: Mapped[int]
     # Null until the ministry confirms which version each generation follows (D248, 01-Books.md).
     curriculum_version: Mapped[str | None] = mapped_column(String(CURRICULUM_VERSION_MAX_LENGTH), default=None)
+    trial_first_page: Mapped[int | None] = mapped_column(default=None)
+    """The sheets of the subject's trial lesson (D238), when it is in this book. The loader sets both."""
+    trial_last_page: Mapped[int | None] = mapped_column(default=None)
     version: Mapped[int] = mapped_column(default=1)
 
 

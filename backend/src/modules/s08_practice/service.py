@@ -388,6 +388,22 @@ async def list_archived_sheets(db: AsyncSession, student_id: uuid.UUID, activity
     )
 
 
+async def activity_of_archived(db: AsyncSession, student_id: uuid.UUID, archived_id: uuid.UUID) -> str:
+    """
+    Raises:
+        NoArchivedSheetError: The student has no such archived sheet.
+    """
+    activity_id: str | None = await db.scalar(
+        select(Sheet.activity_id)
+        .join(ArchivedSheet, ArchivedSheet.sheet_id == Sheet.id)
+        .where(ArchivedSheet.id == archived_id, Sheet.student_id == student_id)
+    )
+    if activity_id is None:
+        raise NoArchivedSheetError(f"no archived sheet {archived_id}")
+
+    return activity_id
+
+
 async def restore_sheet(
     db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: SheetRestore
 ) -> OperationResult:

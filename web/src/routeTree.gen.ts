@@ -10,19 +10,28 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as StudentRouteImport } from './routes/_student'
+import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as StudentIndexRouteImport } from './routes/_student/index'
 import { Route as StudentDevicesRouteImport } from './routes/_student/devices'
+import { Route as StudentPlanRouteImport } from './routes/_student/plan'
 import { Route as StudentProgressRouteImport } from './routes/_student/progress'
 import { Route as StudentSubjectsRouteImport } from './routes/_student/subjects'
+import { Route as ConsentWithdrawRouteImport } from './routes/consent_.withdraw'
 import { Route as DevMathlabRouteImport } from './routes/dev.mathlab'
+import { Route as StudentPlanConsentRouteImport } from './routes/_student/plan_.consent'
 import { Route as StudentBookBookIdPageRouteImport } from './routes/_student/book.$bookId.$page'
 import { Route as StudentSubjectsGradeTitleRouteImport } from './routes/_student/subjects_.$grade.$title'
 import { Route as StudentBookBookIdLessonFirstRouteImport } from './routes/_student/book.$bookId.lesson.$first'
 
 const StudentRoute = StudentRouteImport.update({
   id: '/_student',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConsentRoute = ConsentRouteImport.update({
+  id: '/consent',
+  path: '/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -45,6 +54,11 @@ const StudentDevicesRoute = StudentDevicesRouteImport.update({
   path: '/devices',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentPlanRoute = StudentPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => StudentRoute,
+} as any)
 const StudentProgressRoute = StudentProgressRouteImport.update({
   id: '/progress',
   path: '/progress',
@@ -55,10 +69,20 @@ const StudentSubjectsRoute = StudentSubjectsRouteImport.update({
   path: '/subjects',
   getParentRoute: () => StudentRoute,
 } as any)
+const ConsentWithdrawRoute = ConsentWithdrawRouteImport.update({
+  id: '/consent_/withdraw',
+  path: '/consent/withdraw',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevMathlabRoute = DevMathlabRouteImport.update({
   id: '/dev/mathlab',
   path: '/dev/mathlab',
   getParentRoute: () => rootRouteImport,
+} as any)
+const StudentPlanConsentRoute = StudentPlanConsentRouteImport.update({
+  id: '/plan_/consent',
+  path: '/plan/consent',
+  getParentRoute: () => StudentRoute,
 } as any)
 const StudentBookBookIdPageRoute = StudentBookBookIdPageRouteImport.update({
   id: '/book/$bookId/$page',
@@ -80,24 +104,32 @@ const StudentBookBookIdLessonFirstRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof StudentIndexRoute
+  '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/devices': typeof StudentDevicesRoute
+  '/plan': typeof StudentPlanRoute
   '/progress': typeof StudentProgressRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/consent/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
+  '/plan/consent': typeof StudentPlanConsentRoute
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/subjects/$grade/$title': typeof StudentSubjectsGradeTitleRoute
   '/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
 }
 export interface FileRoutesByTo {
+  '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/devices': typeof StudentDevicesRoute
+  '/plan': typeof StudentPlanRoute
   '/progress': typeof StudentProgressRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/consent/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
   '/': typeof StudentIndexRoute
+  '/plan/consent': typeof StudentPlanConsentRoute
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/subjects/$grade/$title': typeof StudentSubjectsGradeTitleRoute
   '/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
@@ -105,13 +137,17 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_student': typeof StudentRouteWithChildren
+  '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
   '/_student/devices': typeof StudentDevicesRoute
+  '/_student/plan': typeof StudentPlanRoute
   '/_student/progress': typeof StudentProgressRoute
   '/_student/subjects': typeof StudentSubjectsRoute
+  '/consent_/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
   '/_student/': typeof StudentIndexRoute
+  '/_student/plan_/consent': typeof StudentPlanConsentRoute
   '/_student/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/_student/subjects_/$grade/$title': typeof StudentSubjectsGradeTitleRoute
   '/_student/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
@@ -120,37 +156,49 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/consent'
     | '/login'
     | '/signup'
     | '/devices'
+    | '/plan'
     | '/progress'
     | '/subjects'
+    | '/consent/withdraw'
     | '/dev/mathlab'
+    | '/plan/consent'
     | '/book/$bookId/$page'
     | '/subjects/$grade/$title'
     | '/book/$bookId/lesson/$first'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/consent'
     | '/login'
     | '/signup'
     | '/devices'
+    | '/plan'
     | '/progress'
     | '/subjects'
+    | '/consent/withdraw'
     | '/dev/mathlab'
     | '/'
+    | '/plan/consent'
     | '/book/$bookId/$page'
     | '/subjects/$grade/$title'
     | '/book/$bookId/lesson/$first'
   id:
     | '__root__'
     | '/_student'
+    | '/consent'
     | '/login'
     | '/signup'
     | '/_student/devices'
+    | '/_student/plan'
     | '/_student/progress'
     | '/_student/subjects'
+    | '/consent_/withdraw'
     | '/dev/mathlab'
     | '/_student/'
+    | '/_student/plan_/consent'
     | '/_student/book/$bookId/$page'
     | '/_student/subjects_/$grade/$title'
     | '/_student/book/$bookId/lesson/$first'
@@ -158,8 +206,10 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   StudentRoute: typeof StudentRouteWithChildren
+  ConsentRoute: typeof ConsentRoute
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
+  ConsentWithdrawRoute: typeof ConsentWithdrawRoute
   DevMathlabRoute: typeof DevMathlabRoute
 }
 
@@ -170,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof StudentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/consent': {
+      id: '/consent'
+      path: '/consent'
+      fullPath: '/consent'
+      preLoaderRoute: typeof ConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -200,6 +257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentDevicesRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/plan': {
+      id: '/_student/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof StudentPlanRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/_student/progress': {
       id: '/_student/progress'
       path: '/progress'
@@ -214,12 +278,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentSubjectsRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/consent_/withdraw': {
+      id: '/consent_/withdraw'
+      path: '/consent/withdraw'
+      fullPath: '/consent/withdraw'
+      preLoaderRoute: typeof ConsentWithdrawRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dev/mathlab': {
       id: '/dev/mathlab'
       path: '/dev/mathlab'
       fullPath: '/dev/mathlab'
       preLoaderRoute: typeof DevMathlabRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_student/plan_/consent': {
+      id: '/_student/plan_/consent'
+      path: '/plan/consent'
+      fullPath: '/plan/consent'
+      preLoaderRoute: typeof StudentPlanConsentRouteImport
+      parentRoute: typeof StudentRoute
     }
     '/_student/book/$bookId/$page': {
       id: '/_student/book/$bookId/$page'
@@ -247,9 +325,11 @@ declare module '@tanstack/react-router' {
 
 interface StudentRouteChildren {
   StudentDevicesRoute: typeof StudentDevicesRoute
+  StudentPlanRoute: typeof StudentPlanRoute
   StudentProgressRoute: typeof StudentProgressRoute
   StudentSubjectsRoute: typeof StudentSubjectsRoute
   StudentIndexRoute: typeof StudentIndexRoute
+  StudentPlanConsentRoute: typeof StudentPlanConsentRoute
   StudentBookBookIdPageRoute: typeof StudentBookBookIdPageRoute
   StudentSubjectsGradeTitleRoute: typeof StudentSubjectsGradeTitleRoute
   StudentBookBookIdLessonFirstRoute: typeof StudentBookBookIdLessonFirstRoute
@@ -257,9 +337,11 @@ interface StudentRouteChildren {
 
 const StudentRouteChildren: StudentRouteChildren = {
   StudentDevicesRoute: StudentDevicesRoute,
+  StudentPlanRoute: StudentPlanRoute,
   StudentProgressRoute: StudentProgressRoute,
   StudentSubjectsRoute: StudentSubjectsRoute,
   StudentIndexRoute: StudentIndexRoute,
+  StudentPlanConsentRoute: StudentPlanConsentRoute,
   StudentBookBookIdPageRoute: StudentBookBookIdPageRoute,
   StudentSubjectsGradeTitleRoute: StudentSubjectsGradeTitleRoute,
   StudentBookBookIdLessonFirstRoute: StudentBookBookIdLessonFirstRoute,
@@ -270,8 +352,10 @@ const StudentRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   StudentRoute: StudentRouteWithChildren,
+  ConsentRoute: ConsentRoute,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
+  ConsentWithdrawRoute: ConsentWithdrawRoute,
   DevMathlabRoute: DevMathlabRoute,
 }
 export const routeTree = rootRouteImport

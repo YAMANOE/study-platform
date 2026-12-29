@@ -6,8 +6,9 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.s05_library.models import BookPage
+from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, Shelf, png, record
-from tests.integration.skeleton.test_students import register, sign_in
+from tests.integration.skeleton.test_students import sign_in
 
 LIBRARY = "/api/v1/library"
 PAGES = f"{LIBRARY}/books/{BOOK}/pages"
@@ -20,7 +21,7 @@ pytestmark = pytest.mark.usefixtures("fresh_login_lockout")
 async def student(client: AsyncClient, shelf: Shelf, db_session: AsyncSession) -> AsyncClient:
     """A signed-in student, with the three pages loaded."""
     await shelf.load(db_session)
-    await register(client)
+    await subscribed(client, db_session)
     await sign_in(client)
 
     return client
@@ -57,6 +58,7 @@ async def test_the_books(student: AsyncClient, db_session: AsyncSession):
         "pages_available": [10, 12],
         "pages_prepared": 3,
         "review_status": "unreviewed",
+        "trial_lesson": None,
     }
     assert (await student.get(f"{LIBRARY}/books")).json() == {"books": [expected]}
 
@@ -95,7 +97,7 @@ async def test_a_lesson_missing_a_page_is_not_prepared(client: AsyncClient, shel
     for page in (10, 11, 12):
         shelf.put(page, record(page, last=13))
     await shelf.load(db_session)
-    await register(client)
+    await subscribed(client, db_session)
     await sign_in(client)
 
     lesson = (await client.get(f"{LIBRARY}/books/{BOOK}/lessons")).json()["lessons"][0]

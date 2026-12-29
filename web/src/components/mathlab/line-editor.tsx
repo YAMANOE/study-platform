@@ -69,11 +69,14 @@ LETTERS.push(sign("θ", "ثيتا", "\\theta"))
 export default function LineEditor({
   line,
   blocked,
+  takeEarlyKeys,
   onDone,
   onCancel,
 }: {
   line: string
   blocked: boolean
+  /** The keys pressed before the field was here, once. */
+  takeEarlyKeys: () => string[]
   onDone: (line: string) => void
   onCancel: () => void
 }) {
@@ -110,6 +113,20 @@ export default function LineEditor({
     }
     node.addEventListener("keydown", keys, true)
     node.addEventListener("input", () => setTooLong(false))
+    // MathLive takes the keyboard in a timer after `focus()`, and says so with
+    // this event. Until then the keys still go to what had it before.
+    node.addEventListener(
+      "focusin",
+      () => {
+        for (const key of takeEarlyKeys()) {
+          if (key === "Enter") return done.current()
+          if (key === "Backspace") node.executeCommand("deleteBackward")
+          else
+            node.executeCommand(["typedText", key, { simulateKeystroke: true }])
+        }
+      },
+      { once: true },
+    )
     node.focus()
     field.current = node
     return () => node.remove()

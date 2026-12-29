@@ -1,7 +1,7 @@
 """What a student holds: activating a plan, revoking it, and reading it back."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -95,6 +95,26 @@ async def current_and_next(db: AsyncSession, student_id: uuid.UUID) -> tuple[Ent
     current = ahead.pop(0) if ahead and ahead[0].starts_at <= now else None
 
     return current, ahead[0] if ahead else None
+
+
+async def held_within(db: AsyncSession, student_id: uuid.UUID, feature: Feature, time: timedelta) -> bool:
+    """Whether a plan with this feature covers the student, or stopped doing so no longer ago than ``time``."""
+    now = datetime.now(UTC)
+    stopped = func.coalesce(Entitlement.revoked_at, Entitlement.ends_at)
+    found = await db.scalar(
+        select(Entitlement.id)
+        .where(
+            Entitlement.student_id == student_id,
+            Entitlement.plan.in_([plan.value for plan in Plan if plan.includes(feature.plan)]),
+            Entitlement.starts_at <= now,
+            # One that was revoked before it began never covered anyone.
+            stopped > Entitlement.starts_at,
+            stopped > now - time,
+        )
+        .limit(1)
+    )
+
+    return found is not None
 
 
 async def grant(db: AsyncSession, account_id: int, operation_id: uuid.UUID, asked: EntitlementGrant) -> OperationResult:

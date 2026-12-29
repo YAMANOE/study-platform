@@ -9,6 +9,13 @@ from ..common.schemas import EncodableText
 ReviewStatus = Literal["unreviewed", "reviewed"]
 
 
+class TrialLesson(BaseModel):
+    """The lesson of the subject that is open without a plan or consent (D238, D246)."""
+
+    first_page: int
+    last_page: int
+
+
 class BookRead(BaseModel):
     id: str
     title: str
@@ -21,6 +28,8 @@ class BookRead(BaseModel):
     pages_prepared: int
     """How many pages have a record."""
     review_status: ReviewStatus
+    trial_lesson: TrialLesson | None
+    """Null when the subject's trial lesson is in another book, or none is chosen yet."""
 
 
 class BookList(BaseModel):

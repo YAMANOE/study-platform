@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 
 import pytest
 from sqlalchemy import func, select, update
@@ -12,7 +13,7 @@ from src.modules.s05_library.ledger import LEDGER
 from src.modules.s05_library.load import LoadReport
 from src.modules.s05_library.models import BookEdition, BookPage
 from src.wiring.events import LEDGERS
-from tests.integration.library.conftest import BOOK, Shelf, png, record
+from tests.integration.library.conftest import BOOK, META, Shelf, png, record
 
 
 async def page_row(db: AsyncSession, page: int) -> BookPage:
@@ -188,3 +189,53 @@ async def test_two_loads_at_once_write_each_page_once(shelf: Shelf, test_db_engi
     assert sorted(report.pages_added for report in reports) == [0, 3]
     async with sessions() as db:
         assert len(await events(db)) == 4
+
+
+# --- the trial lesson (D238) ----------------------------------------------------------------------------------------
+
+
+async def trial(db: AsyncSession) -> tuple[int | None, int | None, int]:
+    book = await db.get_one(BookEdition, BOOK, populate_existing=True)
+    return book.trial_first_page, book.trial_last_page, book.version
+
+
+async def test_the_trial_lesson_is_set_kept_moved_and_taken_away(shelf: Shelf, db_session: AsyncSession):
+    await shelf.load(db_session)
+    assert await trial(db_session) == (None, None, 1)
+
+    shelf.describe(trial_lesson=10)
+    await shelf.load(db_session)
+    assert await trial(db_session) == (10, 12, 2)
+
+    # A list that says nothing about it leaves it, and its end follows the pages.
+    shelf.describe()
+    await shelf.load(db_session)
+    assert await trial(db_session) == (10, 12, 2)
+    for page in (10, 11, 12):
+        shelf.put(page, record(page, last=13))
+    await shelf.load(db_session)
+    assert await trial(db_session) == (10, 13, 3)
+
+    shelf.describe(trial_lesson=None)
+    await shelf.load(db_session)
+    assert await trial(db_session) == (None, None, 4)
+    assert [event for event in await events(db_session) if event[0] == "BookPublished"] == [
+        ("BookPublished", BOOK, version) for version in (1, 2, 3, 4)
+    ]
+
+
+async def test_a_trial_lesson_must_be_a_loaded_lesson_and_the_only_one_of_its_subject(shelf: Shelf, db_session: AsyncSession):
+    shelf.describe(trial_lesson=11)
+    with pytest.raises(LoadError, match="no loaded lesson starts on page 11"):
+        await shelf.load(db_session)
+    assert await db_session.get(BookEdition, BOOK) is None
+
+    shelf.describe(trial_lesson=10)
+    await shelf.load(db_session)
+    workbook = {**META, "id": "TEST_WB1", "kind": "workbook", "trial_lesson": 10}
+    shelf.book_meta.write_text(json.dumps([META, workbook]))
+    other = json.loads(json.dumps(record(10)).replace(BOOK, "TEST_WB1"))
+    (shelf.records / "TEST_WB1-p010.json").write_text(json.dumps(other))
+    (shelf.pages / "TEST_WB1-p010.png").write_bytes(png())
+    with pytest.raises(LoadError, match="one trial lesson"):
+        await shelf.load(db_session)

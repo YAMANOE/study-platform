@@ -1,6 +1,6 @@
 # Entitlements and consent contract (S04, S01)
 
-Status: built, 2026-12-29. Exercised with HTTP calls on a real server (database of its own, sessions in memory) and by automated tests. No existing endpoint is guarded yet: section 7 lists which should be, and by what.
+Status: built, 2026-12-29. Exercised with HTTP calls on a real server (database of its own, sessions in memory) and by automated tests. The study endpoints are guarded since later the same day: section 7.
 
 Source: `docs/plan/Student-Plans-AR.md` (the 61 features), D193, D194, D251 (plans), D196 (periods), D207 (repeated and late activation), D245 (quotas come from the price; no sale before it), D246 and D238 (consent, trial lesson), and the D200 table (S04 owns subscription cycles, the source of coverage and each service's balance; S01 owns the account).
 
@@ -78,7 +78,7 @@ Before consent only the trial lesson is open, whatever plan the student holds.
 | `POST /consents/` | `{"token", "text_version", "agreed": true}` | 201 `{"given_at", "withdrawal_link"}` |
 | `POST /consents/withdraw` | `{"token"}` from the withdrawal link | 200 `{"withdrawn_at"}` |
 
-- Links are `FRONTEND_URL/consent#TOKEN` and `FRONTEND_URL/consent/withdraw#TOKEN`. The web has neither page yet. The token is after `#`, which a browser does not send, so it stays out of server logs: the page reads it and posts it.
+- Links are `FRONTEND_URL/consent#TOKEN` and `FRONTEND_URL/consent/withdraw#TOKEN`. The token is after `#`, which a browser does not send, so it stays out of server logs: the page reads it and posts it.
 - A link works once, for 24 hours. Opening it does not use it. Several may be open; consenting through one closes the others.
 - The withdrawal link has no end date and is shown to the guardian once, to keep. It withdraws that one consent and no later one. If it is lost, the student's own withdrawal is the other way. Changing `SECRET_KEY` breaks every link.
 - The stored consent keeps the time and the exact text. `text_version` must be the one shown, so nobody agrees to a wording they did not read.
@@ -112,8 +112,9 @@ It needs a signed-in student and answers 403 with one of these, checked in this 
   @router.get("/books/{book_id}/pages/{page}", dependencies=[require_feature("book.full_page", trial_lesson=is_trial_page)])
   ```
 
-  No lesson is marked as a trial lesson today, so `is_trial_page` does not exist yet.
-- Inside a service: `await check_feature(db, student_id, "book.search")`. It writes nothing.
+  The library's own are in `s05_library/trial.py`.
+- `after_end=` keeps a feature open for a time after a plan that had it: `ENDED_LONG_AGO` for reading the student's own work, `LAST_SAVE` (one day) for what was on the screen. It never replaces consent.
+- Where the activity is in the body: `await check_feature(db, student_id, "book.search")`, with the same two options. It writes nothing.
 - Import only `access` and `usage` from S04. The boundary test refuses its `models` and `ledger`.
 
 ### A service that costs money on each use
@@ -140,24 +141,53 @@ await confirm_usage(db, held.id)
 
 S04: `EntitlementActivated`, `EntitlementRevoked` (the entitlement's id), `UsageReserved`, `UsageConfirmed`, `UsageReleased` (the reservation's id). S01: `ConsentLinkCreated`, `ConsentGiven`, `ConsentWithdrawn`. Nobody receives them yet. A period that ends by itself sends no event.
 
-## 7. Existing endpoints to guard
+## 7. The guarded endpoints
 
-Not wired. The keys are from the plan file; all of these are in Basic.
+Wired. All the keys are in Basic, so any plan opens all of these.
 
-| Endpoint | Feature key | Trial lesson |
+| Endpoint | Feature key | When a plan ends |
 |---|---|---|
-| `GET /library/books`, `/library/books/{book}/lessons`, `/library/books/{book}/pages` | `book.library` | leave open: a student without a plan needs the lists to find the trial lesson |
-| `GET /library/books/{book}/pages/{page}` and `…/image` | `book.full_page` | yes |
-| `GET /library/explanation` | `video.recorded` | yes |
-| `PUT /practice/explanation-position` (and `GET`) | `video.board_sync` | yes |
-| `PUT /practice/sheet`, `POST /practice/sheet/new` | `mathlab.sheet` | yes |
-| `GET /practice/sheet`, `/practice/sheet/archived`, `/practice/sheet/rejected-copies/{id}`, `POST /practice/sheet/restore` | `mathlab.draft` | yes |
-| `GET /practice/hints`, `POST /practice/hints/open` | `practice.hints` | yes |
-| `POST /practice/solutions/opened` | `mathlab.approved_answer` | yes |
-| `GET /practice/lesson-work` | `book.lesson_end` | yes |
-| `GET /practice/book-places`, `PUT /practice/book-place` | `book.saved_place` | yes |
+| `GET /library/books/{book}/pages/{page}` and `…/image` | `book.full_page` | locked |
+| `GET /library/explanation` | `video.recorded` | locked |
+| `PUT /practice/explanation-position` | `video.board_sync` | locked |
+| `PUT /practice/sheet` | `mathlab.sheet` | a sheet saved before: always saved. A first save: for one day |
+| `POST /practice/sheet/new` | `mathlab.sheet` | locked |
+| `POST /practice/sheet/restore` | `mathlab.draft` | locked |
+| `POST /practice/hints/open` | `practice.hints` | locked |
+| `POST /practice/solutions/opened` | `mathlab.approved_answer` | locked |
+| `PUT /practice/book-place` | `book.saved_place` | locked |
+| `GET /practice/explanation-position` | `video.board_sync` | open |
+| `GET /practice/sheet`, `…/archived`, `…/rejected-copies/{id}` | `mathlab.draft` | open |
+| `GET /practice/hints` | `practice.hints` | open |
+| `GET /practice/lesson-work` | `book.lesson_end` | open |
 
+- "Open" is D196: what the student did is kept and can be read. It needs a plan that once covered them, so it opens nothing to a student who never had one.
+- None of that outlives consent. Once it is withdrawn, only the trial lesson answers, and a save on an open sheet is refused with 403 `consent_required` (D246). The web keeps the work on the screen and says why.
+- **Never guarded:** the lists `GET /library/books`, `…/lessons` and `…/pages`, and `GET /practice/book-places`, because «موادي» is where a student finds the trial lesson; and the account, recovery, devices, consent and support (D157 to D162, D198).
+- A page with no record answers 404 before anything is said about a plan, because no plan would open it.
 - The page answer carries the solutions (`mathlab.approved_answer`) with it. Both keys are in Basic, so one guard is enough today.
-- D196 keeps drafts and progress when a plan ends and stops only new paid work. So leave the `GET` routes of a student's own work open after a plan ends, and do not let the guard refuse the last save of a sheet that is open on the screen.
-- Wiring these locks out every existing student at once, the test accounts too: none has consent or a plan.
-- **Never guard** the account, recovery, devices, consent, support and payment complaints, although `rights.*` are rows of the Basic column: a student without a plan needs them (D157 to D162, D198).
+
+**The trial lesson** is S05's data, set by the loader (`docs/api-library.md`). `s05_library/trial.py` answers whether a page, an activity or a lesson is in it, and each route passes that answer to S04. Every guarded endpoint above is open in it.
+
+## 8. A plan for a student, from the command line
+
+For local use and tests, from `backend/`, with the settings of the API it is meant for:
+
+```
+POSTGRES_DB=platform_night uv run python scripts/grant_plan.py STUDENT basic --by local_staff [--days 30]
+POSTGRES_DB=platform_night uv run python scripts/grant_plan.py STUDENT none --by local_staff
+```
+
+- It is the grant of section 3, with its rules, events and record of who did it. `none` revokes the plan in force. `--by` names an account that holds `entitlement.grant` or `entitlement.revoke`.
+- It gives no consent, and a plan opens nothing without one. For a test student, use «أتممت 18 سنة؟ وافق بنفسك» on `/plan/consent`.
+- Where there is no staff account, `scripts/create_first_superuser.py` makes the first one.
+
+## 9. The web
+
+| Address | For |
+|---|---|
+| `/plan` | «باقتي»: the plan and its period, the counted allowances, what it opens, and the three plans without a price |
+| `/plan/consent` | the student's link, the adult's own consent, and withdrawal |
+| `/consent#TOKEN`, `/consent/withdraw#TOKEN` | the guardian, without an account |
+
+A 403 with one of the four codes is shown as a lock with the API's `message` and one next step (`web/src/components/locked.tsx`), never as an error. `FRONTEND_URL` must be the address the web is served at, or the links lead elsewhere.

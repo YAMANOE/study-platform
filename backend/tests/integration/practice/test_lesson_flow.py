@@ -12,9 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.modules.s05_library.load import load
 from src.modules.s08_practice.ledger import LEDGER
 from src.modules.s08_practice.models import HelpOpening
+from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, META, Shelf, png, record, shelf  # noqa: F401
 from tests.integration.practice.test_api import Student, position, said, sheet
-from tests.integration.skeleton.test_students import register, sign_in
+from tests.integration.skeleton.test_students import sign_in
 
 PRACTICE = "/api/v1/practice"
 HINTS, OPEN = f"{PRACTICE}/hints", f"{PRACTICE}/hints/open"
@@ -53,13 +54,13 @@ async def fill(shelf: Shelf, db: AsyncSession, second_hint: str = "تلميح ث
 @pytest.fixture
 async def student(client: AsyncClient, shelf: Shelf, db_session: AsyncSession) -> Student:  # noqa: F811
     await fill(shelf, db_session)
-    await register(client)
+    await subscribed(client, db_session)
 
     return Student(client, await sign_in(client))
 
 
-async def another(student: Student) -> Student:
-    await register(student.client, username="other_1")
+async def another(student: Student, db: AsyncSession) -> Student:
+    await subscribed(student.client, db, "other_1")
     return Student(student.client, await sign_in(student.client, username="other_1"))
 
 
@@ -150,7 +151,7 @@ async def test_a_question_without_a_solution_records_nothing(student: Student, d
 # --- places -------------------------------------------------------------------------------------------------------
 
 
-async def test_each_book_keeps_its_own_place(student: Student):
+async def test_each_book_keeps_its_own_place(student: Student, db_session: AsyncSession):
     assert (await student.client.get(PLACES)).json() == {"places": []}
 
     await student.put(PLACE, {"book_id": BOOK, "page": 10})
@@ -172,7 +173,7 @@ async def test_each_book_keeps_its_own_place(student: Student):
     assert listed[0] == place
     assert [(one["book_id"], one["page"], one["lesson_name"]) for one in listed] == [(BOOK, 11, "درس"), (WORKBOOK, 5, None)]
 
-    assert (await (await another(student)).client.get(PLACES)).json() == {"places": []}
+    assert (await (await another(student, db_session)).client.get(PLACES)).json() == {"places": []}
 
 
 @pytest.mark.parametrize(
@@ -203,7 +204,7 @@ async def work_of(student: Student) -> dict[str, dict[str, Any]]:
     return {one["activity_id"]: one for one in answer.json()["activities"]}
 
 
-async def test_the_work_of_a_lesson_is_what_was_recorded(student: Student):
+async def test_the_work_of_a_lesson_is_what_was_recorded(student: Student, db_session: AsyncSession):
     fresh = await work_of(student)
     assert list(fresh) == [f"{BOOK}/p{page:03d}/{key}" for page in (10, 11, 12) for key in ("ex1", "q1")]
     nothing = {"explanation": None, "hints_opened": 0, "solution_opened": False, "sheet_written": False}
@@ -240,7 +241,7 @@ async def test_the_work_of_a_lesson_is_what_was_recorded(student: Student):
     await student.post(f"{PRACTICE}/sheet/new", {"activity_id": QUESTION})
     assert (await work_of(student))[QUESTION]["sheet_written"] is True
 
-    assert await work_of(await another(student)) == fresh
+    assert await work_of(await another(student, db_session)) == fresh
 
 
 async def test_an_explanation_watched_to_its_end_stays_finished(student: Student):
@@ -312,7 +313,7 @@ async def test_activities_are_named_and_counted_as_on_the_page(
     page["relations"].append({"type": "continues_on_next_page", "source": f"{prefix}/ex1", "target": f"{BOOK}/p011/ex1"})
     shelf.put(10, page)
     await fill(shelf, db_session)
-    await register(client)
+    await subscribed(client, db_session)
     student = Student(client, await sign_in(client))
 
     activities = await work_of(student)

@@ -26,6 +26,8 @@ POSTGRES_DB=platform_night uv run python -m src.modules.s05_library.load --recor
 
 All paths start with `/api/v1`. Every call needs a signed-in student session (cookie), as in `docs/api-auth.md`. All calls here are reads, so no CSRF header and no operation id.
 
+The lists are open to every student. A page, its image and an explanation need consent and a plan, except in the trial lesson: 403 with a code and an Arabic `message` (`docs/api-entitlements.md`, sections 5 and 7).
+
 Decisions behind it: D45 (the original page is kept untouched; the student reads it with an interaction layer on top), D179 (whole page shown), D14 (student book and workbook are separate books with their own numbering), D123 (faint watermark with an account code), D244 (content a teacher has not reviewed is marked).
 
 ## `GET /library/books`
@@ -40,7 +42,8 @@ Decisions behind it: D45 (the original page is kept untouched; the student reads
   "page_count": 198,
   "pages_available": [103, 120],
   "pages_prepared": 18,
-  "review_status": "unreviewed"
+  "review_status": "unreviewed",
+  "trial_lesson": {"first_page": 103, "last_page": 120}
 }]}
 ```
 
@@ -49,6 +52,13 @@ Decisions behind it: D45 (the original page is kept untouched; the student reads
 - `pages_prepared`: how many pages have a record, to say plainly how much of the book is there.
 - Only books with at least one prepared page are listed, whatever the student's own grade.
 - `review_status`: `unreviewed` (read by one reader, no teacher yet), `reviewed` (every prepared page of the book is reviewed). Everything is `unreviewed` today. The web shows a visible note on unreviewed content.
+- `trial_lesson`: the lesson of the subject that opens without a plan or consent (D238, D246), or null when it is in another book or not chosen yet.
+
+### Choosing the trial lesson
+
+In the loader's book list, `"trial_lesson": 103` on a book names the sheet the lesson starts on. The loader works out where it ends. Left out, the book keeps the one it has; `null` takes the mark away. A page no loaded lesson starts on is refused, and so is a second one in the same subject (same title and grade).
+
+**The plan names no lesson: the owners must choose one for each subject.** In the local database only, the chain rule lesson is marked as a stand-in. Its list is `/home/claude/work/run/trial/book-meta-trial.json`.
 
 ## `GET /library/books/{book_id}/lessons`
 

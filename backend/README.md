@@ -30,6 +30,12 @@ again changes nothing. A changed page replaces the old one, gets the next versio
 stops the whole load. `--solutions` takes a JSON object from question id to its solution (`docs/api-practice.md`, section 4);
 a solution whose content changed replaces the old one and gets the next version number. `--hints` takes a JSON object from question id to its two hints, with the same rules (section 5 there). This stands in for the approved release of S07, which does not exist yet.
 
+`"trial_lesson": PAGE` on a book marks its subject's trial lesson (`docs/api-library.md`).
+
+## Give a student a plan
+
+`uv run python scripts/grant_plan.py STUDENT basic --by STAFF` (`docs/api-entitlements.md`, section 8). Without a plan and consent only the trial lesson opens.
+
 ## Test
 
 ```

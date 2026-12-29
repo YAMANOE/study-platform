@@ -6,6 +6,8 @@ Source decisions: D253 (the owner's ruling of 29 Dec 2026 on the book page), D97
 
 All paths start with `/api/v1`. A signed-in student session is required. Writes need `X-CSRF-Token` and `Idempotency-Key`, as in `docs/api-auth.md`. Errors have the same shape too; the fields an error adds are named below. Not signed in is 401 without a `code`.
 
+Everything here but `GET /practice/book-places` needs consent and a plan, except in the trial lesson: 403 with a code and an Arabic `message`. What still answers after a plan ends is in `docs/api-entitlements.md`, section 7.
+
 An "activity" is a tappable unit on a book page: a solved example (or one of its numbered questions) or an unsolved question. Its id is the page element id, for example `MT12_SE1/p104/ex1.q1`. Because ids contain `/`, they travel as a query parameter, never in the path. Only `example` and `question` elements are activities: any other id answers 404 `activity_not_found`, and an id of the wrong shape answers 422.
 
 An activity that runs onto the next page has an id on each page. Every endpoint accepts either one, and the `activity_id` in an answer is always the id on the page where it starts, so the student has one position and one sheet whichever page they open it from. Compare with the `activity_id` in the answer, not with the one you sent.
@@ -121,7 +123,7 @@ The list, the last one put away first:
 - It carries no strokes, because every sheet can be 2 MiB. An empty list when there are none.
 - `saved_at` is the last save of that work, `archived_at` the last time it was put away, `restored_at` the last time it was brought back, or null.
 - A restored sheet stays in the list. While `restored_at` is not earlier than `archived_at` the student is going on from it. Work put away again unchanged is the same entry with a new `archived_at`; changed work is an entry of its own.
-- The web offers the last one put away that the student is not going on from, «ارجع لحلّي السابق». When there are more, «كل أوراقي السابقة» lists them all by day and time of their last save, and any of them can be opened. Two saved within the same minute look alike in that list.
+- The web offers the last one put away that the student is not going on from, «ارجع لحلّي السابق». When there are more, «كل أوراقي السابقة» lists them all by day and time of their last save, and any of them can be opened. Those saved within the same minute are numbered too, «(1)» for the oldest.
 - No limit on how many are kept.
 
 Events: `SheetCleared` and `SheetRestored`, with the sheet's id and its new revision.

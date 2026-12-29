@@ -7,12 +7,14 @@ from ...infrastructure.config.settings import settings
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.pagination import MAX_INTEGER_ID
 from ..s01_identity.student.routes import get_current_student
-from . import explanation, service
+from ..s04_entitlements.access import require_feature
+from . import explanation, service, trial
 from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
 from .schemas import BookList, ExplanationRead, LessonList, PageRead, PreparedPageList
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 NO_BOOK: dict[int | str, dict[str, Any]] = {404: {"description": "No such book"}}
+LOCKED: dict[int | str, dict[str, Any]] = {403: {"description": "Not in the student's plan, or no consent yet"}}
 NO_PAGE: dict[int | str, dict[str, Any]] = {404: {"description": "No such book, or no record for this page"}}
 
 router = APIRouter(tags=["Library"], dependencies=[Depends(get_current_student)], responses=UNAUTHENTICATED)
@@ -32,6 +34,18 @@ ActivityIdQuery = Annotated[
 ]
 
 
+async def _trial_page(book_id: BookIdDep, page: PageDep, db: AsyncSessionDep) -> bool:
+    return await trial.is_trial_page(db, book_id, page)
+
+
+async def _trial_activity(activity_id: ActivityIdQuery, db: AsyncSessionDep) -> bool:
+    return await trial.are_trial_activities(db, [activity_id])
+
+
+FULL_PAGE = require_feature("book.full_page", trial_lesson=_trial_page)
+
+
+# The lists stay open to every student: a student without a plan finds the trial lesson in them (D238).
 @router.get("/books", summary="List the books")
 async def list_books(db: AsyncSessionDep) -> BookList:
     """The books with at least one prepared page."""
@@ -50,7 +64,13 @@ async def list_pages(book_id: BookIdDep, db: AsyncSessionDep) -> PreparedPageLis
     return await service.list_pages(db, book_id)
 
 
-@router.get("/books/{book_id}/pages/{page}", summary="Read a page", responses=NO_PAGE, response_model_exclude_unset=True)
+@router.get(
+    "/books/{book_id}/pages/{page}",
+    summary="Read a page",
+    responses={**NO_PAGE, **LOCKED},
+    response_model_exclude_unset=True,
+    dependencies=[FULL_PAGE],
+)
 async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep) -> PageRead:
     """The page's elements and relations. The words are the book's own; the image is at ``image_url``."""
     image_url = str(request.app.url_path_for("read_page_image", book_id=book_id, page=page))
@@ -62,7 +82,13 @@ async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: Asy
     "/books/{book_id}/pages/{page}/image",
     summary="Read a page's original image",
     response_class=FileResponse,
-    responses={**NO_PAGE, 200: {"content": {"image/png": {}}}, 304: {"description": "The browser's copy is current"}},
+    responses={
+        **NO_PAGE,
+        **LOCKED,
+        200: {"content": {"image/png": {}}},
+        304: {"description": "The browser's copy is current"},
+    },
+    dependencies=[FULL_PAGE],
 )
 async def read_page_image(book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep) -> Response:
     """The original page, untouched (D45)."""
@@ -80,7 +106,10 @@ async def read_page_image(book_id: BookIdDep, page: PageDep, request: Request, d
 
 
 @router.get(
-    "/explanation", summary="Read an activity's explanation", responses={404: {"description": "No such example or question"}}
+    "/explanation",
+    summary="Read an activity's explanation",
+    responses={**LOCKED, 404: {"description": "No such example or question"}},
+    dependencies=[require_feature("video.recorded", trial_lesson=_trial_activity)],
 )
 async def read_explanation(activity_id: ActivityIdQuery, db: AsyncSessionDep) -> ExplanationRead:
     """What the full-screen player shows. Today a board draft: the book's printed steps with made-up times, no voice."""

@@ -6,6 +6,9 @@ It stands in for the approved release S07 will send (D200) until S07 exists, so 
 ``unreviewed``. ``FILE`` is a JSON list with one ``BookMeta`` per book. The image of a page is
 ``BOOK-pNNN.png`` in the pages directory, as ``tools/extract_pages.py`` names it.
 
+``trial_lesson`` in a ``BookMeta`` names the subject's trial lesson (D238) by the sheet it starts on. Left out, the book
+keeps the one it has; ``null`` takes the mark away. Which lesson it is, is the owners' choice.
+
 The solutions file is optional: a JSON object from question id to ``schemas.Solution``. A question it does not name keeps
 the solution it has.
 
@@ -55,6 +58,7 @@ from .explanation import start_of_activity
 from .ledger import LEDGER
 from .models import BookEdition, BookPage, QuestionSolution
 from .schemas import Solution
+from .service import list_lessons
 from .storage import PageImage, read_png, store_image
 
 
@@ -71,6 +75,11 @@ class BookMeta(BaseModel):
     page_count: Annotated[int, Field(ge=1)]
     source_file_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     curriculum_version: Annotated[str | None, Field(min_length=1, max_length=CURRICULUM_VERSION_MAX_LENGTH)] = None
+    trial_lesson: Annotated[int | None, Field(ge=1)] = None
+
+    def columns(self) -> dict[str, Any]:
+        """What is stored as it stands. The trial lesson is looked up in the pages first."""
+        return self.model_dump(exclude={"trial_lesson"})
 
 
 @dataclass
@@ -205,6 +214,8 @@ async def load(
         for page in read:
             await _write_page(db, page, report)
         await db.flush()
+        for book_id in sorted({page.book_id for page in read}):
+            await _mark_trial_lesson(db, books[book_id])
         for question_id, solution in solved.items():
             await _write_solution(db, question_id, solution, report)
         await _write_hints(db, hinted, report)
@@ -219,13 +230,13 @@ async def load(
 async def _write_book(db: AsyncSession, meta: BookMeta, report: LoadReport) -> None:
     book = await db.get(BookEdition, meta.id)
     if book is None:
-        book = BookEdition(**meta.model_dump())
+        book = BookEdition(**meta.columns())
         db.add(book)
         report.books_added += 1
     elif book.source_file_hash != meta.source_file_hash:
         raise LoadError(f"{meta.id} was loaded from another file: a new edition needs an id of its own (D45)")
     else:
-        changed = {name: value for name, value in meta.model_dump().items() if getattr(book, name) != value}
+        changed = {name: value for name, value in meta.columns().items() if getattr(book, name) != value}
         if not changed:
             report.books_unchanged += 1
             return
@@ -235,6 +246,37 @@ async def _write_book(db: AsyncSession, meta: BookMeta, report: LoadReport) -> N
         book.updated_at = datetime.now(UTC)
         report.books_changed += 1
 
+    await record_event(db, LEDGER, BOOK_PUBLISHED, record_id=book.id, record_version=book.version)
+
+
+async def _mark_trial_lesson(db: AsyncSession, meta: BookMeta) -> None:
+    """Store which sheets the trial lesson runs over, as the pages loaded so far say."""
+    book = await db.get_one(BookEdition, meta.id)
+    first = meta.trial_lesson if "trial_lesson" in meta.model_fields_set else book.trial_first_page
+    last = None
+    if first is not None:
+        lessons = (await list_lessons(db, meta.id)).lessons
+        last = next((lesson.last_page for lesson in lessons if lesson.first_page == first), None)
+        if last is None:
+            raise LoadError(f"the trial lesson of {meta.id}: no loaded lesson starts on page {first}")
+        other = await db.scalar(
+            select(BookEdition.id).where(
+                BookEdition.grade == book.grade,
+                BookEdition.title == book.title,
+                BookEdition.id != book.id,
+                BookEdition.trial_first_page.is_not(None),
+            )
+        )
+        if other is not None:
+            raise LoadError(f"{meta.id} and {other} are one subject, which has one trial lesson (D238)")
+
+    if (book.trial_first_page, book.trial_last_page) == (first, last):
+        return
+
+    book.trial_first_page, book.trial_last_page = first, last
+    book.version += 1
+    book.updated_at = datetime.now(UTC)
+    await db.flush()
     await record_event(db, LEDGER, BOOK_PUBLISHED, record_id=book.id, record_version=book.version)
 
 

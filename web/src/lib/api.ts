@@ -1,6 +1,6 @@
 /**
- * The whole API layer. Contracts: docs/api-auth.md, docs/api-library.md and
- * docs/api-practice.md.
+ * The whole API layer. Contracts: docs/api-auth.md, docs/api-library.md,
+ * docs/api-practice.md and docs/api-entitlements.md.
  * The session lives in an HttpOnly cookie; nothing is kept in localStorage.
  */
 const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")
@@ -50,6 +50,8 @@ export type Book = {
   pages_available: [number, number]
   pages_prepared: number
   review_status: ReviewStatus
+  /** Open without a plan or consent, when the subject's is in this book. */
+  trial_lesson: { first_page: number; last_page: number } | null
 }
 
 export type PreparedPage = {
@@ -226,6 +228,71 @@ export type ActivityWork = {
   hints_opened: number
   solution_opened: boolean
   sheet_written: boolean
+}
+
+export type PlanKey = "basic" | "plus" | "pro"
+export type Feature = {
+  key: string
+  section: string
+  title: string
+  /** The plans that have it, the lowest first. */
+  plans: PlanKey[]
+}
+export type PlanCatalogue = {
+  plans: {
+    key: PlanKey
+    title: string
+    feature_count: number
+    /** How many of them the plan before it does not have. */
+    added_count: number
+  }[]
+  features: Feature[]
+}
+
+export type PlanPeriod = {
+  plan: PlanKey
+  title: string
+  starts_at: string
+  ends_at: string
+}
+export type Allowance = {
+  unit: "image" | "reply" | "review" | "minute" | "page"
+  /** Null until the number is decided. Use is counted all the same. */
+  limit: number | null
+  used: number
+  remaining: number | null
+  near_limit: boolean
+}
+export type MyPlan = {
+  current: PlanPeriod | null
+  next: PlanPeriod | null
+  consented: boolean
+  features: (Feature & {
+    open: boolean
+    locked_by: string | null
+    allowance: Allowance | null
+  })[]
+}
+
+export type ConsentStatus = {
+  in_force: boolean
+  /** The last one given, withdrawn or not. */
+  consent: {
+    kind: "guardian" | "self"
+    given_at: string
+    text: string
+    withdrawn_at: string | null
+  } | null
+  /** What a student of 18 or more agrees to alone. */
+  adult_text: string
+  text_version: string
+}
+/** What the guardian reads before agreeing. */
+export type GuardianPage = {
+  student_name: string
+  text: string
+  text_version: string
+  expires_at: string
 }
 
 /** `status` is 0 when no answer arrived at all. */
@@ -422,6 +489,72 @@ export async function getLessonWork(bookId: string, firstPage: number) {
   const book = encodeURIComponent(bookId)
   const path = `/practice/lesson-work?book=${book}&first_page=${firstPage}`
   return (await request<{ activities: ActivityWork[] }>(path)).activities
+}
+
+export function getPlans() {
+  return request<PlanCatalogue>("/entitlements/plans")
+}
+
+export function getMyPlan() {
+  return request<MyPlan>("/entitlements/me")
+}
+
+export function getConsent() {
+  return request<ConsentStatus>("/students/me/consent")
+}
+
+/** The student sends it. The platform sends nothing (D246). */
+export function createConsentLink(operationId: string) {
+  const path = "/students/me/consent/link"
+  return write<{ link: string; expires_at: string }>(
+    "POST",
+    path,
+    "null",
+    operationId,
+  )
+}
+
+export function consentAsAdult(
+  data: { birth_date: string; text_version: string },
+  operationId: string,
+) {
+  const body = JSON.stringify({ ...data, agreed: true })
+  return write("POST", "/students/me/consent", body, operationId)
+}
+
+export function withdrawConsent(operationId: string) {
+  return write("POST", "/students/me/consent/withdraw", "null", operationId)
+}
+
+/** The guardian has no account: the token of the link is all they send. */
+function fromLink<T>(path: string, body: object, operationId?: string) {
+  return request<T>(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(operationId && { "Idempotency-Key": operationId }),
+    },
+    body: JSON.stringify(body),
+  })
+}
+
+export function openConsentLink(token: string) {
+  return fromLink<GuardianPage>("/consents/open", { token })
+}
+
+export function consentAsGuardian(
+  data: { token: string; text_version: string },
+  operationId: string,
+) {
+  return fromLink<{ given_at: string; withdrawal_link: string }>(
+    "/consents/",
+    { ...data, agreed: true },
+    operationId,
+  )
+}
+
+export function withdrawAsGuardian(token: string, operationId: string) {
+  return fromLink("/consents/withdraw", { token }, operationId)
 }
 
 /** Registers this browser. The server recognises it by a cookie. */

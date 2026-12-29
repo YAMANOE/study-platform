@@ -1,7 +1,8 @@
-// A stand-in for the backend, following docs/api-auth.md, docs/api-library.md
-// and docs/api-practice.md. In memory, for tests and for working on the front end
+// A stand-in for the backend, following docs/api-auth.md, docs/api-library.md,
+// docs/api-practice.md and docs/api-entitlements.md. In memory, for tests and for working on the front end
 // alone. Never deploy it.
 import { randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 
 import {
@@ -14,6 +15,11 @@ import {
   pageImage,
   preparedPages,
 } from "./synthetic-book.mjs"
+
+/** The answer of the real `GET /entitlements/plans`, as it came. */
+const catalogue = JSON.parse(
+  readFileSync(new URL("./plans.json", import.meta.url), "utf8"),
+)
 
 const students = new Map() // username -> { password, profile, devices }
 const sessions = new Map() // session id -> { username, csrf, browser }
@@ -101,10 +107,22 @@ async function handle(request) {
     ]
   }
 
+  if (route === "GET /api/v1/entitlements/plans") return [200, catalogue]
+  if (request.url.startsWith("/api/v1/entitlements/grants"))
+    return staffGrant(route, JSON.parse(raw))
+  if (request.url.startsWith("/api/v1/consents/")) return guardian(request, raw)
+
   if (!session) return [401, { detail: "Not authenticated" }]
 
   if (route === "GET /api/v1/students/me")
     return [200, students.get(session.username).profile]
+
+  const own = students.get(session.username)
+  if (route === "GET /api/v1/entitlements/me") return [200, myPlan(own)]
+  if (request.url.startsWith("/api/v1/students/me/consent"))
+    return ownConsent(own, request, raw, csrfOk)
+  const locked = guard(own, request, raw)
+  if (locked) return locked
 
   const library = route.match(
     /^GET \/api\/v1\/library\/books(?:\/(\w+)\/(lessons|pages)(?:\/(\d+)(\/image)?)?)?$/,
@@ -250,6 +268,259 @@ async function handle(request) {
     ]
   }
   return [404, { detail: "Not found" }]
+}
+
+const CONSENT = {
+  text: "نص تجريبي للموافقة.\nالسطر الثاني من النص.",
+  adult_text: "نص تجريبي لمن أتم 18 سنة.",
+  text_version: "test.draft",
+}
+const links = new Map() // token -> { student, expires_at, used }
+const withdrawals = new Map() // token -> the consent it withdraws
+
+const consentOf = ({ consents = [] }) =>
+  consents.find(({ withdrawn_at }) => !withdrawn_at)
+const heldPlans = ({ grants = [] }) =>
+  grants.filter(({ starts_at }) => Date.parse(starts_at) <= Date.now())
+const planOf = (student) =>
+  heldPlans(student).find(({ ends_at }) => Date.parse(ends_at) > Date.now())
+const feature = (key) => catalogue.features.find((one) => one.key === key)
+const has = (plan, key) => feature(key).plans.includes(plan)
+
+/** Section 5 of the contract, in its order. `kept`: the student's own work. */
+function refusal(student, key, { trial = false, kept = false } = {}) {
+  const needed_plan = feature(key).plans[0]
+  const { title } = catalogue.plans.find((one) => one.key === needed_plan)
+  if (trial && needed_plan === "basic") return undefined
+  if (!consentOf(student))
+    return {
+      code: "consent_required",
+      message: "نحتاج موافقة ولي أمرك أولًا، أو موافقتك أنت إذا أتممت 18 سنة.",
+      feature: key,
+    }
+  const held = kept ? heldPlans(student) : [planOf(student)].filter(Boolean)
+  if (held.some(({ plan }) => has(plan, key))) return undefined
+  if (!planOf(student))
+    return {
+      code: "subscription_required",
+      message: "هذه الميزة تحتاج اشتراكًا ساريًا.",
+      feature: key,
+      needed_plan,
+    }
+  return {
+    code: "feature_not_in_plan",
+    message: `هذه الميزة ليست ضمن باقتك. تبدأ من باقة ${title}.`,
+    feature: key,
+    needed_plan,
+  }
+}
+
+const isTrial = (bookId, page) => {
+  const trial = books.find(({ id }) => id === bookId)?.trial_lesson
+  return !!trial && trial.first_page <= page && page <= trial.last_page
+}
+const isTrialActivity = (id) => {
+  const [bookId, sheet = ""] = (id ?? "").split("/")
+  return isTrial(bookId, Number(sheet.slice(1)))
+}
+
+/** Section 7: which feature each route asks for, and what stays open. */
+function guard(student, { method, url }, raw) {
+  const { pathname, searchParams } = new URL(url, "http://stub")
+  const at = pathname.replace("/api/v1/", "")
+  const page = at.match(/^library\/books\/(\w+)\/pages\/(\d+)/)
+  const sent = method === "GET" || !raw ? {} : JSON.parse(raw)
+  const asked = searchParams.get("activity") ?? sent?.activity_id
+  const own = { trial: isTrialActivity(asked), kept: method === "GET" }
+  const archived = (student.archived ?? []).find(
+    ({ id }) => id === sent?.archived_sheet_id,
+  )
+  const lesson = [searchParams.get("book"), searchParams.get("first_page")]
+  const rule =
+    page && bookPage(page[1], Number(page[2]))
+      ? ["book.full_page", { trial: isTrial(page[1], Number(page[2])) }]
+      : {
+          "library/explanation": ["video.recorded", { ...own, kept: false }],
+          "practice/explanation-position": ["video.board_sync", own],
+          "practice/sheet":
+            method === "GET"
+              ? ["mathlab.draft", own]
+              : ["mathlab.sheet", { ...own, kept: true }],
+          "practice/sheet/new": ["mathlab.sheet", own],
+          "practice/sheet/archived": ["mathlab.draft", own],
+          "practice/sheet/restore": [
+            "mathlab.draft",
+            { trial: isTrialActivity(archived?.activity) },
+          ],
+          "practice/hints": ["practice.hints", own],
+          "practice/hints/open": ["practice.hints", own],
+          "practice/solutions/opened": [
+            "mathlab.approved_answer",
+            { trial: !!sent?.activity_ids?.every(isTrialActivity) },
+          ],
+          "practice/lesson-work": [
+            "book.lesson_end",
+            { trial: isTrial(lesson[0], Number(lesson[1])), kept: true },
+          ],
+          "practice/book-place": [
+            "book.saved_place",
+            { trial: isTrial(sent?.book_id, sent?.page) },
+          ],
+        }[at]
+  const refused = rule && refusal(student, ...rule)
+  return refused && [403, { detail: "Locked", ...refused }]
+}
+
+function myPlan(student) {
+  const period = (one) => {
+    if (!one) return null
+    const { title } = catalogue.plans.find(({ key }) => key === one.plan)
+    const { plan, starts_at, ends_at } = one
+    return { plan, title, source: "administrative", starts_at, ends_at }
+  }
+  const units = {
+    "book.photo_search": "image",
+    "video.follow_up_question": "reply",
+    "mathlab.review_steps": "review",
+    "video.voice_dialogue": "minute",
+    "mathlab.paper_solution": "page",
+  }
+  return {
+    current: period(planOf(student)),
+    next: null,
+    consented: !!consentOf(student),
+    features: catalogue.features.map((one) => {
+      const refused = refusal(student, one.key)
+      const unit = !refused && units[one.key]
+      const allowance = unit
+        ? { unit, limit: null, used: 0, remaining: null, near_limit: false }
+        : null
+      return {
+        ...one,
+        open: !refused,
+        locked_by: refused?.code ?? null,
+        allowance,
+      }
+    }),
+  }
+}
+
+/** The staff routes, which here ask nobody who they are. */
+function staffGrant(route, sent) {
+  const revoked = route.match(/grants\/([^/]+)\/revoke$/)?.[1]
+  const student = [...students.values()].find(
+    ({ profile, grants = [] }) =>
+      profile.id === sent.student_id || grants.some(({ id }) => id === revoked),
+  )
+  if (!student) return [404, { code: "student_not_found" }]
+  if (revoked) {
+    const held = student.grants.find(({ id }) => id === revoked)
+    held.ends_at = new Date().toISOString()
+    return [200, held]
+  }
+  if (planOf(student)) return [409, { code: "entitlement_overlap" }]
+  const { student_id, plan, ends_at } = sent
+  const starts_at = new Date().toISOString()
+  const grant = { id: randomUUID(), student_id, plan, starts_at, ends_at }
+  student.grants = [...(student.grants ?? []), grant]
+  return [201, grant]
+}
+
+function giveConsent(student, kind, text) {
+  const given_at = new Date().toISOString()
+  const consent = { kind, given_at, text, withdrawn_at: null }
+  student.consents = [consent, ...(student.consents ?? [])]
+  for (const link of links.values())
+    if (link.student === student) link.expires_at = given_at
+  return consent
+}
+
+/** Section 4, the student's side. */
+function ownConsent(student, request, raw, csrfOk) {
+  const what = request.url.replace("/api/v1/students/me/consent", "")
+  const current = consentOf(student)
+  if (request.method === "GET")
+    return [
+      200,
+      {
+        in_force: !!current,
+        consent: student.consents?.[0] ?? null,
+        adult_text: CONSENT.adult_text,
+        text_version: CONSENT.text_version,
+      },
+    ]
+  if (!csrfOk) return [403, { detail: "CSRF token validation failed" }]
+  if (!request.headers["idempotency-key"])
+    return [400, { code: "operation_id_required" }]
+  if (what === "/withdraw") {
+    if (!current) return [404, { code: "no_consent" }]
+    current.withdrawn_at = new Date().toISOString()
+    return [200, { withdrawn_at: current.withdrawn_at }]
+  }
+  if (current) return [409, { code: "consent_already_given" }]
+  if (what === "/link") {
+    const token = `${randomUUID()}=`
+    const expires_at = new Date(Date.now() + 86_400_000).toISOString()
+    links.set(token, { student, expires_at, used: false })
+    return [
+      201,
+      { link: `${request.headers.origin}/consent#${token}`, expires_at },
+    ]
+  }
+  const { birth_date, text_version, agreed } = JSON.parse(raw)
+  if (agreed !== true || !/^\d{4}-\d{2}-\d{2}$/.test(birth_date))
+    return [422, { detail: [] }]
+  const adult = new Date()
+  adult.setFullYear(adult.getFullYear() - 18)
+  if (new Date(birth_date) > adult)
+    return [403, { code: "guardian_consent_required" }]
+  if (text_version !== CONSENT.text_version)
+    return [409, { code: "consent_text_changed" }]
+  return [201, giveConsent(student, "self", CONSENT.adult_text)]
+}
+
+/** Section 4, the guardian's side: no session, only the token. */
+function guardian(request, raw) {
+  const what = request.url.replace("/api/v1/consents/", "")
+  const { token, text_version, agreed } = JSON.parse(raw)
+  if (what !== "open" && !request.headers["idempotency-key"])
+    return [400, { code: "operation_id_required" }]
+  if (what === "withdraw") {
+    const consent = withdrawals.get(token)
+    if (!consent) return [404, { code: "consent_link_invalid" }]
+    if (consent.withdrawn_at) return [404, { code: "no_consent" }]
+    consent.withdrawn_at = new Date().toISOString()
+    return [200, { withdrawn_at: consent.withdrawn_at }]
+  }
+  const link = links.get(token)
+  if (!link) return [404, { code: "consent_link_invalid" }]
+  if (link.used) return [409, { code: "consent_link_used" }]
+  if (Date.parse(link.expires_at) <= Date.now())
+    return [404, { code: "consent_link_expired" }]
+  if (what === "open")
+    return [
+      200,
+      {
+        student_name: link.student.profile.name,
+        text: CONSENT.text,
+        text_version: CONSENT.text_version,
+        expires_at: link.expires_at,
+      },
+    ]
+  if (agreed !== true) return [422, { detail: [] }]
+  if (text_version !== CONSENT.text_version)
+    return [409, { code: "consent_text_changed" }]
+  link.used = true
+  const consent = giveConsent(link.student, "guardian", CONSENT.text)
+  const withdrawal = `${randomUUID()}=`
+  withdrawals.set(withdrawal, consent)
+  return [
+    201,
+    {
+      given_at: consent.given_at,
+      withdrawal_link: `${request.headers.origin}/consent/withdraw#${withdrawal}`,
+    },
+  ]
 }
 
 /** docs/api-practice.md: a new sheet, the archived ones, and going back. */

@@ -442,6 +442,33 @@ test("a stroke cut by a failed save is kept", async ({ page }) => {
   expect(await inked(page, [0.7, 0.2])).toBe(false)
 })
 
+test("keys pressed while the field is still opening are all kept", async ({
+  page,
+}) => {
+  await open(page)
+  const add = tool(page, "أضف سطرًا بالكيبورد")
+  const field = page.locator("math-field")
+  // The first time its code is still on its way; after that it is not.
+  for (const round of [0, 1, 2]) {
+    await add.click()
+    await page.keyboard.type("12+x")
+    await expect(field).toHaveJSProperty("value", "12+x")
+    await page.keyboard.type("+7")
+    await expect(field).toHaveJSProperty("value", "12+x+7")
+    if (round < 2) await tool(page, "إلغاء").click()
+  }
+  await page.keyboard.press("Enter")
+  await expect(field).toHaveCount(0)
+
+  // Even the key that ends the line, and one that takes a letter back.
+  await add.click()
+  await page.keyboard.type("89")
+  await page.keyboard.press("Backspace")
+  await page.keyboard.press("Enter")
+  await expect(field).toHaveCount(0)
+  expect((await settled(page)).typed).toEqual(["$12+x+7$", "$8$"])
+})
+
 test("a typed line: keys, keyboard, edit, delete", async ({ page }) => {
   await open(page)
   const add = tool(page, "أضف سطرًا بالكيبورد")

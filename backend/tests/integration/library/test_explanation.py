@@ -10,8 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.modules.s05_library.constants import STEP_MAX_MS, STEP_MIN_MS
 from src.modules.s05_library.explanation import step_duration_ms
 from src.modules.s05_library.models import BookPage
+from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, Shelf, record
-from tests.integration.skeleton.test_students import register, sign_in
+from tests.integration.skeleton.test_students import sign_in
 
 URL = "/api/v1/library/explanation"
 
@@ -78,7 +79,7 @@ async def student(client: AsyncClient, shelf: Shelf, db_session: AsyncSession) -
     shelf.put(10, FIRST)
     shelf.put(11, SECOND)
     await shelf.load(db_session)
-    await register(client)
+    await subscribed(client, db_session)
     await sign_in(client)
 
     return client
@@ -182,7 +183,7 @@ async def test_an_activity_with_a_page_missing_is_not_shown_in_part(
     shelf.put(11, SECOND)
     (shelf.records / f"{BOOK}-p{missing:03d}.json").unlink()
     await shelf.load(db_session)
-    await register(client)
+    await subscribed(client, db_session)
     await sign_in(client)
 
     for key in keys:
@@ -196,7 +197,7 @@ async def test_a_question_whole_on_its_page_is_shown_though_the_example_goes_on(
     shelf.put(10, FIRST)
     (shelf.records / f"{BOOK}-p011.json").unlink()
     await shelf.load(db_session)
-    await register(client)
+    await subscribed(client, db_session)
     await sign_in(client)
 
     assert (await ask(client, "p010/ex1.q1")).json()["status"] == "board_draft"

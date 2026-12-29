@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 
+import { LockNote } from "@/components/locked"
 import { RichText } from "@/components/rich-text"
 import { Button } from "@/components/ui/button"
 import { getHints, openHint } from "@/lib/api"
+import { lockOf } from "@/lib/plan"
 import { useOperationId } from "@/lib/use-operation-id"
 import { apiErrorMessage } from "@/lib/validation"
 
@@ -47,6 +49,8 @@ export function Hints({
     asked.current = false
   }, [shown])
 
+  const lock = lockOf(opening.error) ?? (data ? undefined : lockOf(error))
+  if (lock && !data) return <LockNote lock={lock} />
   if (error && !data)
     return (
       <div role="alert" className="flex flex-wrap items-center gap-x-3">
@@ -75,7 +79,12 @@ export function Hints({
           <RichText text={text} fallback={original} className="text-body" />
         </div>
       ))}
-      {shown < data.prepared && (
+      {lock && (
+        <div className="py-1">
+          <LockNote lock={lock} />
+        </div>
+      )}
+      {!lock && shown < data.prepared && (
         <Button
           variant="quiet"
           aria-disabled={opening.isPending}
@@ -86,7 +95,7 @@ export function Hints({
           {TITLES[shown]}
         </Button>
       )}
-      {opening.isError && (
+      {opening.isError && !lock && (
         <p role="alert" className="pb-1 text-body">
           {apiErrorMessage(opening.error)}
         </p>

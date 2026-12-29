@@ -38,6 +38,7 @@ export function InteractivePage({
   onOpen,
   onVideo,
   onSheet,
+  onImageFailed,
 }: {
   reading: Reading
   alt: string
@@ -48,6 +49,8 @@ export function InteractivePage({
   onOpen: (id?: string) => void
   onVideo: (id: string) => void
   onSheet: (id: string) => void
+  /** The page may have been closed to the student since it was read. */
+  onImageFailed: () => void
 }) {
   const panelId = useId()
   const stage = useRef<HTMLDivElement>(null)
@@ -145,7 +148,10 @@ export function InteractivePage({
         page={page}
         box={box}
         alt={onTop ? alt : ""}
-        onError={() => setFailed(true)}
+        onError={() => {
+          setFailed(true)
+          onImageFailed()
+        }}
       >
         <Spots
           spots={inside}

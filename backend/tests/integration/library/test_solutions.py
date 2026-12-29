@@ -13,8 +13,9 @@ from src.modules.s05_library.exceptions import LoadError
 from src.modules.s05_library.ledger import LEDGER
 from src.modules.s05_library.load import LoadReport, load
 from src.modules.s05_library.models import QuestionSolution
+from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, Shelf, record
-from tests.integration.skeleton.test_students import register, sign_in
+from tests.integration.skeleton.test_students import sign_in
 
 QUESTION = f"{BOOK}/p010/q1"
 GUIDE = {
@@ -102,7 +103,7 @@ async def test_the_page_carries_the_solution_on_questions_only(client: AsyncClie
         "platform_explanation": [{"index": 1, "text": "$2+2=4$"}],
     }
     await load_with(shelf, db_session, {QUESTION: GUIDE, f"{BOOK}/p011/q1": only_result})
-    await register(client)
+    await subscribed(client, db_session)
     await sign_in(client)
 
     async def elements(page: int) -> dict[str, Any]:

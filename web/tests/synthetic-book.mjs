@@ -18,6 +18,8 @@ export const books = [
     pages_available: [1, 6],
     pages_prepared: 6,
     review_status: "unreviewed",
+    // The first lesson. Page 6 and the workbook need a plan.
+    trial_lesson: { first_page: 1, last_page: 5 },
   },
   {
     id: "TEST_WB1",
@@ -29,6 +31,7 @@ export const books = [
     pages_available: [5, 5],
     pages_prepared: 1,
     review_status: "reviewed",
+    trial_lesson: null,
   },
   // Of another grade: not among the subjects of a student in the twelfth.
   {
@@ -41,6 +44,7 @@ export const books = [
     pages_available: [1, 1],
     pages_prepared: 1,
     review_status: "unreviewed",
+    trial_lesson: null,
   },
 ]
 

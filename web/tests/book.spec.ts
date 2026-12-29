@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 
+import { subscribe } from "./student"
+
 // Everything here is the made-up book in synthetic-book.mjs.
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
 
@@ -47,6 +49,7 @@ async function openBook(page: Page, path = "/book/TEST_SE1/1") {
   await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
   await page.getByRole("button", { name: "أنشئ الحساب" }).click()
   await expect(page).toHaveURL("/")
+  await subscribe(page)
   await page.goto(path)
 }
 

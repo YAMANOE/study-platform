@@ -14,6 +14,7 @@ from src.modules.s01_identity.consent.models import Consent
 from src.modules.s04_entitlements.catalogue import Plan
 from src.modules.s04_entitlements.constants import Source
 from src.modules.s04_entitlements.models import Entitlement
+from tests.integration.skeleton.test_students import register
 
 
 def said(answer: Response) -> tuple[int, str | None]:
@@ -62,6 +63,15 @@ async def consented(db: AsyncSession, student_id: UUID | str) -> Consent:
     await db.commit()
 
     return consent
+
+
+async def subscribed(client: AsyncClient, db: AsyncSession, username: str = "ahmad_11", plan: Plan = Plan.BASIC) -> Response:
+    """Register a student with consent and a plan: whoever studies beyond the trial lesson."""
+    registered = await register(client, username)
+    await consented(db, registered.json()["id"])
+    await hold(db, registered.json()["id"], plan)
+
+    return registered
 
 
 async def events(db: AsyncSession, ledger: Ledger, *types: str) -> list[tuple[str, str, int]]:

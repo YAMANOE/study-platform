@@ -17,10 +17,13 @@ import { cn } from "@/lib/utils"
 export function Books({
   subject: { title, books },
   places,
+  locked,
   children,
 }: {
   subject: Subject
   places: StoredPlace[]
+  /** Whether only the trial lesson opens for this student. */
+  locked: boolean
   children: React.ReactNode
 }) {
   const several = books.some(({ semester }) => semester !== books[0].semester)
@@ -46,6 +49,7 @@ export function Books({
               book={book}
               place={places.find(({ book_id }) => book_id === book.id)}
               semester={several}
+              locked={locked}
             />
           </li>
         ))}
@@ -66,18 +70,24 @@ function BookTile({
   book,
   place,
   semester,
+  locked,
 }: {
   book: Book
   place?: StoredPlace
   semester: boolean
+  locked: boolean
 }) {
+  // Without a plan, a book never opened begins where something is open.
+  const trial = locked && !place ? book.trial_lesson : null
   const missing = book.pages_prepared < book.page_count
   return (
     <Link
       to="/book/$bookId/$page"
       params={{
         bookId: book.id,
-        page: String(place?.page ?? book.pages_available[0]),
+        page: String(
+          place?.page ?? trial?.first_page ?? book.pages_available[0],
+        ),
       }}
       search={place ? searchOf(place) : {}}
       data-book={book.id}
@@ -90,7 +100,7 @@ function BookTile({
         </span>
       )}
       <span className="mt-1.5 text-section text-brand-link">
-        {place ? "كمّل من مكانك" : "افتح الكتاب"}
+        {place ? "كمّل من مكانك" : trial ? "افتح الدرس التجريبي" : "افتح الكتاب"}
       </span>
       <span className="text-meta text-ink-secondary">
         {place ? (

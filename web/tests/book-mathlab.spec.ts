@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
+import { subscribe } from "./student"
+
 // The explanation and MathLab over the page, on the made-up book. MathLab is
 // tests/sheet-double.tsx here, which shows what the page gives it.
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
@@ -39,6 +41,7 @@ async function openBook(page: Page, path = "/book/TEST_SE1/1") {
   await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
   await page.getByRole("button", { name: "أنشئ الحساب" }).click()
   await expect(page).toHaveURL("/")
+  await subscribe(page)
   await page.goto(path)
 }
 
@@ -77,6 +80,46 @@ async function picture(page: Page, name: string) {
     path: `.screenshots/book-${name}-${test.info().project.name}.png`,
   })
 }
+
+test("sheets of the same minute are told apart, the oldest first", async ({
+  page,
+}) => {
+  await openBook(page)
+  const times = ["14:05:41", "14:05:09", "13:20:00"]
+  await page.route("**/practice/sheet/archived?*", (route) =>
+    route.fulfill({
+      json: {
+        activity_id: EXAMPLE,
+        archived_sheets: times.map((time) => ({
+          id: randomUUID(),
+          saved_at: `2026-12-29T${time}+03:00`,
+          archived_at: `2026-12-29T${time}+03:00`,
+          restored_at: null,
+        })),
+      },
+    }),
+  )
+  await mathLab(page, "مثال 1").click()
+  await page.getByLabel("double").fill("عمل")
+  await expect(page.locator("[data-double]")).toHaveAttribute(
+    "data-save",
+    "saved",
+  )
+  await press(page, "إغلاق")
+  await page.reload()
+  await mathLab(page, "مثال 1").click()
+  await press(page, "كل أوراقي السابقة")
+  await expect(
+    screen(page)
+      .getByRole("list", { name: "كل أوراقي السابقة" })
+      .getByRole("button"),
+  ).toHaveText([
+    "ورقة 29 كانون الأول، 14:05 (2)",
+    "ورقة 29 كانون الأول، 14:05 (1)",
+    "ورقة 29 كانون الأول، 13:20",
+  ])
+  await picture(page, "sheets-one-minute")
+})
 
 test("the video fills the screen, plays, stops, and closes in place", async ({
   page,
@@ -510,7 +553,11 @@ test("every sheet put away can be opened, not the last one alone", async ({
   await expect(all).toHaveAttribute("aria-expanded", "false")
   await all.click()
   await expect(sheets).toHaveCount(2)
-  await expect(sheets.first()).toHaveText(/^ورقة \d+ .+، \d{2}:\d{2}$/)
+  // Of one minute here, or of two when the clock turned between them.
+  await expect(sheets.first()).toHaveText(
+    /^ورقة \d+ .+، \d{2}:\d{2}( \(\d\))?$/,
+  )
+  expect(new Set(await sheets.allTextContents()).size).toBe(2)
   await picture(page, "sheets-put-away")
 
   // The oldest, which nothing could bring back before.

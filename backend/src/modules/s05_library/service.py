@@ -23,6 +23,7 @@ from .schemas import (
     PreparedPage,
     PreparedPageList,
     RelationRead,
+    TrialLesson,
 )
 
 COMMON_FIELDS: Mapping[str, None] = dict.fromkeys(
@@ -64,10 +65,18 @@ async def list_books(db: AsyncSession) -> BookList:
                 pages_available=(row.first, row.last),
                 pages_prepared=row.prepared,
                 review_status=REVIEWED if row.reviewed else UNREVIEWED,
+                trial_lesson=_trial_of(row.BookEdition),
             )
             for row in found
         ]
     )
+
+
+def _trial_of(book: BookEdition) -> TrialLesson | None:
+    if book.trial_first_page is None or book.trial_last_page is None:
+        return None
+
+    return TrialLesson(first_page=book.trial_first_page, last_page=book.trial_last_page)
 
 
 async def list_lessons(db: AsyncSession, book_id: str) -> LessonList:

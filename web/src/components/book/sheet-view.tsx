@@ -6,10 +6,12 @@ import { flushSync } from "react-dom"
 import { Failed, type FromVideo, Loading } from "@/components/book/full-screen"
 import { Hints } from "@/components/book/hints"
 import { PrintedRegion } from "@/components/book/page-image"
+import { LockNote } from "@/components/locked"
 import { SolutionSheet } from "@/components/mathlab"
 import { Button } from "@/components/ui/button"
 import type { ArchivedSheet } from "@/lib/api"
 import type { Reading } from "@/lib/library"
+import { lockOf } from "@/lib/plan"
 import {
   linesAt,
   openSheet,
@@ -48,7 +50,12 @@ export function SheetView({
   })
   if (error)
     return (
-      <Failed title="لم تُفتح الورقة" error={error} onRetry={() => refetch()} />
+      <Failed
+        title="لم تُفتح الورقة"
+        locked="هذه الورقة مقفلة"
+        error={error}
+        onRetry={() => refetch()}
+      />
     )
   if (!data) return <Loading />
   const question = from
@@ -150,6 +157,7 @@ function OpenedSheet({
     setAsked({ busy: false, error })
   }
 
+  const lock = outbox.refused ? lockOf(outbox.error) : undefined
   const refusal =
     outbox.refused && !keeper.conflict ? refusedSheet(outbox.error) : undefined
 
@@ -191,6 +199,21 @@ function OpenedSheet({
                 افتح النسخة الثانية
               </Button>
             </div>
+          </div>
+        ) : lock ? (
+          <div data-refused className="my-2">
+            <LockNote lock={lock}>
+              <p className="text-body">
+                كل اللي كتبته باقي هون على الورقة، بس آخر تعديل ما انحفظ.
+              </p>
+              <Button
+                variant="quiet"
+                disabled={state === "saving"}
+                onClick={() => outbox.retry()}
+              >
+                حاول مرة ثانية
+              </Button>
+            </LockNote>
           </div>
         ) : refusal ? (
           <div
@@ -256,6 +279,7 @@ function PreviousSheets({
   onOpen: (id: string) => void
 }) {
   const [listed, setListed] = useState(false)
+  const names = sheetNames(sheets)
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3">
@@ -282,14 +306,14 @@ function PreviousSheets({
             aria-label="كل أوراقي السابقة"
             className="mt-1 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto"
           >
-            {sheets.map(({ id, saved_at }) => (
+            {sheets.map(({ id }, index) => (
               <li key={id}>
                 <button
                   type="button"
                   onClick={() => onOpen(id)}
                   className="min-h-11 w-full rounded-task bg-brand-tint px-3.5 text-start text-body text-brand-link active:text-brand-pressed"
                 >
-                  ورقة {dayAndTime(saved_at)}
+                  ورقة {names[index]}
                 </button>
               </li>
             ))}
@@ -298,6 +322,19 @@ function PreviousSheets({
       )}
     </>
   )
+}
+
+/** By day and time. Those of one minute are numbered too, the oldest first. */
+function sheetNames(sheets: ArchivedSheet[]) {
+  const times = sheets.map(({ saved_at }) => dayAndTime(saved_at))
+  return times.map((time, index) => {
+    const same = sheets
+      .filter((_, other) => times[other] === time)
+      .sort((a, b) => Date.parse(a.saved_at) - Date.parse(b.saved_at))
+    return same.length > 1
+      ? `${time} (${same.indexOf(sheets[index]) + 1})`
+      : time
+  })
 }
 
 const toLines = (steps: ReturnType<typeof writtenSteps>) =>

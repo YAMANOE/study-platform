@@ -20,9 +20,10 @@ from src.modules.s08_practice.constants import (
 from src.modules.s08_practice.ledger import LEDGER
 from src.modules.s08_practice.models import ArchivedSheet, RejectedSheetCopy, Sheet
 from src.wiring.events import LEDGERS
+from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, Shelf, shelf  # noqa: F401
 from tests.integration.library.test_explanation import FIRST, SECOND
-from tests.integration.skeleton.test_students import register, sign_in
+from tests.integration.skeleton.test_students import sign_in
 
 POSITION = "/api/v1/practice/explanation-position"
 SHEET = "/api/v1/practice/sheet"
@@ -59,7 +60,7 @@ async def student(client: AsyncClient, shelf: Shelf, db_session: AsyncSession) -
     shelf.put(10, FIRST)
     shelf.put(11, SECOND)
     await shelf.load(db_session)
-    await register(client)
+    await subscribed(client, db_session)
 
     return Student(client, await sign_in(client))
 
@@ -70,7 +71,7 @@ async def racing(a_session_per_request: AsyncClient, shelf: Shelf, db_session: A
     shelf.put(10, FIRST)
     shelf.put(11, SECOND)
     await shelf.load(db_session)
-    await register(a_session_per_request)
+    await subscribed(a_session_per_request, db_session)
 
     return Student(a_session_per_request, await sign_in(a_session_per_request))
 
@@ -481,11 +482,11 @@ async def test_an_activity_over_two_pages_has_one_archive(student: Student):
     assert len(lists[0]["archived_sheets"]) == 1
 
 
-async def test_archived_sheets_are_the_students_own(student: Student):
+async def test_archived_sheets_are_the_students_own(student: Student, db_session: AsyncSession):
     await student.put(SHEET, sheet(0, "mine"))
     mine = (await student.post(NEW, ASKED)).json()["archived_sheet_id"]
     student.client.cookies.clear()
-    await register(student.client, "omar_12")
+    await subscribed(student.client, db_session, "omar_12")
     other = Student(student.client, await sign_in(student.client, "omar_12"))
     await other.put(SHEET, sheet(0, "other"))
 
@@ -547,12 +548,12 @@ async def test_no_work_on_what_the_library_does_not_have(student: Student, key: 
     assert [said(answer) for answer in answers] == [(404, "activity_not_found")] * 4
 
 
-async def test_students_do_not_meet_each_others_work(student: Student):
+async def test_students_do_not_meet_each_others_work(student: Student, db_session: AsyncSession):
     await student.put(SHEET, sheet(0, "mine"))
     copy = (await student.put(SHEET, sheet(0, "mine too"))).json()["rejected_copy_id"]
     await student.put(POSITION, position(5))
     student.client.cookies.clear()
-    await register(student.client, "omar_12")
+    await subscribed(student.client, db_session, "omar_12")
     other = Student(student.client, await sign_in(student.client, "omar_12"))
 
     assert said(await other.get(SHEET)) == (404, "no_sheet")

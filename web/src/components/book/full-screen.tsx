@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
-
 import { Player } from "@/components/book/player"
 import { SheetView } from "@/components/book/sheet-view"
 import { Watermark } from "@/components/book/watermark"
+import { Locked } from "@/components/locked"
 import { Button } from "@/components/ui/button"
 import type { Explanation, SheetStart } from "@/lib/api"
 import type { Reading } from "@/lib/library"
+import { lockOf } from "@/lib/plan"
 import { openExplanation } from "@/lib/practice"
 import { apiErrorMessage } from "@/lib/validation"
 
@@ -159,7 +160,12 @@ function Video({
   })
   if (error)
     return (
-      <Failed title="لم يُفتح الشرح" error={error} onRetry={() => refetch()} />
+      <Failed
+        title="لم يُفتح الشرح"
+        locked="هذا الشرح مقفل"
+        error={error}
+        onRetry={() => refetch()}
+      />
     )
   if (!data) return <Loading />
   return <Player opened={data} id={id} reading={reading} onAlone={onAlone} />
@@ -175,13 +181,23 @@ export function Loading() {
 
 export function Failed({
   title,
+  locked,
   error,
   onRetry,
 }: {
   title: string
+  /** The title when the student may not open it. */
+  locked: string
   error: unknown
   onRetry: () => void
 }) {
+  const lock = lockOf(error)
+  if (lock)
+    return (
+      <div className="mx-auto w-full max-w-160 p-4">
+        <Locked lock={lock} title={locked} level={3} />
+      </div>
+    )
   return (
     <div className="mx-auto flex w-full max-w-160 flex-col gap-3 p-4">
       <h3 className="text-title">{title}</h3>

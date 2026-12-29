@@ -1,11 +1,12 @@
 """The question other modules ask: may this student use this feature now?
 
-``require_feature`` guards a route, and ``check_feature`` asks from inside a service. Neither shows S04's tables.
+``require_feature`` guards a route, and ``check_feature`` asks from inside one. Neither shows S04's tables.
 """
 
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import Depends
@@ -18,7 +19,15 @@ from ..s01_identity.student.routes import CurrentStudentDep
 from .catalogue import Feature, Plan, feature_of
 from .exceptions import ConsentRequiredError, FeatureNotInPlanError, SubscriptionRequiredError
 from .models import Entitlement
-from .service import current_and_next
+from .service import current_and_next, held_within
+
+ENDED_LONG_AGO = timedelta(days=36_500)
+"""For a student's own work: D196 keeps it when a plan ends, so any plan they ever had opens it for reading."""
+
+LAST_SAVE = timedelta(days=1)
+"""For what was on the screen when the plan ended: the save on its way must arrive, and a lost connection may return."""
+
+_NOW = timedelta(0)
 
 
 @dataclass(frozen=True)
@@ -53,10 +62,14 @@ async def standing_of(db: AsyncSession, student_id: uuid.UUID) -> tuple[Standing
     return Standing(consented=await has_consent(db, student_id), plan=plan), current, following
 
 
-async def check_feature(db: AsyncSession, student_id: uuid.UUID, key: str, *, trial_lesson: bool = False) -> None:
+async def check_feature(
+    db: AsyncSession, student_id: uuid.UUID, key: str, *, trial_lesson: bool = False, after_end: timedelta = _NOW
+) -> None:
     """Return when the student may use the feature now, and raise when not. Writes nothing.
 
     ``trial_lesson`` says the request is about the trial lesson of a subject. The caller knows; S04 has no lessons.
+    ``after_end`` keeps the feature open that long after a plan that had it. Consent has no such time: once it is
+    withdrawn only the trial lesson is left (D246).
 
     Raises:
         ConsentRequiredError, SubscriptionRequiredError, FeatureNotInPlanError: Why not.
@@ -64,19 +77,23 @@ async def check_feature(db: AsyncSession, student_id: uuid.UUID, key: str, *, tr
     feature = feature_of(key)
     standing, _, _ = await standing_of(db, student_id)
     refused = refusal(standing, feature, trial_lesson=trial_lesson)
-    if refused is not None:
-        raise refused
+    if refused is None:
+        return
+    if after_end and standing.consented and await held_within(db, student_id, feature, after_end):
+        return
+
+    raise refused
 
 
 def _never() -> bool:
     return False
 
 
-def require_feature(key: str, *, trial_lesson: Callable[..., Any] = _never) -> Any:
+def require_feature(key: str, *, trial_lesson: Callable[..., Any] = _never, after_end: timedelta = _NOW) -> Any:
     """A dependency that answers 403 with a code and an Arabic message unless the signed-in student has the feature.
 
     ``trial_lesson`` is a dependency of the route's own module that answers whether the request is about a trial
-    lesson. An unknown key raises when the route is declared.
+    lesson. ``after_end`` is as in ``check_feature``. An unknown key raises when the route is declared.
 
     Example:
         ```python
@@ -89,6 +106,6 @@ def require_feature(key: str, *, trial_lesson: Callable[..., Any] = _never) -> A
     async def dependency(
         caller: CurrentStudentDep, db: AsyncSessionDep, in_trial: Annotated[bool, Depends(trial_lesson)]
     ) -> None:
-        await check_feature(db, caller.student.id, key, trial_lesson=in_trial)
+        await check_feature(db, caller.student.id, key, trial_lesson=in_trial, after_end=after_end)
 
     return Depends(dependency)

@@ -5,6 +5,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -92,6 +93,7 @@ function Sheet({
   useEffect(() => {
     if (editing !== undefined) tools.current?.scrollIntoView({ block: "start" })
   }, [editing])
+  const takeEarlyKeys = useEarlyKeys(editing)
   const closeEditor = () => {
     setEditing(undefined)
     typeButton.current?.focus()
@@ -259,6 +261,7 @@ function Sheet({
               key={editing}
               line={work.typed[editing] ?? ""}
               blocked={blocked}
+              takeEarlyKeys={takeEarlyKeys}
               onDone={(line) => {
                 if (line !== (work.typed[editing] ?? "")) setLine(editing, line)
                 closeEditor()
@@ -270,6 +273,38 @@ function Sheet({
       )}
     </div>
   )
+}
+
+/**
+ * The maths field comes a moment after it is asked for. The keys pressed until
+ * it takes the focus would go to the button behind it and be lost, so they are
+ * held here for the field to take when it is ready.
+ */
+function useEarlyKeys(editing: number | undefined) {
+  const keys = useRef<string[]>(undefined)
+  // Before the browser hands over the next key, so none slips between.
+  useLayoutEffect(() => {
+    if (editing === undefined) return
+    keys.current = []
+    const hold = (event: globalThis.KeyboardEvent) => {
+      const { key, ctrlKey, metaKey, altKey } = event
+      if (!keys.current || ctrlKey || metaKey || altKey) return
+      if ([...key].length > 1 && !["Backspace", "Enter"].includes(key)) return
+      event.preventDefault()
+      event.stopPropagation()
+      keys.current.push(key)
+    }
+    document.addEventListener("keydown", hold, true)
+    return () => {
+      keys.current = undefined
+      document.removeEventListener("keydown", hold, true)
+    }
+  }, [editing])
+  return useCallback(() => {
+    const held = keys.current ?? []
+    keys.current = undefined
+    return held
+  }, [])
 }
 
 /** What the explanation had written when the student stopped it (D104). */
