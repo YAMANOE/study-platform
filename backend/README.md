@@ -42,6 +42,16 @@ Run it after each load, with the settings of the API. It makes the versions that
 originals, which it never changes. The folder can be deleted and made again. Until a version is there, its page is served as the original.
 `LIBRARY_PAGE_IMAGES` says which are made and served (`docs/api-library.md`, the image).
 
+## Work out where each page opens
+
+```
+POSTGRES_DB=platform uv run python -m src.modules.s05_library.layouts --jobs 2
+```
+
+Run it after each load too. It reads each page's picture and writes where the page may open for its buttons under
+`LIBRARY_STORAGE_DIR/layouts` (`docs/api-library.md`, `layout`). Measured: about 0.4 seconds a page. The folder can be deleted and made again.
+A page without one has it made when it is first read, so the API needs to be able to write there; where it cannot, it works it out each time.
+
 ## Load an exam
 
 `POSTGRES_DB=platform uv run python -m src.modules.s09_exams.load --exam FILE [--unreviewed]` (`docs/api-exams.md`, section 9). A question no teacher approved stops the load unless `--unreviewed` is given, which is for local use.

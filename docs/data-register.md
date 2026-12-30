@@ -17,8 +17,8 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 58 | 11 |
-| How long to keep it is open | 54 | 7 |
+| With a card | 58 | 12 |
+| How long to keep it is open | 54 | 8 |
 | How to delete it is open | 54 | 4 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
@@ -156,6 +156,28 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | If lost | can be rebuilt (يمكن إعادة بنائه). From: library.originals |
 | If it is down | allows a substitute (يسمح ببديل) |
 | Kept | **Open** (D210): copies whose original is no longer used stay |
+| Deleted | May be deleted at any time and made again. |
+| Withdrawn | **Open** (D210): taking content back from students is S07's decision, and no step is designed or built |
+
+#### `library.layouts`
+
+| | |
+|---|---|
+| Purpose | Where each page may be opened for its buttons without covering its print, and the pieces it is read in on a phone (D257). |
+| Kind of purpose | published content (محتوى منشور) |
+| Where | LIBRARY_STORAGE_DIR/layouts, JSON named by the hashes of the picture and of the record, and the version of the rules |
+| Owner | s05_library |
+| Readers | The same as library.originals, as part of the page. The lines of a book's contents pages: every signed-in student. |
+| Writers | The command src.modules.s05_library.layouts, run by hand, and the API for a page that has none yet. |
+| Source | library.originals, and the page's record in s05_library.book_page |
+| Relations | `library.originals`, `s05_library.book_page` |
+| Original or copy | a copy that can be rebuilt (قابلة لإعادة البناء) |
+| Version | none: the name holds both hashes and the version of the rules |
+| When corrected | Made again from the new picture or record. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: library.originals and s05_library.book_page |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): layouts whose page is no longer used stay |
 | Deleted | May be deleted at any time and made again. |
 | Withdrawn | **Open** (D210): taking content back from students is S07's decision, and no step is designed or built |
 

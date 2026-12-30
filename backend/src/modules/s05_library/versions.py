@@ -28,8 +28,9 @@ from ...infrastructure.database.session import dispose_engine, local_session
 from .models import BookPage
 from .storage import read_png, write_whole
 
-SMALLER_WIDTHS = (828,)
-"""In pixels, beside the page's own width: phones up to 414 points wide at two pixels each. At three they need it all."""
+SMALLER_WIDTHS = (240, 828)
+"""In pixels, beside the page's own width: a page among the others of its lesson, and phones up to 414 points wide at two
+pixels each. At three they need it all."""
 
 
 @dataclass(frozen=True)

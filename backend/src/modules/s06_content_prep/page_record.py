@@ -381,3 +381,8 @@ def split_segments(text: str) -> list[ContentSegment]:
 
 def page_record_json_schema() -> dict[str, object]:
     return PageRecord.model_json_schema()
+
+
+def is_derivation(element: dict[str, Any]) -> bool:
+    """Whether an example is only a rule being worked out in the lesson, which the readers of a book name ``demo``."""
+    return element["type"] == "example" and str(element["id"]).rpartition("/")[2].startswith("demo")

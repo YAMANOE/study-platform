@@ -86,7 +86,7 @@ async def ask(student: AsyncClient, accept: str = CHROME, **query: int) -> Respo
 
 
 async def test_the_page_says_which_widths_there_are(student: AsyncClient):
-    assert (await student.get(f"{PAGES}/10")).json()["image_widths"] == [828, WIDTH]
+    assert (await student.get(f"{PAGES}/10")).json()["image_widths"] == [240, 828, WIDTH]
     # Never wider than the page itself: this one is 6 pixels.
     assert (await student.get(f"{PAGES}/11")).json()["image_widths"] == [6]
 
@@ -101,14 +101,16 @@ async def test_the_browser_gets_the_width_it_asked_for(student: AsyncClient, she
     assert await make_all(db_session, shelf.storage) == 4
 
     sizes = {}
-    for width in (1, 390, 828, 829, WIDTH, 5000):
+    for width in (1, 240, 390, 828, 829, WIDTH, 5000):
         answer = await ask(student, width=width)
         assert answer.headers["content-type"] == "image/webp"
         assert "content-encoding" not in answer.headers or answer.headers["content-encoding"] == "identity"
         sizes[width] = opened(answer.content).size
     whole = await ask(student)
 
-    assert sizes == {1: (828, 1104), 390: (828, 1104), 828: (828, 1104)} | dict.fromkeys((829, WIDTH, 5000), (WIDTH, HEIGHT))
+    assert sizes == {1: (240, 320), 240: (240, 320), 390: (828, 1104), 828: (828, 1104)} | dict.fromkeys(
+        (829, WIDTH, 5000), (WIDTH, HEIGHT)
+    )
     # Not one pixel of the full page differs from the original, and it is lighter.
     assert ImageChops.difference(opened(whole.content).convert("RGB"), opened(ORIGINAL).convert("RGB")).getbbox() is None
     assert len(whole.content) < len(ORIGINAL)
@@ -252,7 +254,7 @@ async def test_the_command_makes_what_is_missing_and_says_so(
 
     assert await to_thread.run_sync(versions.main, ["--jobs", "2"]) == 1
     said_by_it = capsys.readouterr()
-    assert "2 originals, 2 versions made" in said_by_it.out
+    assert "2 originals, 3 versions made" in said_by_it.out
     assert "pages/no/none.png" in said_by_it.err
     assert (await ask(student, width=828)).headers["content-type"] == "image/webp"
 
@@ -262,6 +264,6 @@ async def test_the_command_makes_what_is_missing_and_says_so(
 
 
 def test_each_recipe_and_width_has_a_file_of_its_own():
-    assert widths_of(WIDTH) == [828, WIDTH] and widths_of(828) == [828]
+    assert widths_of(WIDTH) == [240, 828, WIDTH] and widths_of(828) == [240, 828]
     names = {file_of(SHA256, recipe, width) for recipe in RECIPES.values() for width in (828, WIDTH)}
     assert len(names) == 2 * len(RECIPES)

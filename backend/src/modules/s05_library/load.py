@@ -401,6 +401,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if report.pages_added or report.pages_replaced:
         print("Next, the lighter page images: python -m src.modules.s05_library.versions")
+        print("And where each page opens: python -m src.modules.s05_library.layouts")
     return 0
 
 

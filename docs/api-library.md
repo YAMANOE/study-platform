@@ -79,6 +79,30 @@ Only lessons the records know about are listed, in page order. `prepared` is tru
 
 The web calls the page at a lesson's end by the lesson's `first_page` (`docs/api-practice.md`, section 7). Two lessons that start on the same page could not be told apart there; no loaded book has that.
 
+## `GET /library/books/{book_id}/contents`
+
+The book's own contents pages, line by line, so that each printed line can be pressed on the picture.
+
+```json
+{"pages": [{
+  "page": 5, "printed_page_number": "5",
+  "width": 1241, "height": 1654,
+  "image_url": "/api/v1/library/books/MT12_SE1/pages/5/image", "image_widths": [240, 828, 1241],
+  "lines": [{
+    "kind": "lesson", "label": "الدرس 3", "title": "قاعدة السلسلة",
+    "printed_page_number": "103", "page": 103, "first_page": 103, "unit": 0,
+    "words": [0.557, 0.3643, 0.8643, 0.3827], "number": [0.18333, 0.218]
+  }]
+}]}
+```
+
+- Open to every student, like the lists. The pictures keep the guards of a page: plan, consent and the study device.
+- The first page is the one with the heading «قائمة المحتويات», and the ones right after it follow while every line of their tables ends in a page number. `pages` is empty when the book has none that is loaded and reads so: the web then lists the lessons.
+- `kind`: `unit`, `lesson`, or `part` for anything else (a unit's test, an appendix).
+- `printed_page_number` is null for a unit's name that prints none; `page` is then where its first line opens. `page` is the sheet, null while it is not prepared. `first_page` is set where the library knows the lesson, for its end page.
+- `unit` counts the units of that page from 0.
+- `words` is the box of the words, and `number` the left and right edge of the page number where dots lead to it, else null. Fractions of the page.
+
 ## `GET /library/books/{book_id}/pages`
 
 ```json
@@ -98,10 +122,11 @@ Every page that can be opened, in order. The web uses it to open a page by the n
   "printed_page_number": "104",
   "width": 1241, "height": 1654,
   "image_url": "/api/v1/library/books/MT12_SE1/pages/104/image",
-  "image_widths": [828, 1241],
+  "image_widths": [240, 828, 1241],
   "previous_page": 103, "next_page": 105,
   "lesson": {"lesson_number": "3", "lesson_name": "قاعدة السلسلة", "first_page": 103, "last_page": 120},
   "review_status": "unreviewed",
+  "layout": { ... },
   "elements": [ ... ],
   "relations": [ ... ],
   "help_closed": null
@@ -109,6 +134,8 @@ Every page that can be opened, in order. The web uses it to open a page by the n
 ```
 
 `help_closed` is null, or `{"attempt_id", "message"}` while the student has an exam under way: every `solution` on the page is then null, whether or not one is loaded (`docs/api-exams.md`, section 13).
+
+`layout` says where the page may open; it has a section of its own below.
 
 `previous_page` and `next_page` are the sheets directly before and after, and null when that sheet has no record: a gap is never skipped over. `printed_page_number` is null when the page prints none. `lesson` is null on a page outside any lesson, such as a unit opening: `other_parts` above names it. When two lessons share a page, it is the one that starts first.
 
@@ -159,11 +186,38 @@ Hints are not on the page. They come one at a time, when the student asks: `docs
 
 Since D253, each `question` element also carries `solution` (null where none is loaded). Its shape and rules are in `docs/api-practice.md`, section 4.
 
+### `layout`: where the page opens
+
+The web cuts the picture at blank rows and puts the buttons of D253 and D257 in the openings, so that nothing of ours lies on print. Which rows are blank is in the pixels, so the server works it out (`s06_content_prep/page_layout.py`), once for a picture and its record. Every number is a fraction of the page.
+
+```json
+"layout": {
+  "rows": [
+    {"above": [0.2025, 0.217], "below": [0.23, 0.256], "frame": null, "stacked": false,
+     "units": ["MT12_SE1/p117/pr1.g1.q1", "MT12_SE1/p117/pr1.g1.q2", "MT12_SE1/p117/pr1.g1.q3"]},
+    {"top": 0.41, "bottom": 0.8, "columns": [{"left": 0.62, "right": 1.0, "rows": []}, {"left": 0.0, "right": 0.62, "rows": [ ... ]}]}
+  ],
+  "parts": [{"box": [0.1, 0.05, 0.9, 0.2], "side": "right", "unit": null}],
+  "figures": [{"id": "MT12_SE1/p119/f1", "cut": 0.52}]
+}
+```
+
+- `rows`, from the top. A row holds the things to work on that share an opening: every question, every example, and an example with numbered parts by its parts. The words over branches are not one, and neither is a rule worked out in the lesson.
+  - `above` and `below`: the blank rows over and under them, first and last. The page is cut at the last row of `above` and at the first of `below`. When `below` of one row is `above` of the next, they share that paper.
+  - `frame`: where the side of a frame crosses the opening at their right; null when none does.
+  - `stacked`: they stand one under the other with no blank row between, so their place does not say which is which. `units` is then from the top, else from the left.
+- A row can be a split instead: a part of the page with no blank row all across, `top` to `bottom`, whose `columns` (from the right) each open on their own. A column can hold a split.
+- `parts`: the pieces the page is read in larger on a phone, in reading order, each cut to its print. `side` is where it stands: `right` for Arabic, `left` for maths, `middle` for a figure.
+- `figures`: those whose parts have names, with a blank row under each for the list of them.
+- `layout` is null only when the picture cannot be read.
+
+A run of blank rows has no ink, or only the side of a frame. Where the nearest one is more than 8% of the page away, or more than two questions would share it, the page opens through a coloured box, or in columns. Measured on the 597 loaded pages (1,925 rows): 24 rows are still further than that, or share an opening between three and five questions, 17 of them in the history book, where the letters of neighbouring lines overlap.
+
 ## `GET /library/books/{book_id}/pages/{page}/image`
 
 The page as the book prints it, for reading. The original PNG is kept untouched (D45); what is sent is a lighter version made from it, or the original itself where the browser cannot show the version or it is not made yet.
 
-- `?width=N` in pixels: one of the page's `image_widths` (the last is the page's own width). The answer is the smallest version at least that wide. Left out, it is the full width. 422 outside 1 to 10000. Ask for the same width for every piece of a page, or it is downloaded twice.
+- `?width=N` in pixels: one of the page's `image_widths` (240 is for the small pages of the lesson's strip, and the last is the page's own width). The answer is the smallest version at least that wide. Left out, it is the full width. 422 outside 1 to 10000. Ask for the same width for every piece of a page, or it is downloaded twice.
 - The format follows the `Accept` header, and only a type the browser names counts (`image/webp`, not `image/*`). Look at `Content-Type`, not at the address.
 - What is served is the setting `LIBRARY_PAGE_IMAGES`: `webp-exact` (the default: at full width every pixel is the original's, and the smaller width is WebP at quality 92), `webp-q92`, `avif-q80` (with `webp-exact` for a browser without AVIF) or `original`. After changing it, make the versions (`backend/README.md`).
 - `Cache-Control: private, no-cache`, `Vary: Accept`, and an `ETag` for each version: the browser may keep the image but asks again before each use, and gets 304 without a body when it is the same. After signing out it gets 401.
