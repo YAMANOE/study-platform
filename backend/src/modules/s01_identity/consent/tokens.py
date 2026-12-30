@@ -19,11 +19,13 @@ def _signature(purpose: str, row_id: uuid.UUID) -> bytes:
     return hmac.new(settings.SECRET_KEY.encode(), f"{purpose}:{row_id}".encode(), hashlib.sha256).digest()
 
 
+def token_for(purpose: str, row_id: uuid.UUID) -> str:
+    return base64.urlsafe_b64encode(row_id.bytes + _signature(purpose, row_id)).decode()
+
+
 def link_for(purpose: str, row_id: uuid.UUID) -> str:
     """The address to send. The token is in the fragment, which browsers do not send, so no server logs it."""
-    token = base64.urlsafe_b64encode(row_id.bytes + _signature(purpose, row_id)).decode()
-
-    return f"{settings.FRONTEND_URL.rstrip('/')}/{purpose}#{token}"
+    return f"{settings.FRONTEND_URL.rstrip('/')}/{purpose}#{token_for(purpose, row_id)}"
 
 
 def id_from(purpose: str, token: str) -> uuid.UUID | None:

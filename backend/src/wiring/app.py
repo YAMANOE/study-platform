@@ -17,10 +17,12 @@ from ..infrastructure.taskiq.lifecycle import lifecycle as taskiq_lifecycle
 from ..interfaces.admin.initialize import install as admin_install
 from ..modules.s01_identity.consent.routes import router as consents_router
 from ..modules.s01_identity.consent.routes import student_router as my_consent_router
+from ..modules.s01_identity.contact.routes import student_router as my_contact_router
 from ..modules.s01_identity.recovery.routes import router as recovery_router
 from ..modules.s01_identity.recovery.routes import student_router as my_recovery_router
 from ..modules.s01_identity.role.routes import permissions_router, user_roles_router
 from ..modules.s01_identity.role.routes import router as roles_router
+from ..modules.s01_identity.signup.routes import router as signups_router
 from ..modules.s01_identity.student.routes import router as students_router
 from ..modules.s01_identity.study.confirmation import confirm_moves_when
 from ..modules.s01_identity.study.routes import router as study_router
@@ -36,7 +38,9 @@ from ..modules.s11_progress.routes import router as progress_router
 confirm_moves_when(has_running_exam)
 
 ROUTER_MOUNTS: tuple[RouterMount, ...] = (
+    RouterMount(signups_router, "/signups", throttled=True),
     RouterMount(students_router, "/students", throttled=True),
+    RouterMount(my_contact_router, "/students/me/contact", throttled=True),
     RouterMount(my_consent_router, "/students/me/consent", throttled=True),
     RouterMount(consents_router, "/consents", throttled=True),
     RouterMount(study_router, "/students/me/study-device", throttled=True),

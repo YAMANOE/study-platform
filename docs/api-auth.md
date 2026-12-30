@@ -1,6 +1,7 @@
 # Auth API contract (S01 identity)
 
-Status: built. Each endpoint below was exercised with HTTP calls or an automated test on 2026-12-29.
+Status: built. Each endpoint below was exercised with HTTP calls or an automated test on 2026-12-29, and sign-up on 2026-12-30.
+**Changed on 2026-12-30:** `POST /api/v1/students/` is gone. Sign-up is the steps under `/api/v1/signups/`. **No real WhatsApp message or email is sent yet:** in development the code is in the API's log.
 
 Base URL in development: `http://localhost:8000`. All API paths start with `/api/v1`.
 Same-origin is assumed in the browser (the web server proxies `/api` to the API). Send cookies on every call (`credentials: "include"`).
@@ -16,11 +17,11 @@ Same-origin is assumed in the browser (the web server proxies `/api` to the API)
 | `browser_id` | yes | a random value kept 400 days, so the server recognises this browser as the same device next time. It signs nobody in, and logout leaves it. |
 
 Every `POST`, `PATCH`, `PUT`, `DELETE` made while signed in must send the header `X-CSRF-Token: <csrf_token>`.
-Login and register do not need it. Cookies are `Secure` unless `SESSION_SECURE_COOKIES=false` (needed for plain http in development).
+Login, and everything under `/signups/`, do not need it. Cookies are `Secure` unless `SESSION_SECURE_COOKIES=false` (needed for plain http in development).
 
 ## Operation id (header `Idempotency-Key`)
 
-These require `Idempotency-Key: <UUID>`: `POST /api/v1/students/`, `POST /api/v1/users/`, and every `POST` below under `/students/me/` and `/recovery/`, except `/recovery/requests/open`, which changes nothing.
+These require `Idempotency-Key: <UUID>`: `POST /api/v1/users/`, and every `POST` below under `/signups/`, `/students/me/` and `/recovery/`, except `/signups/username`, `/signups/open` and `/recovery/requests/open`, which change nothing.
 The other modifying routes, all inherited from the base, do not have it yet.
 Create the UUID once per user action (`crypto.randomUUID()`), and send the SAME value when retrying that action.
 
@@ -50,27 +51,133 @@ Signing in ends the session the browser held before, whoever it belonged to, so 
 
 ## Endpoints
 
-### Register: `POST /api/v1/students/`
-Headers: `Content-Type: application/json`, `Idempotency-Key`.
+### Sign-up: `/api/v1/signups/`
 
+Four steps, as on the approved screens. **There is no account until step 3 ends.** Until then nobody can sign in with the name: the answer is the same `401` as for a name nobody has. All bodies are JSON, and unknown fields are refused with 422.
+
+| Step | Screen | Call |
+|---|---|---|
+| 1 | username, password, family phone, email | `POST /signups/` creates the sign-up and sends the first code |
+| 2 | the code | `POST /signups/confirm`, and `/code` (send again) or `/contact` (change the number) |
+| 3 | name, grade, 18 or older | `POST /signups/finish` creates the account |
+| 4 | the recovery code | `POST /auth/login`, then `POST /students/me/recovery-code` with the password (both unchanged) |
+
+Step 4 needs the password from step 1: keep it in the page's memory only. A page that was reloaded has lost it, and the student signs in on the login page first.
+
+**`signup_token`** comes from step 1, and every later step sends it. It is good for one hour from step 1. Whoever has it can finish the sign-up and read the phone and email back: keep it in memory or `sessionStorage`, never in an address.
+
+#### Is the name free: `POST /signups/username`
+`{"username": "ahmad_11"}` gives `200 {"available": true}`. No operation id. It holds nothing: step 1 can still answer `username_taken`. 300 an hour from one internet address: wait for a pause in the typing before asking.
+
+#### Step 1: `POST /signups/`
 ```json
-{"username": "ahmad_11", "password": "sunflower", "name": "أحمد", "grade": 11, "family_phone": "+962790000000"}
+{"username": "ahmad_11", "password": "sunflower", "family_phone": "079 123 4567", "email": "ahmad@example.com", "channel": "whatsapp"}
 ```
 - `username`: 2 to 32 characters, only `a-z`, `0-9`, `_`. Lower-case the input before sending.
 - `password`: at least 8 characters of any kind, and not the username (upper or lower case makes no difference). The `PASSWORD_*` variables can ask for more. The same rule holds for changing and resetting a password.
-- `name`: 2 to 30 characters after spaces around it are dropped. What the student sees; not unique.
-- `grade`: the number `11` or `12`.
-- `track`: optional free text, 1 to 60 characters. The plan documents do not list the tracks, so nothing checks the value and the web form does not ask for it.
-- `family_phone`: optional, may be left out or null. `+` optional, then 8 to 15 digits. Never unique: a number already used by a sibling gives the same answer as a new one.
-- Unknown fields are refused with 422.
+- `family_phone`: **required**. A Jordanian mobile number (077, 078, 079) in any usual writing: `0791234567`, `79 123 4567`, `+962 79-123-4567`, `00962...`, Arabic digits. Stored and answered as `+962791234567`. Brothers and sisters may share one.
+- `email`: **required**. Stored and answered in lower case.
+- `channel`: optional, `whatsapp` (default) or `email`: where the first code goes.
 
 `201`
 ```json
-{"id": "0b8e6a0e-....", "username": "ahmad_11", "name": "أحمد", "grade": 11, "track": null, "family_phone": "+962790000000", "created_at": "2026-12-28T20:00:00Z"}
+{
+  "signup_token": "hQ3v....",
+  "expires_at": "2026-12-30T13:00:00Z",
+  "code": {"channel": "whatsapp", "expires_at": "2026-12-30T12:10:00Z", "resend_at": "2026-12-30T12:00:30Z", "codes_left": 4}
+}
 ```
-`id` is the student's stable internal id (UUID). Register does not sign in: call login next.
+- `code.expires_at`: 10 minutes. `code.resend_at`: 30 seconds, the screen's countdown. `code.codes_left`: how many more may be asked for within the hour.
+- The answer never says whether the message arrived, nor whether another account has this phone or email.
 
-Errors: `400 operation_id_required`, `400 operation_id_invalid`, `409 username_taken`, `409 operation_id_conflict`, `422` (invalid input), `429` (too many requests).
+Errors: `409 username_taken`, `422 phone_invalid`, `422 email_invalid`, `422` without `code` (username, password or an unknown field), `429 too_many_codes`, `503 channel_unavailable`, the operation id errors.
+
+#### Step 2: `POST /signups/confirm`
+`{"signup_token": "...", "code": "048213"}`: six digits, Arabic or Western. `200`
+```json
+{"family_phone_verified": true, "email_verified": false, "ready_to_finish": true, "expires_at": "2026-12-30T13:00:00Z"}
+```
+**Go on when `ready_to_finish` is true.** When it is false, another address has to be confirmed too: send its code with `/code`. **A code confirms only the address it went to**: one sent by email leaves `family_phone_verified` false.
+
+| Error | Meaning | On the screen |
+|---|---|---|
+| `403 code_wrong` | with `attempts_left`, 4 down to 0 | «الرمز غير صحيح. تأكد منه واكتبه من جديد.» |
+| `409 code_expired` | too old, or sent to an address that was changed | «انتهت مدة الرمز. اطلب رمزًا جديدًا.» |
+| `409 code_attempts_used` | five guesses were made. Only a new code helps | no text drawn. The one above fits |
+| `409 code_used` | confirmed before by another request. Read `/open` | none |
+| `409 phone_limit_reached` | the code is right, and the number has 5 accounts | no text drawn. Offer «غيّر الرقم» |
+| `409 email_in_use` | the code is right, and another account confirmed this email | no text drawn. Offer another email |
+| `409 username_taken` | someone else got further with the same name | back to step 1 |
+| `404 signup_not_found` | the hour is over, or it was finished | back to step 1 |
+
+Only the last code sent works. A code that is not six digits is `422` and costs no guess.
+
+#### Send again: `POST /signups/code`
+`{"signup_token": "...", "channel": "whatsapp"}` gives `200` with the same object as `code` in step 1. `channel` is required, and may be the other one.
+
+Errors: `429 resend_too_soon` (less than 30 seconds since the last code to this address), `429 too_many_codes`, `409 contact_already_confirmed`, `503 channel_unavailable`, `404 signup_not_found`. Both `429`s carry `retry_after` in seconds, in the body and in the `Retry-After` header.
+
+#### Change the number: `POST /signups/contact`
+`{"signup_token": "...", "family_phone": "0781234567"}`, or `email`, or both, and `channel` if the code should go elsewhere. Without `channel` it goes to the number when that is sent, else to the email. `200` with the same object as `code` in step 1. The code before stops working.
+
+A number or email that was confirmed cannot be changed here: `409 contact_already_confirmed`. When no code can be sent, nothing changes. Other errors: `phone_invalid`, `email_invalid`, and those of `/code`. The username and password are not changed here: go back to step 1 with a new operation id.
+
+#### Step 3: `POST /signups/finish`
+```json
+{"signup_token": "...", "name": "أحمد", "grade": 11, "adult": false}
+```
+- `name`: 2 to 30 characters after spaces around it are dropped. What the student sees; not unique.
+- `grade`: the number `11` or `12`.
+- `adult`: `true` or `false`, required. What the box «عمري 18 سنة أو أكثر» says. **It gives no consent.** See below.
+- `track`: optional free text, 1 to 60 characters, for the field («الحقل»). Nothing checks the value.
+
+`201`, the student:
+```json
+{
+  "id": "0b8e6a0e-....", "username": "ahmad_11", "name": "أحمد", "grade": 11, "track": null,
+  "family_phone": "+962791234567", "family_phone_verified": true,
+  "email": "ahmad@example.com", "email_verified": false,
+  "adult": false, "watermark_code": "ط-4821375", "created_at": "2026-12-30T12:05:00Z"
+}
+```
+`id` is the student's stable internal id (UUID). Nobody is signed in: call login next.
+
+Errors: `409 contact_not_confirmed`, `404 signup_not_found`, `409 username_taken`, `409 phone_limit_reached` and `409 email_in_use` (another account was faster), `422`, the operation id errors.
+
+**After step 4.** `adult: false` goes to the guardian's link (`POST /students/me/consent/link`), `adult: true` to the student's own consent (`POST /students/me/consent`), which **asks for a birth date** and the text agreed to. Both are in `docs/api-entitlements.md`. Until one is given, only the trial lesson opens.
+
+#### Where it stands: `POST /signups/open`
+`{"signup_token": "..."}` gives `200` with the four fields of `/confirm` and `username`, `family_phone`, `email`. For a page that was reloaded. No operation id. `404 signup_not_found`.
+
+#### Confirming the other one later
+For a student signed in whose `email_verified` or `family_phone_verified` is false. Headers `X-CSRF-Token` and `Idempotency-Key`.
+
+| | Body | Answer |
+|---|---|---|
+| `POST /students/me/contact/code` | `{"channel": "email"}` | `200` with the same object as `code` in step 1 |
+| `POST /students/me/contact/confirm` | `{"code": "048213"}` | `200 {"family_phone_verified", "email_verified"}` |
+
+The errors are those of steps 1 and 2. **There is no confirmation link**, although the screen of step 2 says one was sent: the email takes a code too. Until it is confirmed, the email recovers nothing, signs nobody in, and keeps nobody else from using it.
+
+A mistyped email is changed after sign-up with the base's `POST /auth/email/change-request`, which asks for the password and sends a link.
+
+#### Limits and settings
+
+| | Default | Where |
+|---|---|---|
+| What must be confirmed before step 3 | `either` (also `phone`, `both`) | `SIGNUP_CONFIRMATION` |
+| Accounts that may confirm one number | 5 | `SIGNUP_ACCOUNTS_PER_PHONE` |
+| Life of a code | 10 minutes | `SIGNUP_CODE_LIFETIME_SECONDS` |
+| Wait before another to the same address | 30 seconds | `SIGNUP_RESEND_SECONDS` |
+| Guesses at one code | 5 | in the code |
+| Codes for one sign-up or student, both channels | 5 an hour | in the code |
+| Codes to one number or email, whoever asks | 8 an hour, 12 a day | in the code |
+| Codes asked for from one internet address | 60 an hour | in the code |
+| Guesses from one internet address | 200 an hour | in the code |
+
+The limits of an internet address answer `429` without `code`, with `Retry-After`. A username is held from the first confirmed code until the hour is over, not before.
+
+**In development** (`ENVIRONMENT` `development` or `local`) nothing is sent: the code is in the log and in the table `s01_identity.development_message`. No route shows it. In staging and production that sender refuses to work, and `SIGNUP_WHATSAPP_SENDER` and `SIGNUP_EMAIL_SENDER` need a real provider, which is not chosen: until then sign-up answers `503 channel_unavailable`.
 
 ### Login: `POST /api/v1/auth/login` (the base's, plus the `browser_id` cookie)
 Body is a FORM, not JSON: `Content-Type: application/x-www-form-urlencoded`, fields `username`, `password`, optional `remember_me=true`.
@@ -87,9 +194,9 @@ Errors: `401` wrong username or password (one message for both), `403` cross-sit
 Header `X-CSRF-Token`. No body. `200 {"message": "Logged out successfully"}`, cookies cleared. `401` not signed in, `403` CSRF header missing or wrong.
 
 ### Who am I (student): `GET /api/v1/students/me`
-`200` same body as register. `401` not signed in. `404 student_not_found` when the account signed in is a staff account.
+`200` same body as step 3 of sign-up. `401` not signed in. `404 student_not_found` when the account signed in is a staff account.
 
-Both register and this call also return `watermark_code` (for example `ط-4821375`): a random code per account, drawn faintly over book pages (D123). See `docs/api-library.md`.
+`watermark_code` is a random code per account, drawn faintly over book pages (D123). See `docs/api-library.md`. `adult` is null, and `email` may be, on an account from before 2026-12-30.
 
 ### Is anyone signed in: `GET /api/v1/auth/check-auth` (base)
 Always `200`. `{"authenticated": false, "message": "Not authenticated"}` or `{"authenticated": true, "user": {...}, "session": {...}}`.
@@ -205,16 +312,16 @@ The web takes the first code right after sign-up. `POST /recovery/code` answers 
 - States: `open`, `referred`, `approved`, `refused`, `completed`. An approval lasts 24 hours and works once. Silence closes nothing. The account does not change before `complete`.
 - `decision`: `approve`, `refuse`, or `refer` when the information conflicts. After that only a superuser decides (`403 owner_only`).
 - `basis` and the evidence each needs: `personal_subscription` (`payment_reference` and `linked_proof`), `school_subscription` (`school_activation` and `school_confirmation`), `free_account` (`linked_proof`). Less is `422 evidence_missing` with `missing`.
-- **`family_phone` can be recorded as evidence and never counts.** No route takes a code from a phone.
+- **`family_phone` can be recorded as evidence and never counts.** No recovery route takes a code from a phone: a code there confirms the number at sign-up, and opens nothing.
 - Two approved requests for one account at once: `409 recovery_conflict`. Decided before: `409 recovery_decided`. Not approved, used or too late: `409 recovery_not_approved`.
 - Each decision is a row that is only added: who, when, on what evidence and why.
 
 **Every recovery** sets the password, ends all sessions of that account alone, voids the code that was there, issues the next one, and signs nobody in. Plan, work, devices and the siblings' accounts stay as they are. A login lockout from earlier wrong passwords is not lifted.
 
-**By email:** the base's password reset serves an account with a verified address. No student can verify one until sending works. When it is used it voids the recovery code.
+**By email:** the base's password reset serves an account with a verified address. A student verifies theirs with a code, at sign-up or later. Sending is not real yet. When it is used it voids the recovery code.
 
 ### Events
-`DeviceRegistered`, `DeviceRemoved`, `StudyStarted`, `StudyMoved`, `UnusualSwitchingDetected`, `SessionsEnded`, `RecoveryCodeIssued`, `RecoveryCodeVoided`, `RecoveryRequested`, `RecoveryDecided`, `AccountRecovered`. **Nobody receives them yet, and nothing is sent to anyone**: they are the hook for S14.
+Sign-up: `SignupStarted`, `ContactCodeIssued`, `SignupContactChanged`, `ContactConfirmed`, `StudentRegistered`. The rest: `DeviceRegistered`, `DeviceRemoved`, `StudyStarted`, `StudyMoved`, `UnusualSwitchingDetected`, `SessionsEnded`, `RecoveryCodeIssued`, `RecoveryCodeVoided`, `RecoveryRequested`, `RecoveryDecided`, `AccountRecovered`. **Nobody receives them yet, and nothing is sent to anyone**: they are the hook for S14.
 
 ### Staff accounts: `POST /api/v1/users/`
 Not for students, and no longer open. Needs a signed-in account with the `user.create` permission (superusers have it), `X-CSRF-Token` and `Idempotency-Key`.

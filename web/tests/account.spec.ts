@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { type Browser, expect, type Page, test } from "@playwright/test"
 
-import { call, subscribe } from "./student"
+import { call, makeAccount, subscribe } from "./student"
 
 const PASSWORD = "sunflower"
 const BOOK = "TEST_SE1"
@@ -15,18 +15,23 @@ const heading = (page: Page, name: string, level = 1) =>
 async function device(browser: Browser) {
   const { viewport, hasTouch, baseURL, locale, timezoneId } =
     test.info().project.use
-  const settings = { viewport, hasTouch, baseURL, locale, timezoneId }
+  // Without the pen of the log-in page, which takes three seconds.
+  const reducedMotion = "reduce" as const
+  const settings = {
+    viewport,
+    hasTouch,
+    baseURL,
+    locale,
+    timezoneId,
+    reducedMotion,
+  }
   return (await browser.newContext(settings)).newPage()
 }
 
 async function signUp(page: Page, username: string) {
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: "الثاني عشر" }).check()
-  await page.getByLabel("اسم المستخدم").fill(username)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  const code = await makeAccount(page, username)
   await expect(heading(page, "خطتي")).toBeVisible()
+  return code
 }
 
 async function logIn(page: Page, username: string, password = PASSWORD) {
@@ -254,24 +259,13 @@ test("my devices: which one studies, moving it, and ending sessions", async ({
   expect(out[2]).toBe(200)
 })
 
-test("signing up gives a code, and the code sets a new password", async ({
-  page,
-}) => {
+test("the recovery code sets a new password", async ({ page }) => {
   const username = newUsername()
-  await signUp(page, username)
-  const card = page.locator("[data-recovery-code]")
-  await expect(card).toBeVisible()
-  const code = await card.locator("bdi").innerText()
-  await checkScreen(page, "new-code")
-  await page.getByRole("button", { name: "حفظت الرمز" }).click()
-  await expect(card).toHaveCount(0)
-  await page.reload()
-  await expect(heading(page, "خطتي")).toBeVisible()
-  await expect(page.getByText(code)).toHaveCount(0)
+  const code = await signUp(page, username)
   await expect(page.getByText(/ليس عندك رمز/)).toHaveCount(0)
   await page.getByRole("button", { name: "تسجيل الخروج" }).click()
 
-  await page.getByRole("link", { name: "نسيت كلمة المرور" }).click()
+  await page.getByRole("link", { name: "نسيت كلمة المرور؟" }).click()
   await page.getByLabel("اسم المستخدم").fill(username)
   await page.getByLabel("رمز الاستعادة").fill("0000-0000-0000-0000")
   await page
@@ -285,15 +279,14 @@ test("signing up gives a code, and the code sets a new password", async ({
   await page.getByLabel("رمز الاستعادة").fill(code.toLowerCase())
   await page.getByRole("button", { name: "غيّر كلمة المرور" }).click()
   await expect(heading(page, "تغيّرت كلمة المرور")).toBeVisible()
-  await expect(card.locator("bdi")).not.toHaveText(code)
+  await expect(page.locator("[data-recovery-code] bdi")).not.toHaveText(code)
   await checkScreen(page, "recovered")
   await page.getByRole("link", { name: "ادخل إلى حسابك" }).click()
   await fillLogIn(page, username, "a new password")
 })
 
 test("a lost code is replaced after the password", async ({ page }) => {
-  await signUp(page, newUsername())
-  const old = await page.locator("[data-recovery-code] bdi").innerText()
+  const old = await signUp(page, newUsername())
   await page.getByRole("link", { name: "أجهزتي" }).click()
   await page.getByRole("link", { name: "رمز الاستعادة" }).click()
   await expect(page.getByText(/^عندك رمز أُصدر في/)).toBeVisible()
@@ -312,7 +305,7 @@ test("without the code, a person checks and the link sets the password", async (
   const username = newUsername()
   await signUp(page, username)
   await page.getByRole("button", { name: "تسجيل الخروج" }).click()
-  await page.getByRole("link", { name: "نسيت كلمة المرور" }).click()
+  await page.getByRole("link", { name: "نسيت كلمة المرور؟" }).click()
   await page
     .getByRole("link", { name: "ضاع الرمز، أو نسيت اسم المستخدم" })
     .click()

@@ -7,7 +7,7 @@ import {
   useMatch,
   useNavigate,
 } from "@tanstack/react-router"
-import { useEffect } from "react"
+import { lazy, Suspense, useEffect } from "react"
 
 import { AuthScreen } from "@/components/auth-screen"
 import { TabBar, TopNavigation } from "@/components/navigation"
@@ -23,12 +23,31 @@ import { apiErrorMessage } from "@/lib/validation"
 
 /** The shell around every page that needs a signed-in student. */
 export const Route = createFileRoute("/_student")({
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, location }) => {
     const me = await context.queryClient.ensureQueryData(meQuery)
-    if (!me) throw redirect({ to: "/login" })
+    // A visitor's home is the landing page. Every other page asks to log in.
+    if (!me && location.pathname !== "/") throw redirect({ to: "/login" })
+    return { visitor: !me }
   },
-  component: StudentShell,
+  component: Home,
 })
+
+// Of its own file: a student never loads it.
+const Landing = lazy(() =>
+  import("@/components/entry/landing").then((file) => ({
+    default: file.Landing,
+  })),
+)
+
+function Home() {
+  const { visitor } = Route.useRouteContext()
+  if (!visitor) return <StudentShell />
+  return (
+    <Suspense fallback={null}>
+      <Landing />
+    </Suspense>
+  )
+}
 
 const ACCOUNT = [
   { to: "/plan", label: "باقتي" },

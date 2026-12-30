@@ -3,6 +3,8 @@ import { type CDPSession, expect, type Page, test } from "@playwright/test"
 
 import type { SheetDraft } from "../src/components/mathlab"
 
+import { makeAccount } from "./student"
+
 // The sheet on its own page, /dev/mathlab. That page is not in the production
 // build, so it is opened on the second site of playwright.config.ts.
 const WEB_PORT = Number(process.env.WEB_PORT ?? 4199)
@@ -577,14 +579,7 @@ test("correction is not claimed, and nothing leaves the site", async ({
 })
 
 async function signUp(page: Page) {
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: "الثاني عشر" }).check()
-  await page
-    .getByLabel("اسم المستخدم")
-    .fill(`s_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await makeAccount(page, `s_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
   await expect(page).toHaveURL("/")
 }
 

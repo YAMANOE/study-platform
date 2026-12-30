@@ -311,11 +311,15 @@ async def test_the_same_address_in_another_case_does_not_register_twice(staff: A
     assert await db_session.scalar(select(User).where(User.username == "secondowner")) is None
 
 
+LONG = f"{'a' * 60}@{'b' * 60}.{'b' * 60}.{{}}.example.com"
+"""Every part of it is short enough. With 59 characters in the gap it is 254 long, which is all the column holds."""
+
+
 class TestAnAddressTheColumnCannotHold:
     """An email longer than the column is refused before it reaches the database."""
 
-    async def test_a_sixty_character_address_is_refused(self, staff: AsyncClient):
-        over_the_column = f"{'a' * 48}@example.com"
+    async def test_an_address_over_the_column_is_refused(self, staff: AsyncClient):
+        over_the_column = LONG.format("c" * 60)
 
         response = await create(staff, {**generate_unique_user_data(), "email": over_the_column})
 
@@ -323,7 +327,7 @@ class TestAnAddressTheColumnCannotHold:
         assert over_the_column not in response.text
 
     async def test_the_longest_address_the_column_holds_is_accepted(self, staff: AsyncClient):
-        at_the_column = f"{'a' * 38}@example.com"
+        at_the_column = LONG.format("c" * 59)
 
         signup = {**generate_unique_user_data(), "email": at_the_column}
 

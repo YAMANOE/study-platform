@@ -1,6 +1,52 @@
+import { randomUUID } from "node:crypto"
 import type { Page } from "@playwright/test"
 
 type Plan = "basic" | "plus" | "pro"
+
+/**
+ * An account made and signed in through the API, for the tests of what comes
+ * after it. Signing up on the screen is tested in `entry.spec.ts`.
+ */
+export async function makeAccount(
+  page: Page,
+  username: string,
+  {
+    grade = 12,
+    name = "أحمد",
+    password = "sunflower",
+  }: { grade?: 11 | 12; name?: string; password?: string } = {},
+) {
+  const ask = async (path: string, data: object) => {
+    const response = await page.request.post(`/api/v1/${path}`, {
+      data,
+      headers: { "Idempotency-Key": randomUUID() },
+    })
+    if (!response.ok())
+      throw new Error(`${path}: ${response.status()} ${await response.text()}`)
+    return response.json()
+  }
+  const { signup_token } = await ask("signups/", {
+    username,
+    password,
+    family_phone: "0790000000",
+    email: `${username}@example.com`,
+  })
+  await ask("signups/confirm", { signup_token, code: "123456" })
+  await ask("signups/finish", { signup_token, name, grade, adult: false })
+  const entered = await page.request.post("/api/v1/auth/login", {
+    form: { username, password },
+  })
+  const { csrf_token } = await entered.json()
+  const issued = await page.request.post("/api/v1/students/me/recovery-code", {
+    data: { password },
+    headers: {
+      "Idempotency-Key": randomUUID(),
+      "X-CSRF-Token": csrf_token,
+    },
+  })
+  await page.goto("/")
+  return (await issued.json()).recovery_code as string
+}
 
 /** Asks the API as the student who is signed in on this page. */
 export const call = (page: Page, method: string, path: string, body?: object) =>

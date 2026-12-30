@@ -564,6 +564,13 @@ class TestWhatStagingRefuses:
         with pytest.raises(ProductionSecurityError, match="SECRET_KEY"):
             self._staging(SECRET_KEY="change-me").validate_production_security()
 
+    @pytest.mark.parametrize("name", ["SIGNUP_WHATSAPP_SENDER", "SIGNUP_EMAIL_SENDER"])
+    def test_a_sender_that_shows_the_codes_is_refused(self, name: str):
+        with pytest.raises(ProductionSecurityError, match=name):
+            self._staging(**{name: "development"}).validate_production_security()
+
+        self._staging(**{name: "provider"}).validate_production_security()
+
     def test_the_console_email_backend_is_refused(self):
         with pytest.raises(ProductionSecurityError, match="EMAIL_BACKEND"):
             self._staging(EMAIL_BACKEND="console").validate_production_security()

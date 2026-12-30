@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ....infrastructure.database.models import TimestampMixin
 from ....infrastructure.database.session import Base
 from .. import SCHEMA
+from ..user.constants import EMAIL_MAX_LENGTH
 from .constants import DEVICE_NAME_MAX_LENGTH, FAMILY_PHONE_MAX_LENGTH, TRACK_MAX_LENGTH, WATERMARK_CODE_LENGTH
 
 
@@ -14,7 +15,11 @@ class Student(Base, TimestampMixin):
     """A student. ``id`` never changes, whatever happens to the username, phone, email or grade (D157).
 
     The username, password and display name live on the login row, ``account_id``. ``family_phone`` is a way to
-    reach the family: siblings share one, so it is not unique and nothing looks a student up by it.
+    reach the family: siblings share one, so it is not unique, and nobody is found or signed in by it. It is looked up
+    only to count how many accounts confirmed the same one.
+
+    A confirmed email is on the login row, where it is unique and can recover the account. One that was never confirmed
+    is ``unverified_email`` here, where it opens nothing and takes the address from nobody.
     """
 
     __tablename__ = "student"
@@ -27,7 +32,12 @@ class Student(Base, TimestampMixin):
     watermark_code: Mapped[str] = mapped_column(String(WATERMARK_CODE_LENGTH), unique=True)
     # Free text: the plan documents count the tracks of each study plan (D248) and do not name them.
     track: Mapped[str | None] = mapped_column(String(TRACK_MAX_LENGTH), default=None)
-    family_phone: Mapped[str | None] = mapped_column(String(FAMILY_PHONE_MAX_LENGTH), default=None)
+    family_phone: Mapped[str | None] = mapped_column(String(FAMILY_PHONE_MAX_LENGTH), index=True, default=None)
+    family_phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    unverified_email: Mapped[str | None] = mapped_column(String(EMAIL_MAX_LENGTH), default=None)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # What the student said at sign-up. It opens nothing: consent asks for a birth date (D246).
+    says_adult: Mapped[bool | None] = mapped_column(default=None)
     version: Mapped[int] = mapped_column(default=1)
 
 

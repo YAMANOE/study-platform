@@ -1,23 +1,21 @@
-"""Student accounts: registration, reading one's own account, and registered devices."""
+"""Student accounts: the student's row, reading one's own account, and registered devices."""
 
 import secrets
 import uuid
 from datetime import UTC, datetime
 
-from crudauth import get_password_hash_async, verify_password_async
-from sqlalchemy import func, select, update
+from crudauth import verify_password_async
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....infrastructure.auth.browser import end_browser_sessions, end_sessions, open_sessions
-from ....infrastructure.auth.password_policy import validate_first_password
 from ...common.collisions import refused_constraint
 from ...common.events import record_event
-from ...common.operations import ANONYMOUS, OperationResult, run_once
+from ...common.operations import OperationResult, run_once
 from ..ledger import LEDGER
 from ..study.models import ActiveStudy
 from ..user.models import User
-from ..user.service import USERNAME_INDEX
 from .constants import (
     ACTIVITY_PRECISION,
     DEVICE_REGISTERED,
@@ -36,7 +34,6 @@ from .exceptions import (
     PasswordIncorrectError,
     SessionNotFoundError,
     StudentNotFoundError,
-    UsernameTakenError,
 )
 from .models import Student, StudentDevice
 from .schemas import (
@@ -52,45 +49,7 @@ from .schemas import (
     SessionsEnd,
     SessionsEnded,
     StudentRead,
-    StudentRegister,
 )
-
-
-async def register_student(db: AsyncSession, operation_id: uuid.UUID, asked: StudentRegister) -> OperationResult:
-    """Create the login row, the student and the event in one transaction."""
-
-    async def work() -> StudentRead:
-        await validate_first_password(asked.password, username=asked.username)
-        account = User(
-            name=asked.name,
-            username=asked.username,
-            email=None,
-            hashed_password=await get_password_hash_async(asked.password),
-        )
-        db.add(account)
-        try:
-            await db.flush()
-        except IntegrityError as collision:
-            if refused_constraint(collision) == USERNAME_INDEX:
-                raise UsernameTakenError("username taken") from collision
-            raise
-
-        student = await _add_student(db, account.id, asked)
-        await record_event(db, LEDGER, STUDENT_REGISTERED, record_id=student.id, record_version=student.version)
-
-        return _read(student, account.username, account.name)
-
-    return await run_once(
-        db,
-        LEDGER,
-        actor=ANONYMOUS,
-        operation_id=operation_id,
-        action="student.register",
-        body=asked,
-        status_code=201,
-        work=work,
-    )
-
 
 WATERMARK_CODE_KEY = "uq_student_watermark_code"
 WATERMARK_CODE_ATTEMPTS = 10
@@ -101,15 +60,33 @@ def new_watermark_code() -> str:
     return f"{WATERMARK_CODE_PREFIX}{secrets.randbelow(10**WATERMARK_CODE_DIGITS):0{WATERMARK_CODE_DIGITS}d}"
 
 
-async def _add_student(db: AsyncSession, account_id: int, asked: StudentRegister) -> Student:
-    """Insert the student, drawing another watermark code while the one drawn is taken."""
+async def add_student(
+    db: AsyncSession,
+    *,
+    account_id: int,
+    grade: int,
+    track: str | None,
+    adult: bool,
+    family_phone: str,
+    family_phone_verified_at: datetime | None,
+    unverified_email: str | None,
+    email_verified_at: datetime | None,
+) -> Student:
+    """Insert the student of a new login row and record the event, in the caller's transaction.
+
+    Another watermark code is drawn while the one drawn is taken.
+    """
     for attempt in range(1, WATERMARK_CODE_ATTEMPTS + 1):
         student = Student(
             account_id=account_id,
-            grade=asked.grade,
+            grade=grade,
             watermark_code=new_watermark_code(),
-            track=asked.track,
-            family_phone=asked.family_phone,
+            track=track,
+            family_phone=family_phone,
+            family_phone_verified_at=family_phone_verified_at,
+            unverified_email=unverified_email,
+            email_verified_at=email_verified_at,
+            says_adult=adult,
         )
         try:
             async with db.begin_nested():
@@ -118,19 +95,36 @@ async def _add_student(db: AsyncSession, account_id: int, asked: StudentRegister
             if refused_constraint(collision) != WATERMARK_CODE_KEY or attempt == WATERMARK_CODE_ATTEMPTS:
                 raise
         else:
+            await record_event(db, LEDGER, STUDENT_REGISTERED, record_id=student.id, record_version=student.version)
+
             return student
 
     raise AssertionError("unreachable")
 
 
-def _read(student: Student, username: str, name: str) -> StudentRead:
+async def _read_where(db: AsyncSession, condition: ColumnElement[bool]) -> StudentRead | None:
+    found = await db.execute(
+        select(Student, User.username, User.name, User.email, User.email_verified)
+        .join(User, User.id == Student.account_id)
+        .where(condition)
+        .execution_options(populate_existing=True)
+    )
+    row = found.one_or_none()
+    if row is None:
+        return None
+
+    student = row.Student
     return StudentRead(
         id=student.id,
-        username=username,
-        name=name,
+        username=row.username,
+        name=row.name,
         grade=student.grade,
         track=student.track,
         family_phone=student.family_phone,
+        family_phone_verified=student.family_phone_verified_at is not None,
+        email=row.email or student.unverified_email,
+        email_verified=row.email is not None and row.email_verified,
+        adult=student.says_adult,
         watermark_code=student.watermark_code,
         created_at=student.created_at,
     )
@@ -142,16 +136,24 @@ async def read_student(db: AsyncSession, account_id: int) -> StudentRead:
     Raises:
         StudentNotFoundError: The account is not a student's.
     """
-    found = await db.execute(
-        select(Student, User.username, User.name)
-        .join(User, User.id == Student.account_id)
-        .where(Student.account_id == account_id)
-    )
-    row = found.one_or_none()
-    if row is None:
+    student = await _read_where(db, Student.account_id == account_id)
+    if student is None:
         raise StudentNotFoundError(f"account {account_id} is not a student")
 
-    return _read(row.Student, row.username, row.name)
+    return student
+
+
+async def read_registered(db: AsyncSession, student_id: uuid.UUID) -> StudentRead:
+    """The student a sign-up made.
+
+    Raises:
+        StudentNotFoundError: No such student.
+    """
+    student = await _read_where(db, Student.id == student_id)
+    if student is None:
+        raise StudentNotFoundError(f"no student {student_id}")
+
+    return student
 
 
 async def is_student_account(db: AsyncSession, account_id: int) -> bool:

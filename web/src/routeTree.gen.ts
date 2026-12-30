@@ -26,6 +26,11 @@ import { Route as DevMathlabRouteImport } from './routes/dev.mathlab'
 import { Route as ExamAttemptIdRouteImport } from './routes/exam.$attemptId'
 import { Route as RecoverHelpRouteImport } from './routes/recover_.help'
 import { Route as RecoverRequestRouteImport } from './routes/recover_.request'
+import { Route as SignupIndexRouteImport } from './routes/signup.index'
+import { Route as SignupClassRouteImport } from './routes/signup.class'
+import { Route as SignupCodeRouteImport } from './routes/signup.code'
+import { Route as SignupVerifyRouteImport } from './routes/signup.verify'
+import { Route as SoonDoorRouteImport } from './routes/soon.$door'
 import { Route as StudentExamsExamIdRouteImport } from './routes/_student/exams_.$examId'
 import { Route as StudentPlanConsentRouteImport } from './routes/_student/plan_.consent'
 import { Route as StudentProgressMistakesRouteImport } from './routes/_student/progress_.mistakes'
@@ -119,6 +124,31 @@ const RecoverRequestRoute = RecoverRequestRouteImport.update({
   path: '/recover/request',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignupIndexRoute = SignupIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SignupRoute,
+} as any)
+const SignupClassRoute = SignupClassRouteImport.update({
+  id: '/class',
+  path: '/class',
+  getParentRoute: () => SignupRoute,
+} as any)
+const SignupCodeRoute = SignupCodeRouteImport.update({
+  id: '/code',
+  path: '/code',
+  getParentRoute: () => SignupRoute,
+} as any)
+const SignupVerifyRoute = SignupVerifyRouteImport.update({
+  id: '/verify',
+  path: '/verify',
+  getParentRoute: () => SignupRoute,
+} as any)
+const SoonDoorRoute = SoonDoorRouteImport.update({
+  id: '/soon/$door',
+  path: '/soon/$door',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StudentExamsExamIdRoute = StudentExamsExamIdRouteImport.update({
   id: '/exams_/$examId',
   path: '/exams/$examId',
@@ -168,7 +198,7 @@ export interface FileRoutesByFullPath {
   '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
-  '/signup': typeof SignupRoute
+  '/signup': typeof SignupRouteWithChildren
   '/devices': typeof StudentDevicesRoute
   '/exams': typeof StudentExamsRoute
   '/plan': typeof StudentPlanRoute
@@ -180,6 +210,11 @@ export interface FileRoutesByFullPath {
   '/exam/$attemptId': typeof ExamAttemptIdRoute
   '/recover/help': typeof RecoverHelpRoute
   '/recover/request': typeof RecoverRequestRoute
+  '/signup/class': typeof SignupClassRoute
+  '/signup/code': typeof SignupCodeRoute
+  '/signup/verify': typeof SignupVerifyRoute
+  '/soon/$door': typeof SoonDoorRoute
+  '/signup/': typeof SignupIndexRoute
   '/exams/$examId': typeof StudentExamsExamIdRoute
   '/plan/consent': typeof StudentPlanConsentRoute
   '/progress/mistakes': typeof StudentProgressMistakesRoute
@@ -193,7 +228,6 @@ export interface FileRoutesByTo {
   '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
-  '/signup': typeof SignupRoute
   '/devices': typeof StudentDevicesRoute
   '/exams': typeof StudentExamsRoute
   '/plan': typeof StudentPlanRoute
@@ -205,7 +239,12 @@ export interface FileRoutesByTo {
   '/exam/$attemptId': typeof ExamAttemptIdRoute
   '/recover/help': typeof RecoverHelpRoute
   '/recover/request': typeof RecoverRequestRoute
+  '/signup/class': typeof SignupClassRoute
+  '/signup/code': typeof SignupCodeRoute
+  '/signup/verify': typeof SignupVerifyRoute
+  '/soon/$door': typeof SoonDoorRoute
   '/': typeof StudentIndexRoute
+  '/signup': typeof SignupIndexRoute
   '/exams/$examId': typeof StudentExamsExamIdRoute
   '/plan/consent': typeof StudentPlanConsentRoute
   '/progress/mistakes': typeof StudentProgressMistakesRoute
@@ -221,7 +260,7 @@ export interface FileRoutesById {
   '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
-  '/signup': typeof SignupRoute
+  '/signup': typeof SignupRouteWithChildren
   '/_student/devices': typeof StudentDevicesRoute
   '/_student/exams': typeof StudentExamsRoute
   '/_student/plan': typeof StudentPlanRoute
@@ -233,7 +272,12 @@ export interface FileRoutesById {
   '/exam/$attemptId': typeof ExamAttemptIdRoute
   '/recover_/help': typeof RecoverHelpRoute
   '/recover_/request': typeof RecoverRequestRoute
+  '/signup/class': typeof SignupClassRoute
+  '/signup/code': typeof SignupCodeRoute
+  '/signup/verify': typeof SignupVerifyRoute
+  '/soon/$door': typeof SoonDoorRoute
   '/_student/': typeof StudentIndexRoute
+  '/signup/': typeof SignupIndexRoute
   '/_student/exams_/$examId': typeof StudentExamsExamIdRoute
   '/_student/plan_/consent': typeof StudentPlanConsentRoute
   '/_student/progress_/mistakes': typeof StudentProgressMistakesRoute
@@ -262,6 +306,11 @@ export interface FileRouteTypes {
     | '/exam/$attemptId'
     | '/recover/help'
     | '/recover/request'
+    | '/signup/class'
+    | '/signup/code'
+    | '/signup/verify'
+    | '/soon/$door'
+    | '/signup/'
     | '/exams/$examId'
     | '/plan/consent'
     | '/progress/mistakes'
@@ -275,7 +324,6 @@ export interface FileRouteTypes {
     | '/consent'
     | '/login'
     | '/recover'
-    | '/signup'
     | '/devices'
     | '/exams'
     | '/plan'
@@ -287,7 +335,12 @@ export interface FileRouteTypes {
     | '/exam/$attemptId'
     | '/recover/help'
     | '/recover/request'
+    | '/signup/class'
+    | '/signup/code'
+    | '/signup/verify'
+    | '/soon/$door'
     | '/'
+    | '/signup'
     | '/exams/$examId'
     | '/plan/consent'
     | '/progress/mistakes'
@@ -314,7 +367,12 @@ export interface FileRouteTypes {
     | '/exam/$attemptId'
     | '/recover_/help'
     | '/recover_/request'
+    | '/signup/class'
+    | '/signup/code'
+    | '/signup/verify'
+    | '/soon/$door'
     | '/_student/'
+    | '/signup/'
     | '/_student/exams_/$examId'
     | '/_student/plan_/consent'
     | '/_student/progress_/mistakes'
@@ -330,12 +388,13 @@ export interface RootRouteChildren {
   ConsentRoute: typeof ConsentRoute
   LoginRoute: typeof LoginRoute
   RecoverRoute: typeof RecoverRoute
-  SignupRoute: typeof SignupRoute
+  SignupRoute: typeof SignupRouteWithChildren
   ConsentWithdrawRoute: typeof ConsentWithdrawRoute
   DevMathlabRoute: typeof DevMathlabRoute
   ExamAttemptIdRoute: typeof ExamAttemptIdRoute
   RecoverHelpRoute: typeof RecoverHelpRoute
   RecoverRequestRoute: typeof RecoverRequestRoute
+  SoonDoorRoute: typeof SoonDoorRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -459,6 +518,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecoverRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/signup/': {
+      id: '/signup/'
+      path: '/'
+      fullPath: '/signup/'
+      preLoaderRoute: typeof SignupIndexRouteImport
+      parentRoute: typeof SignupRoute
+    }
+    '/signup/class': {
+      id: '/signup/class'
+      path: '/class'
+      fullPath: '/signup/class'
+      preLoaderRoute: typeof SignupClassRouteImport
+      parentRoute: typeof SignupRoute
+    }
+    '/signup/code': {
+      id: '/signup/code'
+      path: '/code'
+      fullPath: '/signup/code'
+      preLoaderRoute: typeof SignupCodeRouteImport
+      parentRoute: typeof SignupRoute
+    }
+    '/signup/verify': {
+      id: '/signup/verify'
+      path: '/verify'
+      fullPath: '/signup/verify'
+      preLoaderRoute: typeof SignupVerifyRouteImport
+      parentRoute: typeof SignupRoute
+    }
+    '/soon/$door': {
+      id: '/soon/$door'
+      path: '/soon/$door'
+      fullPath: '/soon/$door'
+      preLoaderRoute: typeof SoonDoorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_student/exams_/$examId': {
       id: '/_student/exams_/$examId'
       path: '/exams/$examId'
@@ -557,17 +651,35 @@ const StudentRouteChildren: StudentRouteChildren = {
 const StudentRouteWithChildren =
   StudentRoute._addFileChildren(StudentRouteChildren)
 
+interface SignupRouteChildren {
+  SignupClassRoute: typeof SignupClassRoute
+  SignupCodeRoute: typeof SignupCodeRoute
+  SignupVerifyRoute: typeof SignupVerifyRoute
+  SignupIndexRoute: typeof SignupIndexRoute
+}
+
+const SignupRouteChildren: SignupRouteChildren = {
+  SignupClassRoute: SignupClassRoute,
+  SignupCodeRoute: SignupCodeRoute,
+  SignupVerifyRoute: SignupVerifyRoute,
+  SignupIndexRoute: SignupIndexRoute,
+}
+
+const SignupRouteWithChildren =
+  SignupRoute._addFileChildren(SignupRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   StudentRoute: StudentRouteWithChildren,
   ConsentRoute: ConsentRoute,
   LoginRoute: LoginRoute,
   RecoverRoute: RecoverRoute,
-  SignupRoute: SignupRoute,
+  SignupRoute: SignupRouteWithChildren,
   ConsentWithdrawRoute: ConsentWithdrawRoute,
   DevMathlabRoute: DevMathlabRoute,
   ExamAttemptIdRoute: ExamAttemptIdRoute,
   RecoverHelpRoute: RecoverHelpRoute,
   RecoverRequestRoute: RecoverRequestRoute,
+  SoonDoorRoute: SoonDoorRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

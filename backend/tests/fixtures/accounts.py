@@ -20,6 +20,8 @@ from src.infrastructure.auth.dependencies import (
 )
 from src.infrastructure.auth.setup import auth as crud_auth
 from src.interfaces.main import app
+from src.modules.s01_identity.contact.limits import CODES_SENT, CODES_SENT_PER_IP, CODES_TRIED, CODES_TRIED_PER_IP
+from src.modules.s01_identity.signup.routes import NAMES_ASKED, NAMES_ASKED_PER_IP
 from src.modules.s01_identity.user.models import User
 from src.modules.s01_identity.user.schemas import UserCreate
 from src.modules.s01_identity.user.service import UserService
@@ -213,6 +215,17 @@ async def reset_password_budget(user_id: int) -> None:
     key = f"ratelimit:{PASSWORD_ATTEMPT_ACTION}:{user_id}"
 
     await _reset_limiter_keys(key, f"{key}:{window}")
+
+
+async def reset_signup_budgets() -> None:
+    """Clear what the test client's address spent on signing up. The limiter lives as long as the process."""
+    for action, limit in (
+        (CODES_SENT, CODES_SENT_PER_IP),
+        (CODES_TRIED, CODES_TRIED_PER_IP),
+        (NAMES_ASKED, NAMES_ASKED_PER_IP),
+    ):
+        window = int(time.time()) // limit.seconds * limit.seconds
+        await _reset_limiter_keys(f"ratelimit:{action}:{TEST_CLIENT_IP}:{window}")
 
 
 RECOVERY_ACTIONS = ("email_verify_request", "password_reset_request", "email_change_request")

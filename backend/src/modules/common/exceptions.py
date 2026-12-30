@@ -59,3 +59,17 @@ class PersistenceError(DomainError):
     """Raised when a write the caller is entitled to make doesn't come back from the database."""
 
     pass
+
+
+class TooManyRequestsError(DomainError):
+    """Raised when a limit that belongs to a record, and not to the caller's address, is used up."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"again in {retry_after}s")
+        self.extra = {"retry_after": retry_after}
+
+
+class ServiceUnavailableError(DomainError):
+    """Raised when something outside the program that the request needs is not there."""
+
+    pass

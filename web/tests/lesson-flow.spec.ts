@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-import { subscribe } from "./student"
+import { makeAccount, subscribe } from "./student"
 
 // «موادي», the index, the place in each book, hints, and the lesson's end, on
 // the made-up book in synthetic-book.mjs.
@@ -10,14 +10,13 @@ test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
 const SUBJECT = "/subjects/12/الرياضيات"
 
 async function signUp(page: Page, path: string, grade = "الثاني عشر") {
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: grade }).check()
-  await page
-    .getByLabel("اسم المستخدم")
-    .fill(`f_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await makeAccount(
+    page,
+    `f_${randomUUID().replaceAll("-", "").slice(0, 12)}`,
+    {
+      grade: grade === "الثاني عشر" ? 12 : 11,
+    },
+  )
   await expect(page).toHaveURL("/")
   await subscribe(page)
   await page.goto(path)

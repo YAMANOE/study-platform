@@ -24,7 +24,6 @@ from .schemas import (
     SessionsEnd,
     SessionsEnded,
     StudentRead,
-    StudentRegister,
 )
 
 router = APIRouter(tags=["Students"])
@@ -72,24 +71,6 @@ CurrentStudentDep = Annotated[SignedInStudent, Depends(get_current_student)]
 
 count_password_attempt = auth.rate_limit(PASSWORD_ATTEMPT_ACTION, key=KeyBy.USER)
 """The budget a password change is counted against, so all of them together can't be used to guess one."""
-
-
-@router.post(
-    "/",
-    status_code=201,
-    response_model=StudentRead,
-    summary="Register a student",
-    responses={
-        400: {"description": "Operation id missing or not a UUID"},
-        409: {"description": "Username taken, or operation id reused with different content"},
-    },
-)
-async def register_student(asked: StudentRegister, operation_id: OperationIdDep, db: AsyncSessionDep) -> Response:
-    """Create an account from a username, a password, a display name and a grade. Does not sign in.
-
-    A family phone is optional. The answer is the same whether or not another account has it.
-    """
-    return (await service.register_student(db, operation_id, asked)).as_response()
 
 
 @router.get("/me", summary="Read the signed-in student", responses={401: {"description": "Not authenticated"}})

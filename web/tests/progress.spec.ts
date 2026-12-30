@@ -1,21 +1,14 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-import { call, subscribe } from "./student"
+import { call, makeAccount, subscribe } from "./student"
 
 // «تقدّمي» and «دفتر أخطائي» (D140, D141, D142) against the stub, from exams
 // that the student really hands in. The stub's exam answers are all «أ».
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's exams")
 
 async function signUp(page: Page) {
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: "الثاني عشر" }).check()
-  await page
-    .getByLabel("اسم المستخدم")
-    .fill(`p_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await makeAccount(page, `p_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
   await expect(page).toHaveURL("/")
 }
 

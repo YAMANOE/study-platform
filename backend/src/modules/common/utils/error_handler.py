@@ -99,4 +99,5 @@ def register_exception_handlers(app: FastAPI) -> None:
                 **exc.extra,
                 "support_id": support_id,
             },
+            headers={"Retry-After": str(exc.extra["retry_after"])} if "retry_after" in exc.extra else None,
         )

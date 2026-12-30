@@ -9,66 +9,27 @@ export function westernDigits(value: string) {
   )
 }
 
-const username = z
-  .string()
-  .transform((value) => westernDigits(value).trim().toLowerCase())
+/** As the API keeps it: capitals become small, digits Western. */
+export function cleanUsername(value: string) {
+  return westernDigits(value).toLowerCase()
+}
+
+const username = z.string().transform((value) => cleanUsername(value).trim())
 
 /** Characters as the API counts them, not UTF-16 units. */
-function characters(value: string) {
+export function characters(value: string) {
   return [...value].length
 }
 
-export const loginSchema = z.object({
-  username: username.pipe(z.string().min(1, "اكتب اسم المستخدم.")),
-  password: z.string().min(1, "اكتب كلمة المرور."),
-})
-
-const signupFields = z.object({
-  name: z
-    .string()
-    .trim()
-    .refine((value) => characters(value) >= 2 && characters(value) <= 30, {
-      message: "اكتب اسمك، من 2 إلى 30 خانة.",
-    }),
-  grade: z.enum(["11", "12"], { message: "اختر صفّك." }),
-  username: username.pipe(
-    z
-      .string()
-      .min(1, "اكتب اسم المستخدم.")
-      .regex(
-        /^([a-z0-9_]{2,32})?$/,
-        "استخدم أحرفًا إنجليزية أو أرقامًا أو الشرطة السفلية، من 2 إلى 32 خانة.",
-      ),
-  ),
-  // The rule is the server's (PASSWORD_* in .env.example); keep the two alike.
-  password: z
-    .string()
-    .refine((value) => characters(value.normalize("NFKC")) >= 8, {
-      message: "اكتب كلمة مرور من 8 خانات على الأقل.",
-    }),
-  family_phone: z
-    .string()
-    .transform((value) => westernDigits(value).replace(/[\s()-]/g, ""))
-    .pipe(
-      z
-        .string()
-        .regex(
-          /^(\+?[0-9]{8,15})?$/,
-          "اكتب رقم الهاتف من 8 إلى 15 رقمًا، أو اترك الخانة فارغة.",
-        ),
-    ),
-})
-
-export const signupSchema = signupFields.refine(
-  (data) => data.password.toLowerCase() !== data.username,
-  {
-    path: ["password"],
-    message: "اختر كلمة مرور مختلفة عن اسم المستخدم.",
-  },
-)
+/** The rule is the server's (PASSWORD_* in .env.example); keep the two alike. */
+export function longEnough(password: string) {
+  return characters(password.normalize("NFKC")) >= 8
+}
 
 /** The rule of a new password, without the username it must differ from. */
-export const newPasswordSchema = signupFields.shape.password
+export const newPasswordSchema = z.string().refine(longEnough, {
+  message: "اكتب كلمة مرور من 8 خانات على الأقل.",
+})
 
 export const recoverSchema = z.object({
   username: username.pipe(z.string().min(1, "اكتب اسم المستخدم.")),
@@ -180,8 +141,32 @@ const SAID_BY_THE_SERVER = [
   "exam_in_progress",
 ]
 
+/** The refusals of a code that is asked for (docs/api-auth.md, «Sign-up»). */
+function codeNotSent(error: unknown) {
+  if (!(error instanceof ApiError)) return undefined
+  if (error.code === "channel_unavailable")
+    return "لا نستطيع إرسال الرمز الآن. حاول مرة ثانية بعد قليل."
+  if (error.code !== "too_many_codes") return undefined
+  return `طُلبت رموز كثيرة. ${tryAgainAt(error.retryAfterSeconds)}`
+}
+
+function tryAgainAt(seconds: number | undefined) {
+  if (!seconds) return "انتظر قليلًا ثم حاول مرة ثانية."
+  // Rounded up to the next minute, so the time shown is never too early.
+  const at = new Date(
+    Math.ceil((Date.now() + seconds * 1000) / 60_000) * 60_000,
+  )
+  const time = at.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+  return `حاول مرة ثانية بعد الساعة\u00a0${time}.`
+}
+
 /** What went wrong and what to do, for errors that belong to no single field. */
 export function apiErrorMessage(error: unknown): string {
+  const unsent = codeNotSent(error)
+  if (unsent) return unsent
   if (
     error instanceof ApiError &&
     SAID_BY_THE_SERVER.includes(error.code ?? "")
@@ -194,17 +179,9 @@ export function apiErrorMessage(error: unknown): string {
     return "لم يصل الطلب إلى الخادم. تأكّد من اتصالك بالإنترنت ثم حاول مرة ثانية."
   }
   if (status === 429) {
-    const seconds = error instanceof ApiError && error.retryAfterSeconds
-    if (!seconds) return "المحاولات كثيرة. انتظر قليلًا ثم حاول مرة ثانية."
-    // Rounded up to the next minute, so the time shown is never too early.
-    const at = new Date(
-      Math.ceil((Date.now() + seconds * 1000) / 60_000) * 60_000,
-    )
-    const time = at.toLocaleTimeString("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-    return `المحاولات كثيرة. حاول مرة ثانية بعد الساعة\u00a0${time}.`
+    return `المحاولات كثيرة. ${tryAgainAt(
+      error instanceof ApiError ? error.retryAfterSeconds : undefined,
+    )}`
   }
   return "لم يكتمل الطلب بسبب عطل عندنا. حاول مرة ثانية بعد قليل."
 }

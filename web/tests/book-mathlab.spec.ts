@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-import { subscribe } from "./student"
+import { makeAccount, subscribe } from "./student"
 
 // The explanation and MathLab over the page, on the made-up book. MathLab is
 // tests/sheet-double.tsx here, which shows what the page gives it.
@@ -32,14 +32,7 @@ const given = async (page: Page) => {
 }
 
 async function openBook(page: Page, path = "/book/TEST_SE1/1") {
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: "الثاني عشر" }).check()
-  await page
-    .getByLabel("اسم المستخدم")
-    .fill(`m_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await makeAccount(page, `m_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
   await expect(page).toHaveURL("/")
   await subscribe(page)
   await page.goto(path)

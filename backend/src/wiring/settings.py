@@ -6,6 +6,7 @@ from ..infrastructure.config.base import CoreSettings
 from ..infrastructure.ratelimit.settings import RateLimitSettings
 from ..infrastructure.taskiq.settings import TaskiqSettings
 from ..interfaces.admin.settings import SQLAdminSettings
+from ..modules.s01_identity.settings import SignupSettings
 from ..modules.s05_library.settings import LibrarySettings
 
 
@@ -16,6 +17,7 @@ class Settings(
     CacheSettings,
     TaskiqSettings,
     LibrarySettings,
+    SignupSettings,
     CoreSettings,
 ):
     """The settings of every selected feature, on top of the core."""

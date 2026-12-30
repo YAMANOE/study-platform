@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-import { call, consent, grant, revoke, subscribe } from "./student"
+import { call, consent, grant, makeAccount, revoke, subscribe } from "./student"
 
 // Plans, consent and what is locked, on the made-up book. Its first lesson,
 // pages 1 to 5, is the trial lesson. Page 6 begins another.
@@ -15,14 +15,7 @@ const NEEDS_PLAN = "هذه الميزة تحتاج اشتراكًا ساريًا
 
 /** A new student, with neither consent nor a plan. */
 async function signUp(page: Page) {
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: "الثاني عشر" }).check()
-  await page
-    .getByLabel("اسم المستخدم")
-    .fill(`p_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await makeAccount(page, `p_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
   await expect(page).toHaveURL("/")
 }
 

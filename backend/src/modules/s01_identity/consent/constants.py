@@ -28,12 +28,12 @@ class Withdrawer(StrEnum):
     STUDENT = "student"
 
 
-TEXT_VERSION = "2026-12-29.draft"
+TEXT_VERSION = "2026-12-30.draft"
 """Change it with every change to the wording: a person agrees to the text they read, and to no other."""
 
 # A draft. D246 asks for a Jordanian lawyer's review before any real student, and D204 has not chosen the hosting.
 _WHAT_WE_HOLD = """\
-ماذا نجمع: اسم المستخدم والاسم والصف، ورقم العائلة إن كُتب، والأجهزة المسجلة، وعمل الطالب على المنصة مثل موضعه في \
+ماذا نجمع: اسم المستخدم والاسم والصف، ورقم هاتف العائلة والبريد الشخصي، والأجهزة المسجلة، وعمل الطالب على المنصة مثل موضعه في \
 الدروس وأوراق الحل، ومحادثاته مع المساعد وصور حلوله إذا استعملهما.
 لماذا: حتى يدخل الطالب إلى حسابه، ونحفظ عمله، ونقدّم له الشرح والتدريب.
 أين تُخزَّن: على خوادم قد تكون خارج الأردن. قد يعالج مزوّدو خدمات ذكاء اصطناعي خارج الأردن جزءًا منها لتقديم الشرح.

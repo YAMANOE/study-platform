@@ -7,7 +7,7 @@ import {
   test,
 } from "@playwright/test"
 
-import { call, consent, subscribe } from "./student"
+import { call, consent, makeAccount, subscribe } from "./student"
 
 // The done-test of build step 5 in the browser: D122, D130, D133 and D160.
 // The clock of the server and of the page stand still, and only `step` and
@@ -22,12 +22,7 @@ const PASSWORD = "sunflower"
 async function signUp(page: Page, { plan = true, device = true } = {}) {
   const username = `x_${randomUUID().replaceAll("-", "").slice(0, 12)}`
   await page.clock.install()
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: "الثاني عشر" }).check()
-  await page.getByLabel("اسم المستخدم").fill(username)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await makeAccount(page, username)
   await expect(page).toHaveURL("/")
   if (plan && REAL) {
     await consent(page)

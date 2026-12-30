@@ -21,10 +21,30 @@ export type Student = {
 }
 
 export type Credentials = { username: string; password: string }
-export type Registration = Credentials & {
+/** Step 1 of a new account. The phone and the email are both required. */
+export type SignupStart = Credentials & { family_phone: string; email: string }
+/** What the page needs for its clock. It does not say that a message arrived. */
+export type CodeSent = {
+  channel: "whatsapp" | "email"
+  expires_at: string
+  /** From when another one may be asked for. */
+  resend_at: string
+  codes_left: number
+}
+export type SignupState = {
+  family_phone_verified: boolean
+  email_verified: boolean
+  /** Whether enough is confirmed for the last step. */
+  ready_to_finish: boolean
+  expires_at: string
+}
+export type SignupProfile = {
   name: string
   grade: number
-  family_phone?: string
+  /** What the student said, and no consent (D246). */
+  adult: boolean
+  /** Of grade 12 only: a `FieldKey` of `lib/signup.ts`. */
+  track?: string
 }
 
 export type Device = {
@@ -1043,16 +1063,56 @@ export async function login({ username, password }: Credentials) {
   })
 }
 
-/** Retrying the same sign-up must send the same `operationId`. */
-export async function register(data: Registration, operationId: string) {
-  await request<Student>("/students/", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Idempotency-Key": operationId,
-    },
-    body: JSON.stringify(data),
-  })
+/** It holds nothing: the name can go to someone else until the code is confirmed. */
+export async function usernameIsFree(username: string) {
+  const path = "/signups/username"
+  return (await fromLink<{ available: boolean }>(path, { username })).available
+}
+
+/**
+ * Starts a sign-up and sends the first code. There is no account before
+ * `finishSignup`; until then the token stands for it, for an hour.
+ */
+export function startSignup(data: SignupStart, operationId: string) {
+  return fromLink<{ signup_token: string; expires_at: string; code: CodeSent }>(
+    "/signups/",
+    data,
+    operationId,
+  )
+}
+
+/** Another code to the family's number. The one before stops working. */
+export function sendSignupCode(signup_token: string, operationId: string) {
+  const body = { signup_token, channel: "whatsapp" }
+  return fromLink<CodeSent>("/signups/code", body, operationId)
+}
+
+/** Only before the number is confirmed. Sends a code to the new one. */
+export function changeSignupContact(
+  data: { signup_token: string; family_phone: string; email: string },
+  operationId: string,
+) {
+  return fromLink<CodeSent>("/signups/contact", data, operationId)
+}
+
+export function confirmSignupCode(
+  data: { signup_token: string; code: string },
+  operationId: string,
+) {
+  return fromLink<SignupState>("/signups/confirm", data, operationId)
+}
+
+/** Where a sign-up stands, when the answer that said it was lost. */
+export function openSignup(signup_token: string) {
+  return fromLink<SignupState>("/signups/open", { signup_token })
+}
+
+/** Makes the account. It signs nobody in. */
+export function finishSignup(
+  data: SignupProfile & { signup_token: string },
+  operationId: string,
+) {
+  return fromLink<Student>("/signups/finish", data, operationId)
 }
 
 export async function logout() {

@@ -1,36 +1,11 @@
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
-from ....infrastructure.auth.password_policy import password_policy
 from ...common.schemas import EncodableText
-from ..user.constants import NAME_MAX_LENGTH, USERNAME_MAX_LENGTH, USERNAME_PATTERN
-from .constants import DEVICE_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH, FAMILY_PHONE_PATTERN, TRACK_MAX_LENGTH
-
-
-class StudentRegister(EncodableText):
-    """What a new student sends: no email and no phone is needed (D157)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    username: Annotated[
-        str, Field(min_length=2, max_length=USERNAME_MAX_LENGTH, pattern=USERNAME_PATTERN, examples=["ahmad_11"])
-    ]
-    password: password_policy.body_field()  # type: ignore[valid-type]
-    name: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=DISPLAY_NAME_MIN_LENGTH, max_length=NAME_MAX_LENGTH),
-        Field(description="The name shown to the student.", examples=["أحمد"]),
-    ]
-    grade: Annotated[Literal[11, 12], Field(examples=[11])]
-    track: Annotated[
-        str | None,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=TRACK_MAX_LENGTH),
-        Field(description="Free text until the list of tracks is decided."),
-    ] = None
-    family_phone: Annotated[str | None, Field(pattern=FAMILY_PHONE_PATTERN, examples=["+962790000000"])] = None
+from .constants import DEVICE_NAME_MAX_LENGTH
 
 
 class StudentRead(BaseModel):
@@ -40,6 +15,12 @@ class StudentRead(BaseModel):
     grade: int
     track: str | None
     family_phone: str | None
+    family_phone_verified: bool
+    email: str | None
+    email_verified: bool
+    """Only a verified email can recover the account."""
+    adult: bool | None
+    """What the student said at sign-up. Null on an account from before the question."""
     watermark_code: Annotated[str, Field(examples=["ط-4821375"], description="Drawn faintly over the pages (D123).")]
     created_at: datetime
 

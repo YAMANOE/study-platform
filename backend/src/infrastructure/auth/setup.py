@@ -17,10 +17,21 @@ route gates on it.
 
 from typing import Any
 
-from crudauth import AuthHooks, CookieConfig, CRUDAuth, EmailConfig, NewUserContext, OAuthCredentials, SessionTransport
+from crudauth import (
+    AuthHooks,
+    CookieConfig,
+    CRUDAuth,
+    EmailConfig,
+    HookContext,
+    NewUserContext,
+    OAuthCredentials,
+    SessionTransport,
+)
 from crudauth.constants import DEFAULT_FRESH_SIGN_IN_SECONDS
 from crudauth.ratelimit import LockoutConfig
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...modules.s01_identity.contact.after_email_change import record_the_confirmed_email
 from ...modules.s01_identity.recovery.after_reset import void_the_recovery_code
 from ...modules.s01_identity.user.constants import NAME_MAX_LENGTH
 from ...modules.s01_identity.user.models import User
@@ -120,6 +131,15 @@ def _oauth_providers() -> dict[str, OAuthCredentials]:
 
 
 session_transport = _session_transport()
+_end_the_sessions = end_every_session_through(session_transport)
+
+
+async def _after_email_changed(user: dict[str, Any], *, db: AsyncSession, context: HookContext) -> None:
+    """End the account's sessions, then keep a student's record of the address right."""
+    await _end_the_sessions(user, db=db, context=context)
+    await record_the_confirmed_email(user, db=db, context=context)
+
+
 email_config = EmailConfig(sender=EMAIL_SENDER, frontend_url=settings.FRONTEND_URL.rstrip("/"))
 
 auth = CRUDAuth(
@@ -143,7 +163,7 @@ auth = CRUDAuth(
         on_lockout=record_a_lockout,
         on_oauth_login=refresh_the_provider_profile,
         on_after_password_reset=void_the_recovery_code,
-        on_after_email_changed=end_every_session_through(session_transport),
+        on_after_email_changed=_after_email_changed,
     ),
     password_policy=password_policy,
     new_user_fields=_new_user_fields,

@@ -17,7 +17,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 58 | 11 |
+| With a card | 61 | 11 |
 | How long to keep it is open | 54 | 7 |
 | How to delete it is open | 54 | 4 |
 | The effect of losing it is open | 2 | 2 |
@@ -571,12 +571,12 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | The login of every person, student or staff: name, username, password digest, and an email where there is one (D157, D158). Other uses: The display name is shown to the guardian who opens a consent link. The table also has columns for signing in with Google or GitHub and for a profile picture. They came with the base, and no document gives them a purpose. |
+| Purpose | The login of every person, student or staff: name, username, password digest, and an email. A student's email is here only once a code or a link proved that it reaches them (D157, D158). Other uses: The display name is shown to the guardian who opens a consent link. The table also has columns for signing in with Google or GitHub and for a profile picture. They came with the base, and no document gives them a purpose. |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
 | Readers | The person reads their own. Staff with user.read list accounts. The password digest is given to nobody. The base's admin panel, off by default, shows every account to its one administrator. |
-| Writers | The person changes their own profile and closes their own account, a student with the password. Staff with user.create or user.update act on other accounts, and only an administrator closes or erases another person's. A recovery sets the password. |
-| Source | Typed by the person at registration, or by staff who create an account. |
+| Writers | The person changes their own profile and closes their own account, a student with the password. Staff with user.create or user.update act on other accounts, and only an administrator closes or erases another person's. A recovery sets the password. A student who confirms their email puts it here. |
+| Source | Typed by the person at sign-up, or by staff who create an account. |
 | Relations | `s01_identity.user_roles`, `s01_identity.student` |
 | Original or copy | original (أصلية) |
 | Version | none for the row. `token_version` only makes older sessions worthless |
@@ -655,21 +655,21 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Who the student is on the platform, with a fixed id: grade, track, the family's phone, and the code drawn over the pages (D123, D157). Other uses: The watermark code can lead from a leaked page back to the account. Only the owners may make that link (D161, D206), and no screen for it exists. |
+| Purpose | Who the student is on the platform, with a fixed id: grade, track, the family's phone, an email that was not confirmed yet, when each of the two was confirmed, whether the student said they are 18, and the code drawn over the pages (D123, D157). Other uses: The watermark code can lead from a leaked page back to the account. Only the owners may make that link (D161, D206), and no screen for it exists. |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
-| Readers | The student reads their own. Other modules ask S01 whether a student exists and which grade they are in. |
-| Writers | The student's registration. No route changes it afterwards. |
-| Source | Typed by the student at registration. The watermark code is random. |
+| Readers | The student reads their own. Other modules ask S01 whether a student exists and which grade they are in. The phone is also counted, never shown, to limit how many accounts confirm one number. |
+| Writers | The end of the student's sign-up. Afterwards only a confirmation changes the row: a code to the phone or to the email, or the link of a changed email. |
+| Source | Typed by the student at sign-up, the family's phone with them. That the student is 18 is their word. The watermark code is random. |
 | Relations | `s01_identity.user` |
 | Original or copy | original (أصلية) |
 | Version | `version` |
-| When corrected | No route corrects it today. |
+| When corrected | No route corrects it today, but for the email. |
 | Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
 | If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
 | If it is down | blocks the task (يمنع المهمة) |
 | Kept | **Open** (D210): no period is decided |
-| Deleted | **Open** (D210): deleting the login leaves this row, the family's phone with it |
+| Deleted | **Open** (D210): deleting the login leaves this row, the family's phone and an unconfirmed email with it |
 | Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
 
 #### `s01_identity.student_device`
@@ -840,6 +840,69 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | Not withdrawn: it is the proof of who decided. |
 
+#### `s01_identity.signup`
+
+| | |
+|---|---|
+| Purpose | A sign-up under way, before there is an account: the username, the password digest, the family's phone and the email, and which of the two was confirmed (D157). |
+| Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
+| Owner | s01_identity |
+| Readers | Whoever holds the token that the first step answered with reads the username, phone and email back. |
+| Writers | The one signing up, with that token. No session exists yet. |
+| Source | Typed by the student, who may be under 18, before any consent is given. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | `version` |
+| When corrected | The phone or the email is changed while it is not confirmed. For the rest the student starts again. |
+| Sensitivity | highly restricted, by special authorisation (شديد التقييد بتفويض خاص) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: The student signing up again |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | One hour from the first step, SIGNUP_LIFETIME in the code. No document gives a number: open (D210) |
+| Deleted | When the account is made, or by the hourly sweep once the hour is over. Without a running worker nothing sweeps. |
+| Withdrawn | Leaving the page is enough: the row goes after its hour. |
+
+#### `s01_identity.verification_code`
+
+| | |
+|---|---|
+| Purpose | The codes sent to confirm a phone or an email, as keyed digests, with the guesses made. It also counts how many went to one address (D157). |
+| Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
+| Owner | s01_identity |
+| Readers | Nobody. The module compares what is typed, and counts. |
+| Writers | The module, when a code is asked for or typed. |
+| Source | Random. The address is kept as a digest that needs the server's key. |
+| Relations | `s01_identity.signup`, `s01_identity.student` |
+| Original or copy | original (أصلية) |
+| Version | none: a new code is a new row |
+| When corrected | A new code takes the old one's place. |
+| Sensitivity | highly restricted, by special authorisation (شديد التقييد بتفويض خاص) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: Asking for another code. The count towards the limits would start again |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | A day after it was sent, as long as the limits look back. No document gives a number: open (D210) |
+| Deleted | By the hourly sweep. Without a running worker nothing sweeps. |
+| Withdrawn | Not tied to consent. |
+
+#### `s01_identity.development_message`
+
+| | |
+|---|---|
+| Purpose | What the development sender would have sent: the address and the code, in the clear. For developers and tests, and empty anywhere real students are. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s01_identity |
+| Readers | A developer or a test, where ENVIRONMENT is development or local. The code that reads it refuses elsewhere, and no route shows it. |
+| Writers | The development sender, which refuses to work in staging and production. |
+| Source | A sign-up on a development machine, with made-up data. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | none: rows are only added |
+| When corrected | Nothing to correct. |
+| Sensitivity | highly restricted, by special authorisation (شديد التقييد بتفويض خاص) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: Asking for another code |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | A day. No document gives a number: open (D210) |
+| Deleted | By the hourly sweep. Without a running worker nothing sweeps. |
+| Withdrawn | Not tied to consent: no real student's data belongs here. |
+
 #### `s01_identity.crudauth_store`
 
 | | |
@@ -886,7 +949,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer to a registration holds the student's name, username and family phone, and the answer to a recovery decision the words of the one who asked. |
+| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answers of a sign-up hold ids and times, and no name, phone, email, code or token. The answer to a recovery decision holds the words of the one who asked, and one to a registration from before the sign-up in steps holds the name, username and family phone. |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s01_identity |
 | Readers | Only the code that repeats an answer to the same actor with the same operation id. No screen shows it. |

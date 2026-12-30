@@ -578,8 +578,13 @@ async def test_signup_hashes_the_password_off_the_event_loop(client: AsyncClient
 
     with patch.object(bcrypt, "hashpw", recording_hashpw):
         response = await client.post(
-            "/api/v1/students/",
-            json={"name": "Off Loop", "username": "offloop", "password": "Str1ngst!", "grade": 11},
+            "/api/v1/signups/",
+            json={
+                "username": "offloop",
+                "password": "Str1ngst!",
+                "family_phone": "0790000000",
+                "email": "offloop@example.com",
+            },
             headers={"Idempotency-Key": str(uuid4())},
         )
 

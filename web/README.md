@@ -18,6 +18,7 @@ bun run dev      # http://localhost:5173 ويحوّل /api إلى http://localho
 كل الألوان والأحجام والزوايا في `src/index.css`. الأصناف خارجها لا تعمل عن قصد (D252).
 الإعدادات في `.env.example`.
 
+شاشات الدخول (`/` للزائر، و`/signup` بخطواتها الأربع، و`/login`) في `src/components/entry` و`src/styles/entry.css`، منقولة عن اللوحات المعتمدة. أقسام ملف الأنماط داخل `:where()` فلا تصل إلى باقي الشاشات. ما كُتب في الخطوات يبقى في `sessionStorage` حتى يُنشأ الحساب (`src/lib/signup.ts`)، وكلمة المرور في الذاكرة فقط. روابط الصفحات التي لم تُبنَ تفتح `/soon/$door`. اختبارها `tests/entry.spec.ts`، والاختبارات الأخرى تنشئ الحساب بـ`makeAccount` من `tests/student.ts`.
 صفحة الكتاب في `src/components/book` على المسار `/book/$bookId/$page`. و`?open=pr1.a` يفتح سؤالًا في مكانه، و`?open=f1` يفتح أجزاء رسمة بأسمائها، و`?video=ex1` يفتح شرح المثال، و`?mathlab=ex1` يفتح ورقته بملء الشاشة (D253).
 «موادي» في `subjects.tsx`، والمادة بفهرس كل كتاب على `/subjects/$grade/$title`، وختام الدرس على `/book/$bookId/lesson/$first` حيث `$first` أول صفحة من الدرس.
 صورة الصفحة تُطلب بالعرض الذي تتّسع له الشاشة (`usePageImage` في `src/components/book/page-image.tsx`)، واختبارها مع حدّ الطلبات في `tests/page-images.spec.ts`.

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-import { subscribe } from "./student"
+import { makeAccount, subscribe } from "./student"
 
 // What whole books bring that one lesson does not: maps, tables, options that
 // are drawings, tests in two columns, appendices. All of it on the made-up
@@ -13,14 +13,11 @@ const parts = (page: Page) => panel(page).locator("[data-part]")
 const title = (page: Page) => page.getByRole("heading", { level: 1 })
 
 async function openAs(page: Page, path: string) {
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: "الحادي عشر" }).check()
-  await page
-    .getByLabel("اسم المستخدم")
-    .fill(`w_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await makeAccount(
+    page,
+    `w_${randomUUID().replaceAll("-", "").slice(0, 12)}`,
+    { grade: 11 },
+  )
   await expect(page).toHaveURL("/")
   await subscribe(page)
   await page.goto(path)

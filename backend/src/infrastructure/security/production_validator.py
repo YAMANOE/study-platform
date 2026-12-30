@@ -322,6 +322,17 @@ class ProductionSecurityValidator:
                 "logs instead of being delivered. Set EMAIL_BACKEND=smtp and configure EMAIL_SMTP_*."
             )
 
+        in_the_log = [
+            name
+            for name in ("SIGNUP_WHATSAPP_SENDER", "SIGNUP_EMAIL_SENDER")
+            if self._feature_setting(name, "") == "development"
+        ]
+        if in_the_log:
+            errors.append(
+                f"{' and '.join(in_the_log)} is 'development' in {self.settings.ENVIRONMENT}. That sender "
+                "delivers nothing and exists only to show the codes to a developer. Set it to 'provider'."
+            )
+
         if self.settings.CREATE_TABLES_ON_STARTUP:
             errors.append(
                 f"CREATE_TABLES_ON_STARTUP is enabled in {self.settings.ENVIRONMENT}. A boot would "

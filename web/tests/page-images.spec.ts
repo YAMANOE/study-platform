@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto"
 import { type Browser, expect, type Page, test } from "@playwright/test"
 
-import { subscribe } from "./student"
+import { makeAccount, subscribe } from "./student"
 
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
 
@@ -15,14 +15,7 @@ const zoom = (page: Page, percent: number) =>
   page.getByRole("button", { name: `${percent}%` }).click()
 
 async function signUp(page: Page) {
-  await page.goto("/signup")
-  await page.getByLabel("اسمك").fill("أحمد")
-  await page.getByRole("radio", { name: "الثاني عشر" }).check()
-  await page
-    .getByLabel("اسم المستخدم")
-    .fill(`i_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
-  await page.getByLabel("كلمة المرور", { exact: true }).fill("sunflower")
-  await page.getByRole("button", { name: "أنشئ الحساب" }).click()
+  await makeAccount(page, `i_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
   await expect(page).toHaveURL("/")
   await subscribe(page)
 }

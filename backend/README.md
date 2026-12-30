@@ -52,6 +52,11 @@ After a crash, `scripts/exam_fault.py open --from TIME --reason ... --by ...` **
 
 `uv run python scripts/grant_plan.py STUDENT basic --by STAFF` (`docs/api-entitlements.md`, section 8). Without a plan and consent only the trial lesson opens.
 
+## Sign up on a development machine
+
+Nothing is sent. The code of `docs/api-auth.md` (sign-up, step 2) is in the API's log, on the line that starts with `DEVELOPMENT ONLY`, and in the table `s01_identity.development_message`.
+A real provider is one class in `src/modules/s01_identity/contact/senders.py`. The worker and the scheduler delete, every hour, the sign-ups nobody finished.
+
 ## Test
 
 ```

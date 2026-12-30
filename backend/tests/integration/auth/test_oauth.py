@@ -184,7 +184,7 @@ async def test_an_email_longer_than_the_column_is_refused_cleanly(client: AsyncC
         monkeypatch,
         {
             "sub": "google-999",
-            "email": f"{'a' * 60}@example.com",
+            "email": f"{'a' * 260}@example.com",
             "email_verified": True,
             "name": "Long Address",
         },

@@ -89,6 +89,9 @@ async def test_the_guardians_way_from_link_to_withdrawal(family: Family, db_sess
     mine = (await family.client.get("/api/v1/entitlements/me")).json()
     assert (mine["current"]["plan"], mine["features"][0]["locked_by"]) == ("basic", "consent_required")
     assert [event for event, _, _ in await events(db_session, LEDGER)] == [
+        "SignupStarted",
+        "ContactCodeIssued",
+        "ContactConfirmed",
         "StudentRegistered",
         "ConsentLinkCreated",
         "ConsentGiven",

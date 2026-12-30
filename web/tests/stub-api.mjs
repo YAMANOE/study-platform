@@ -41,49 +41,7 @@ async function handle(request) {
   const session = sessions.get(cookies(request).session_id)
   const csrfOk = request.headers["x-csrf-token"] === session?.csrf
 
-  if (route === "POST /api/v1/students/") {
-    const operationId = request.headers["idempotency-key"]
-    if (!operationId) return [400, { code: "operation_id_required" }]
-    const done = operations.get(operationId)
-    if (done && done.body !== raw)
-      return [409, { code: "operation_id_conflict" }]
-    if (done) return [201, done.response, { "Idempotency-Replayed": "true" }]
-
-    const {
-      username,
-      password,
-      name,
-      grade,
-      track = null,
-      family_phone = null,
-      ...rest
-    } = JSON.parse(raw)
-    if (
-      Object.keys(rest).length > 0 ||
-      !/^[a-z0-9_]{2,32}$/.test(username) ||
-      !/^.{8,}$/su.test(password) ||
-      password.toLowerCase() === username ||
-      !/^.{2,30}$/su.test(name?.trim() ?? "") ||
-      ![11, 12].includes(grade) ||
-      (family_phone !== null && !/^\+?[0-9]{8,15}$/.test(family_phone))
-    )
-      return [422, { detail: "Invalid input" }]
-    if (students.has(username)) return [409, { code: "username_taken" }]
-
-    const profile = {
-      id: randomUUID(),
-      username,
-      name: name.trim(),
-      grade,
-      track,
-      family_phone,
-      created_at: new Date().toISOString(),
-      watermark_code: `ط-${String(4821300 + students.size)}`,
-    }
-    students.set(username, { password, profile, devices: [] })
-    operations.set(operationId, { body: raw, response: profile })
-    return [201, profile]
-  }
+  if (request.url.startsWith("/api/v1/signups/")) return signUp(request, raw)
 
   if (route === "POST /api/v1/auth/login") {
     const form = new URLSearchParams(raw)
@@ -293,6 +251,134 @@ async function handle(request) {
         ],
       },
     ]
+  }
+  return [404, { detail: "Not found" }]
+}
+
+const signups = new Map() // token -> what was typed, and what was confirmed
+const RESEND_MS = 30_000
+
+/**
+ * The steps of `s01_identity/signup`. As the code, 000000 is wrong, 111111 has
+ * expired, 222222 was guessed at too often, 333333 finds the number full, and
+ * any other one is right.
+ */
+function signUp(request, raw) {
+  const step = request.url.replace("/api/v1/signups/", "")
+  const asked = JSON.parse(raw)
+  const taken = (name) =>
+    students.has(name) ||
+    [...signups.values()].some((one) => one.verified && one.username === name)
+  if (step === "username") return [200, { available: !taken(asked.username) }]
+
+  if (step === "open") return signUpStep(step, asked, taken)
+
+  const operationId = request.headers["idempotency-key"]
+  if (!operationId) return [400, { code: "operation_id_required" }]
+  const done = operations.get(operationId)
+  if (done && done.body !== raw) return [409, { code: "operation_id_conflict" }]
+  if (done) return [...done.response, { "Idempotency-Replayed": "true" }]
+  const answer = signUpStep(step, asked, taken)
+  if (answer[0] < 300)
+    operations.set(operationId, { body: raw, response: answer })
+  return answer
+}
+
+function signUpStep(step, asked, taken) {
+  const badContact = ({ family_phone, email }) => {
+    if (!/^(\+962|0)7[789]\d{7}$/.test(family_phone))
+      return [422, { code: "phone_invalid" }]
+    if (!/^\S+@\S+\.\S{2,}$/.test(email))
+      return [422, { code: "email_invalid" }]
+  }
+  const sent = () => ({
+    channel: "whatsapp",
+    expires_at: new Date(Date.now() + 600_000).toISOString(),
+    resend_at: new Date(Date.now() + RESEND_MS).toISOString(),
+    codes_left: 4,
+  })
+  if (step === "") {
+    const { username, password } = asked
+    if (
+      !/^[a-z0-9_]{2,32}$/.test(username) ||
+      !/^.{8,}$/su.test(password) ||
+      password.toLowerCase() === username
+    )
+      return [422, { detail: "Invalid input" }]
+    const problem = badContact(asked)
+    if (problem) return problem
+    if (taken(username)) return [409, { code: "username_taken" }]
+    const token = randomUUID()
+    signups.set(token, { ...asked, verified: false })
+    const expires_at = new Date(Date.now() + 3_600_000).toISOString()
+    return [201, { signup_token: token, expires_at, code: sent() }]
+  }
+
+  const signup = signups.get(asked.signup_token)
+  if (!signup) return [404, { code: "signup_not_found" }]
+  const state = () => ({
+    family_phone_verified: signup.verified,
+    email_verified: false,
+    ready_to_finish: signup.verified,
+    expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+  })
+  if (step === "open") {
+    const { username, family_phone, email } = signup
+    return [200, { ...state(), username, family_phone, email }]
+  }
+  if (step === "contact" || step === "code") {
+    if (signup.verified) return [409, { code: "contact_already_confirmed" }]
+    if (step === "contact") {
+      const problem = badContact(asked)
+      if (problem) return problem
+      signup.family_phone = asked.family_phone
+      signup.email = asked.email
+    }
+    return [200, sent()]
+  }
+  if (step === "confirm") {
+    if (asked.code === "000000")
+      return [403, { code: "code_wrong", attempts_left: 4 }]
+    if (asked.code === "111111") return [409, { code: "code_expired" }]
+    if (asked.code === "222222") return [409, { code: "code_attempts_used" }]
+    if (asked.code === "333333") return [409, { code: "phone_limit_reached" }]
+    if (signup.verified) return [409, { code: "code_used" }]
+    if (taken(signup.username)) return [409, { code: "username_taken" }]
+    signup.verified = true
+    return [200, state()]
+  }
+  if (step === "finish") {
+    const { name, grade, adult, track = null, signup_token, ...rest } = asked
+    if (
+      Object.keys(rest).length > 0 ||
+      !/^.{2,30}$/su.test(name?.trim() ?? "") ||
+      ![11, 12].includes(grade) ||
+      typeof adult !== "boolean"
+    )
+      return [422, { detail: "Invalid input" }]
+    if (!signup.verified) return [409, { code: "contact_not_confirmed" }]
+    if (students.has(signup.username)) return [409, { code: "username_taken" }]
+    const profile = {
+      id: randomUUID(),
+      username: signup.username,
+      name: name.trim(),
+      grade,
+      track,
+      adult,
+      family_phone: signup.family_phone,
+      family_phone_verified: true,
+      email: signup.email,
+      email_verified: false,
+      created_at: new Date().toISOString(),
+      watermark_code: `ط-${String(4821300 + students.size)}`,
+    }
+    students.set(signup.username, {
+      password: signup.password,
+      profile,
+      devices: [],
+    })
+    signups.delete(signup_token)
+    return [201, profile]
   }
   return [404, { detail: "Not found" }]
 }
@@ -956,7 +1042,12 @@ function lessonFlow(student, request, raw, csrfOk) {
 
 const port = Number(process.env.PORT ?? 8000)
 createServer(async (request, response) => {
-  const [status, body, headers = {}] = await handle(request)
+  // A page that is closed while it sends must not end the stub for the others.
+  const answer = await handle(request).catch((error) => {
+    if (!request.destroyed) console.error(request.url, error)
+    return [500, { detail: "The stub failed" }]
+  })
+  const [status, body, headers = {}] = answer
   response.writeHead(status, { "Content-Type": "application/json", ...headers })
   response.end(Buffer.isBuffer(body) ? body : JSON.stringify(body))
 }).listen(port, "127.0.0.1", () => console.log(`Stub API on ${port}`))
