@@ -14,7 +14,7 @@ import this module without having them installed.
 import hashlib
 import re
 import unicodedata
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -726,12 +726,35 @@ def _printed_number(words: list[dict[str, Any]], segments: list[dict[str, Any]],
     return None
 
 
-def render_page(pdf_path: Path, number: int, out: Path, *, dpi: int = RENDER_DPI) -> None:
+def render_page(pdf_path: Path, number: int, out: Path, *, dpi: int = RENDER_DPI, keep_stamp: bool = False) -> None:
+    next(render_pages(pdf_path, [number], lambda _: out, dpi=dpi, keep_stamp=keep_stamp))
+
+
+def render_pages(
+    pdf_path: Path,
+    numbers: Sequence[int],
+    target: Callable[[int], Path],
+    *,
+    dpi: int = RENDER_DPI,
+    keep_stamp: bool = False,
+) -> Iterator[tuple[int, int]]:
+    """Draw the pictures of some sheets, the file opened once. Gives each sheet with how many stamp objects were left out.
+
+    The ministry's draft stamp is left out of the picture as it is left out of the words (see ``stamp``).
+    """
     import pypdfium2  # noqa: PLC0415
 
-    out.parent.mkdir(parents=True, exist_ok=True)
+    from .stamp import drop_stamp  # noqa: PLC0415
+
     document = pypdfium2.PdfDocument(str(pdf_path))
     try:
-        document[number - 1].render(scale=dpi / 72).to_pil().save(out)
+        for number in numbers:
+            page = document[number - 1]
+            dropped = 0 if keep_stamp else drop_stamp(page)
+            out = target(number)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            page.render(scale=dpi / 72).to_pil().save(out)
+            page.close()
+            yield number, dropped
     finally:
         document.close()

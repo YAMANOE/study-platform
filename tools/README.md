@@ -38,6 +38,7 @@ the sizes of units for `check_answers.py`, and `numpy` (BSD-3-Clause) groups the
 |---|---|---|
 | 1. Raw extraction | `python tools/extract_pages.py BOOK.pdf --pages 103-120` (`--no-images`: raw files only) | `pages/*.png`, `raw/*.json` |
 | Look at the raw lines | `python tools/list_segments.py BOOK 104` | nothing |
+| Pictures again, without the draft stamp | `python tools/redraw_pictures.py BOOK.pdf [--pages 103-120] [--keep-stamp]` (without `--pages`: the pictures already there) | `pages/*.png` only |
 | 2. Reading, by notes | write `notes/BOOK-p104.txt`, then `python tools/compile_notes.py BOOK 103-120 --reader NAME` | `records/*.json` |
 | 3. Validity | `python tools/validate_record.py FILE_OR_FOLDER` (exit code 1 if not valid) | nothing |
 | 4. Measured checks | `python tools/check_records.py --show [--only BOOK:103-120]` | `checks/records.json` |
@@ -56,6 +57,14 @@ below 450 MB.
 
 **Line numbers belong to one extraction.** A page that is extracted again with a newer extractor can have other line numbers,
 and then its old notes no longer fit. Compile old notes only with the raw file they were written for.
+
+## The ministry's draft stamp
+
+Thirteen of the seventeen book files carry «قيد الإعداد والمراجعة» (history: «نسخة قيد الإعداد») in large slanted letters over
+every page. Its words were never in the raw page (`RawPage.watermark`). Since 30 Dec 2026 the picture leaves it out too
+(`s06_content_prep/stamp.py`): an object goes only when it holds nothing but large slanted text whose words are those of a
+known stamp. The book file is never changed. `--keep-stamp` draws the page as the file holds it. A new wording is added
+to `STAMPS`. Overlays drawn before that date still show the stamp until they are drawn again.
 
 ## What is printed besides plain symbols
 
