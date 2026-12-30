@@ -44,3 +44,6 @@ Owner, 30 Dec 10:49, after seeing the account pages on the canvas: «بده كم
 4. «التأكيد»: a 6-digit code; the student chooses where it goes: WhatsApp on the family number, or the email (owner's idea, to be confirmed).
 5. «رمز الاستعادة»: shown once, kept outside the device.
 6. Only if under 18, and announced from step 1: «موافقة ولي الأمر» (send the link, wait; trial lesson open meanwhile).
+
+## Correction, 30 Dec 11:31 (owner)
+The owner rejected the three calm sign-up directions built from these rules and keeps the lively account pages as they are; he likes their interaction. So the binding rules above do NOT apply to the account and payment pages. They remain the written system of the screens inside the app (`preview/app/SYSTEM.md`) until he says otherwise. My reading of his 10:49 remark was wider than he meant.
