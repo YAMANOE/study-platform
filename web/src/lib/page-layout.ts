@@ -118,11 +118,10 @@ export function cellsOf(
   const free = cells[0].from - side.left
   const margin = Math.min(0.015, Math.max(0, wide - units.length * room))
   const shift = Math.min(Math.max(0, free - margin), over)
-  if (shift > 0)
-    for (const cell of cells) {
-      cell.from -= shift
-      cell.to -= shift
-    }
+  for (const cell of cells) {
+    cell.from -= shift
+    if (cell !== last) cell.to -= shift
+  }
   last.to = Math.min(last.to, Math.max(edge, last.from + LEAST))
   return { cells, numbered: false }
 }

@@ -549,9 +549,10 @@ export function WholePage() {
 /** On the whole page a question with its bar is one target: it opens larger. */
 function Zooms({ row, side, units }: RowProps) {
   const { layout, goTo, reading } = useLeaf()
-  // With its bar only where there is one: else the next row begins there.
-  const underOf = ({ id }: Activity) =>
-    reading.get(id)?.element.solution ? "-15px" : "0px"
+  // Down over the bars, where the row has any: else the next one begins there.
+  const under = units.some(({ id }) => reading.get(id)?.element.solution)
+    ? "-15px"
+    : "0px"
   return units.map((unit, index) => (
     <button
       key={unit.id}
@@ -562,7 +563,7 @@ function Zooms({ row, side, units }: RowProps) {
         goTo(layout.parts.findIndex((part) => part.unit === unit.id))
       }
       className="bk-zoom"
-      style={pressOf(row, units, index, side, ["0px", underOf(unit)])}
+      style={pressOf(row, units, index, side, ["0px", under])}
     />
   ))
 }
