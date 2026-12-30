@@ -98,7 +98,7 @@ async def test_a_missing_version_is_answered_with_the_original(student: AsyncCli
 
 
 async def test_the_browser_gets_the_width_it_asked_for(student: AsyncClient, shelf: Shelf, db_session: AsyncSession):
-    assert await make_all(db_session, shelf.storage) == 4
+    assert await make_all(db_session, shelf.storage) == 5
 
     sizes = {}
     for width in (1, 240, 390, 828, 829, WIDTH, 5000):

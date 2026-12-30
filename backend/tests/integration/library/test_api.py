@@ -17,7 +17,7 @@ from src.modules.s05_library.service import list_activities
 from src.modules.s06_content_prep.page_record import PageRecord
 from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, Shelf, png, record
-from tests.integration.skeleton.test_students import sign_in
+from tests.integration.skeleton.test_students import register, sign_in
 
 LIBRARY = "/api/v1/library"
 PAGES = f"{LIBRARY}/books/{BOOK}/pages"
@@ -258,7 +258,15 @@ def contents_page(page: int, lines: list[tuple[str, str]], *, heading: str | Non
     cells = [
         {"row": row, "column": column, "text": text} for row, words in enumerate(lines) for column, text in enumerate(words)
     ]
-    table = {"id": f"{prefix}/t1", "type": "table", "reading_order": 1, "bbox": [0.1, 0.3, 0.9, 0.8], "cells": cells, **common}
+    table = {
+        "id": f"{prefix}/t1",
+        "type": "table",
+        "reading_order": 1 if heading else 0,
+        "bbox": [0.1, 0.3, 0.9, 0.8],
+        "direction": "rtl",
+        "cells": cells,
+        **common,
+    }
     titles = (
         [
             {
@@ -289,6 +297,7 @@ async def test_the_books_own_contents_pages(client: AsyncClient, shelf: Shelf, d
     shelf.put(5, contents_page(5, [("السرعة", "كبيرة")], heading=None))
     await shelf.load(db_session)
     # No plan and no consent: the words are in the list of lessons already.
+    await register(client)
     await sign_in(client)
 
     pages = (await client.get(f"{LIBRARY}/books/{BOOK}/contents")).json()["pages"]
