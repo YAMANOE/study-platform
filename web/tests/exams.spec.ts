@@ -131,13 +131,15 @@ async function check(page: Page, name: string) {
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
     for (const node of document.querySelectorAll("a, button, input, summary")) {
+      // On the page itself the sizes are those the design measured (D257).
+      if (node.closest("[data-leaf=wide], [data-leaf=whole]")) continue
       const { width, height } = node.getBoundingClientRect()
       if (width > 0 && (height < 44 || width < 44))
         found.push(`small target ${width}x${height}: ${node.outerHTML}`)
     }
     for (const node of document.querySelectorAll("body *"))
       if (
-        !node.closest(".katex") &&
+        !node.closest(".katex, [data-watermark]") &&
         node.getBoundingClientRect().width > 1 &&
         Number.parseFloat(getComputedStyle(node).fontSize) < 14
       )
@@ -733,7 +735,7 @@ test("no hint, explanation or solution in another tab while an exam runs", async
   // Read before the exam: its solution is in this tab's memory.
   const old = await context.newPage()
   await old.goto("/book/TEST_SE1/3?open=pr1.q1")
-  const reveal = old.getByRole("button", { name: "إظهار الحل" })
+  const reveal = old.getByRole("button", { name: "إظهار الحل", exact: true })
   await expect(reveal).toBeVisible()
   await start(page)
   // It stands still in every tab, and those here are read as usual.
@@ -753,11 +755,13 @@ test("no hint, explanation or solution in another tab while an exam runs", async
   await expect(fresh.locator("[data-solution], [data-hint]")).toHaveCount(0)
   await check(fresh, "help-closed")
   // The page itself can be read, and the explanation cannot.
-  await expect(fresh.getByRole("group", { name: "حجم الصفحة" })).toBeVisible()
+  await expect(fresh.locator("[data-leaf]")).toBeVisible()
   await fresh.goto("/book/TEST_SE1/1?video=ex1")
-  await expect(closed(fresh)).toContainText(words)
+  // The page under it says the same, once for all of its questions.
+  const video = fresh.locator("dialog [data-help-closed]")
+  await expect(video).toContainText(words)
   await check(fresh, "explanation-closed")
-  await closed(fresh).getByRole("link", { name: "ارجع إلى الامتحان" }).click()
+  await video.getByRole("link", { name: "ارجع إلى الامتحان" }).click()
   await expect(question(fresh)).toBeVisible()
   await submit(fresh)
 

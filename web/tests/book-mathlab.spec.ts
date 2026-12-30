@@ -25,6 +25,16 @@ const video = (page: Page, name: string) =>
 const mathLab = (page: Page, name: string) =>
   page.getByRole("button", { name: `MathLab، ${name}`, exact: true })
 
+/**
+ * An example with parts has its buttons on each part (D257). The whole of it is
+ * opened by its address, without leaving the page.
+ */
+const whole = (page: Page, what: "video" | "mathlab") =>
+  page.evaluate((what) => {
+    history.pushState(history.state, "", `?${what}=ex1`)
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }))
+  }, what)
+
 const given = async (page: Page) => {
   const shown = page.locator("[data-double]")
   await expect(shown).toBeVisible()
@@ -99,7 +109,7 @@ test("sheets of the same minute are told apart, the oldest first", async ({
       },
     }),
   )
-  await mathLab(page, "مثال 1").click()
+  await whole(page, "mathlab")
   await page.getByLabel("double").fill("عمل")
   await expect(page.locator("[data-double]")).toHaveAttribute(
     "data-save",
@@ -107,7 +117,7 @@ test("sheets of the same minute are told apart, the oldest first", async ({
   )
   await press(page, "إغلاق")
   await page.reload()
-  await mathLab(page, "مثال 1").click()
+  await whole(page, "mathlab")
   await press(page, "كل أوراقي السابقة")
   await expect(
     screen(page)
@@ -184,7 +194,7 @@ test("one video for the whole example, with marks and the question", async ({
   page,
 }) => {
   await openBook(page)
-  await video(page, "مثال 1").click()
+  await whole(page, "video")
   await expect(screen(page).locator("[data-mark]")).toHaveCount(4)
   const question = screen(page).locator("[data-question]")
   await pauseAt(page, 2 * STEP + WRITING)
@@ -213,7 +223,7 @@ test("one video for the whole example, with marks and the question", async ({
 
 test("it goes on from the place that was saved", async ({ page }) => {
   await openBook(page)
-  await video(page, "مثال 1").click()
+  await whole(page, "video")
   await pauseAt(page, 5000)
   await expect
     .poll(async () => (await stored(page, "explanation-position")).position_ms)
@@ -246,7 +256,7 @@ test("an explanation that changed since says so and begins again", async ({
   page,
 }) => {
   await openBook(page)
-  await video(page, "مثال 1").click()
+  await whole(page, "video")
   await pauseAt(page, 5000)
   await expect
     .poll(async () => (await stored(page, "explanation-position")).position_ms)
@@ -288,7 +298,7 @@ for (const [name, at, lines] of [
 ] as const)
   test(`going on alone ${name}`, async ({ page }) => {
     await openBook(page)
-    await video(page, "مثال 1").click()
+    await whole(page, "video")
     await pauseAt(page, at)
     const written = screen(page).locator('[data-step][data-written="true"]')
     await expect(written).toHaveCount(lines)
@@ -322,7 +332,7 @@ test("the sheet saves, says so, and comes back with its lines", async ({
   page,
 }) => {
   await openBook(page)
-  await video(page, "مثال 1").click()
+  await whole(page, "video")
   await pauseAt(page, 2 * STEP)
   await press(page, "بدي أكمّل لحالي")
   const shown = page.locator("[data-double]")
@@ -350,7 +360,7 @@ test("the sheet saves, says so, and comes back with its lines", async ({
 
   // From the page: the same work, under the lines it was written under.
   await press(page, "إغلاق")
-  await mathLab(page, "مثال 1").click()
+  await whole(page, "mathlab")
   const again = await given(page)
   expect(again.draft).toMatchObject({ revision: 3, typed: ["ثالث"] })
   expect(again.prefill).toHaveLength(2)
@@ -358,7 +368,7 @@ test("the sheet saves, says so, and comes back with its lines", async ({
 
 test("MathLab from the page is a clean sheet", async ({ page }) => {
   await openBook(page)
-  await mathLab(page, "مثال 1").click()
+  await whole(page, "mathlab")
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
   const props = await given(page)
   expect(props).toMatchObject({ activityId: EXAMPLE, prefill: [], draft: null })
@@ -369,7 +379,7 @@ test("MathLab from the page is a clean sheet", async ({ page }) => {
     screen(page).getByRole("button", { name: "ارجع للفيديو" }),
   ).toHaveCount(0)
   await press(page, "إغلاق")
-  await expect(mathLab(page, "مثال 1")).toBeFocused()
+  await expect(mathLab(page, "مثال 1، الفرع 1")).toBeFocused()
 
   // On the page after, the same example is the same sheet.
   await page.goto("/book/TEST_SE1/2")
@@ -385,7 +395,7 @@ test("a question with no explanation says so and offers the sheet", async ({
   page,
 }) => {
   await openBook(page)
-  await video(page, "أتدرّب، السؤال a").click()
+  await video(page, "أتدرّب، الفرع a").click()
   await expect(
     screen(page).getByText("لم يُجهَّز شرح هذا السؤال بعد."),
   ).toBeVisible()
@@ -401,7 +411,7 @@ test("two copies of a sheet: the student chooses, and both are kept", async ({
   page,
 }) => {
   await openBook(page)
-  await mathLab(page, "مثال 1").click()
+  await whole(page, "mathlab")
   const field = page.getByLabel("double")
   await field.fill("كتابتي")
   const shown = page.locator("[data-double]")
@@ -449,7 +459,7 @@ test("«حلّ لحالك» is a clean sheet, and the last work comes back", asy
   page,
 }) => {
   await openBook(page)
-  await video(page, "مثال 1").click()
+  await whole(page, "video")
   await pauseAt(page, 5 * STEP)
   await press(page, "بدي أكمّل لحالي")
   await page.getByLabel("double").fill("حل قديم")
@@ -490,12 +500,12 @@ test("another sheet is never written over, however slow the server is", async ({
   page,
 }) => {
   await openBook(page)
-  await mathLab(page, "أتدرّب، السؤال a").click()
+  await mathLab(page, "أتدرّب، الفرع a").click()
   await page.getByLabel("double").fill("حل قديم")
   const shown = page.locator("[data-double]")
   await expect(shown).toHaveAttribute("data-save", "saved")
   await press(page, "إغلاق")
-  await video(page, "أتدرّب، السؤال a").click()
+  await video(page, "أتدرّب، الفرع a").click()
   await press(page, "حلّ لحالك")
   await expect(screen(page).getByText(/^ورقة جديدة/)).toBeVisible()
   await page.getByLabel("double").fill("حل جديد")
@@ -539,7 +549,7 @@ test("every sheet put away can be opened, not the last one alone", async ({
     .getByRole("list", { name: "كل أوراقي السابقة" })
     .getByRole("button")
   for (const [index, work] of ["أولى", "ثانية", "ثالثة"].entries()) {
-    await video(page, "أتدرّب، السؤال a").click()
+    await video(page, "أتدرّب، الفرع a").click()
     await press(page, "حلّ لحالك")
     // With one sheet put away there is nothing to choose among.
     if (index === 1) await expect(all).toHaveCount(0)
@@ -548,7 +558,7 @@ test("every sheet put away can be opened, not the last one alone", async ({
     await press(page, "إغلاق")
   }
 
-  await mathLab(page, "أتدرّب، السؤال a").click()
+  await mathLab(page, "أتدرّب، الفرع a").click()
   await expect(field).toHaveValue("ثالثة")
   await expect(all).toHaveAttribute("aria-expanded", "false")
   await all.click()
@@ -574,7 +584,7 @@ test("every sheet put away can be opened, not the last one alone", async ({
 
   // The choice lasts after closing.
   await press(page, "إغلاق")
-  await mathLab(page, "أتدرّب، السؤال a").click()
+  await mathLab(page, "أتدرّب، الفرع a").click()
   await expect(field).toHaveValue("ثانية")
 })
 
@@ -605,7 +615,7 @@ test("a refused save keeps the writing and leaves a way out", async ({
   await expect(refused).toBeVisible()
   // Closing and opening the sheet does not lose it.
   await press(page, "إغلاق")
-  await mathLab(page, "مثال 1").click()
+  await whole(page, "mathlab")
   await expect(field).toHaveValue("محفوظ وزيادة")
   await page.unroute("**/practice/sheet")
   await press(page, "حاول مرة ثانية")
@@ -647,7 +657,7 @@ test("a refused save keeps the writing and leaves a way out", async ({
 test("a lost connection stops the board and says so", async ({ page }) => {
   await openBook(page)
   await page.route("**/library/explanation?**", (route) => route.abort())
-  await video(page, "مثال 1").click()
+  await whole(page, "video")
   await expect(screen(page).getByText("لم يُفتح الشرح")).toBeVisible({
     timeout: 9000,
   })

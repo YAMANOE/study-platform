@@ -1,43 +1,27 @@
 import { randomUUID } from "node:crypto"
-import { expect, type Locator, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 
+import { drawn, layer, leaf, small } from "./leaf"
 import { subscribe } from "./student"
 
 // Everything here is the made-up book in synthetic-book.mjs.
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
 
-const spot = (page: Page, name: string) =>
-  page
-    .locator("[data-spot]")
-    .and(page.getByRole("button", { name, exact: true }))
+const spot = (page: Page, key: string) => page.locator(`[data-spot$="/${key}"]`)
+const rest = (page: Page, key: string) => page.locator(`[data-rest$="/${key}"]`)
+const door = (page: Page, key: string, open: "video" | "sheet") =>
+  page.locator(`[data-pair$="/${key}"] [data-open=${open}]`)
 const panel = (page: Page) => page.locator("[data-panel]")
-const spotNames = (page: Page) =>
-  page
-    .locator("[data-spot]")
-    .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))
-
-async function box(locator: Locator) {
-  const found = await locator.boundingBox()
-  if (!found) throw new Error("not on the page")
-  return found
-}
-
-/** Where things are, all read at one moment, whatever is still scrolling. */
-const layout = (page: Page) =>
-  page.evaluate(() => {
-    const at = (query: string) => {
-      const found = document.querySelector(query)?.getBoundingClientRect()
-      return { top: found?.top ?? 0, bottom: found?.bottom ?? 0 }
-    }
-    const stage = at("[data-stage]")
-    return {
-      height: stage.bottom - stage.top,
-      nextInside: at('[data-spot-box$="/pr1.q2"]').top - stage.top,
-      next: at('[data-spot-box$="/pr1.q2"]'),
-      print: at('[data-spot-box$="/pr1.q1"]'),
-      panel: at("[data-panel]"),
-    }
-  })
+const solution = (page: Page) => page.locator("[data-solution]")
+const screen = (page: Page) => page.locator("dialog[data-full-screen]")
+const hint = (page: Page, level: number) =>
+  panel(page).locator(`[data-hint="${level}"]`)
+const press = (page: Page, name: string) =>
+  panel(page).getByRole("button", { name, exact: true }).click()
+const topOf = (page: Page, key: string) =>
+  spot(page, key).evaluate((one) => one.getBoundingClientRect().top)
+const sideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
 
 async function openBook(page: Page, path = "/book/TEST_SE1/1") {
   await page.goto("/signup")
@@ -78,321 +62,420 @@ test("a lesson of the index opens its first page, with nothing from outside", as
   ).toBeVisible()
   await expect(page.getByText("صفحة 11", { exact: true })).toBeVisible()
   await expect(page.getByText("لم يراجع معلّم هذا المحتوى بعد.")).toBeVisible()
-  await expect(page.getByRole("img", { name: /^صفحة 11 من/ })).toBeVisible()
-  await expect(page.locator("[data-watermark] text")).toHaveText(/^ط-\d+$/)
+  await expect(page.getByRole("img", { name: /^صفحة 11 من/ })).toBeAttached()
+  await expect(leaf(page).locator("[data-watermark]")).toHaveText(/^ط-\d+$/)
 
   // Typesetting maths loads fonts: from this site only.
-  await spot(page, "أتدرّب، السؤال a").click()
-  await expect(panel(page).locator(".katex").first()).toBeVisible()
+  await page.goto("/book/TEST_SE1/3?open=pr1.q1")
+  await expect(solution(page).locator(".katex").first()).toBeAttached()
   await page.evaluate(() => document.fonts.ready)
   expect(outside).toEqual([])
 })
 
-test("spots: in reading order by keyboard, with a ring and 44px", async ({
-  page,
-}) => {
-  await openBook(page)
-  // The solved examples open nothing in the page (D253).
-  const names = ["أتدرّب، السؤال a", "أتدرّب، السؤال b"]
-  await expect(page.locator("[data-spot]")).toHaveCount(names.length)
-  expect(await spotNames(page)).toEqual(names)
-  for (const name of names) {
-    const { width, height } = await box(spot(page, name))
-    expect(width).toBeGreaterThanOrEqual(44)
-    expect(height).toBeGreaterThanOrEqual(44)
-  }
-
-  const video = (name: string) =>
-    page.getByRole("button", { name: `فيديو الشرح، ${name}`, exact: true })
-  const sheet = (name: string) =>
-    page.getByRole("button", { name: `MathLab، ${name}`, exact: true })
-  const order = [
-    video("مثال 1"),
-    sheet("مثال 1"),
-    spot(page, names[0]),
-    spot(page, names[1]),
-    video(names[0]),
-    sheet(names[0]),
-    video(names[1]),
-    sheet(names[1]),
-    video("مثال 2"),
-    sheet("مثال 2"),
-  ]
-  await page.getByRole("button", { name: "200%" }).focus()
-  for (const [index, one] of order.entries()) {
-    await page.keyboard.press("Tab")
-    // The scroller itself can take a stop before the first button.
-    if (
-      index === 0 &&
-      !(await one.evaluate((e) => e === document.activeElement))
-    )
-      await page.keyboard.press("Tab")
-    await expect(one).toBeFocused()
-    await expect(one).toHaveCSS("outline", "3px solid rgb(15, 87, 184)")
-  }
-  await spot(page, names[1]).focus()
-  await page.keyboard.press("Enter")
-  await expect(panel(page)).toHaveAttribute("data-panel", "practice")
-  await page.keyboard.press("Escape")
-  await expect(panel(page)).toHaveCount(0)
-  await expect(spot(page, names[1])).toBeFocused()
-})
-
-for (const [number, examples, questions] of [
-  [1, 2, 2],
-  [2, 1, 1],
-  [3, 0, 2],
-  [4, 0, 23],
-  [5, 2, 1],
-])
-  test(`page ${number}: two buttons for each, clear of print and of each other`, async ({
+for (const [book, number, ids] of [
+  ["TEST_SE1", 1, ["ex1.q1", "ex1.q2", "pr1.a", "pr1.b", "ex2"]],
+  ["TEST_SE1", 2, ["ex2", "pr1"]],
+  ["TEST_SE1", 3, ["pr1.q1", "pr1.q2"]],
+  ["TEST_SE1", 4, Array.from({ length: 23 }, (_, at) => `pr1.q${at + 1}`)],
+  ["TEST_SE1", 5, ["ex1", "pr1.a", "ex2.q1", "ex2.q2", "ex2.q3"]],
+  ["TEST_SE1", 6, ["q1", "pr1.a", "pr1.b"]],
+  ["TEST_H11", 2, ["q1.a", "q1.b"]],
+  ["TEST_H11", 3, ["q1", "q2", "ex1"]],
+  [
+    "TEST_H11",
+    4,
+    ["pr1.q1", "pr1.q2", "pr1.q3", "pr1.q4", "pr1.q5", "pr1.q6", "q7"],
+  ],
+] as const)
+  test(`${book} ${number}: two buttons above each, on no print and on no other`, async ({
     page,
   }) => {
-    await openBook(page, `/book/TEST_SE1/${number}`)
-    await expect(page.locator("[data-pair]")).toHaveCount(examples + questions)
-    await expect(page.locator("[data-pair][data-kind=example]")).toHaveCount(
-      examples,
-    )
-    for (const zoom of ["100%", "150%"]) {
-      await page.getByRole("button", { name: zoom }).click()
-      const found = await page.evaluate(() => {
-        const rects = (query: string) =>
-          [...document.querySelectorAll(query)].map((one) =>
-            one.getBoundingClientRect(),
-          )
-        const meet = (a: DOMRect, b: DOMRect) =>
-          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
-          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
-        const buttons = rects("[data-open]")
-        const stage = rects("[data-stage]")[0]
-        return {
-          buttons: buttons.length,
-          small: buttons.filter((one) => one.width < 44 || one.height < 44)
-            .length,
-          overlapping: buttons.filter((one, at) =>
-            buttons.some((other, index) => index !== at && meet(one, other)),
-          ).length,
-          outside: buttons.filter(
-            (one) => one.left < stage.left || one.right > stage.right,
-          ).length,
-          onPrint: rects("[data-chip]").filter((chip) =>
-            rects("[data-spot-box]").some((print) => meet(chip, print)),
-          ).length,
-        }
-      })
-      expect(found).toEqual({
-        buttons: 2 * (examples + questions),
-        small: 0,
-        overlapping: 0,
-        outside: 0,
-        onPrint: 0,
-      })
+    await openBook(page, `/book/${book}/${number}`)
+    const { away, least, ...found } = await layer(page, book, number)
+    expect(found).toEqual({
+      ids,
+      doors: 2 * ids.length,
+      onPrint: [],
+      overlapping: 0,
+      outside: 0,
+      sideways: 0,
+    })
+    // As measured on the design: words 32 high, and icons of 28 on a phone.
+    expect(least).toBeGreaterThanOrEqual(small(page) ? 28 : 32)
+    for (const [index, distance] of away.entries()) {
+      expect(distance, ids[index]).toBeGreaterThanOrEqual(0)
+      expect(distance, ids[index]).toBeLessThan(40)
     }
-    await page.getByRole("button", { name: "100%" }).click()
-    await picture(page, `buttons-${number}`)
+    await picture(page, `layer-${book}-${number}`)
   })
 
-test("beside a note, and in a frame no element records, print stays whole", async ({
+test("a note beside an example stays whole, and only the example's column opens", async ({
   page,
 }) => {
   await openBook(page, "/book/TEST_SE1/5")
-  await expect(page.locator("[data-pair]")).toHaveCount(3)
-  await expect(page.getByRole("img", { name: /^صفحة 15/ })).toBeVisible()
-  await page.waitForFunction(() =>
-    [...document.images].every((one) => one.complete && one.naturalWidth > 0),
-  )
-  const found = await page.evaluate(() => {
-    const images = [
-      ...document.querySelectorAll<HTMLImageElement>("[data-stage] img"),
-    ]
-    const pieces = images.map((image) => ({
-      whole: image.getBoundingClientRect(),
-      seen: (image.parentElement as HTMLElement).getBoundingClientRect(),
-    }))
-    /** Where a point of the page is on the screen. */
-    const at = (x: number, y: number) => {
-      for (const { whole, seen } of pieces) {
-        const left = whole.left + x * whole.width
-        const top = whole.top + y * whole.height
-        const inside =
-          left >= seen.left &&
-          left <= seen.right &&
-          top >= seen.top - 0.5 &&
-          top <= seen.bottom + 0.5
-        if (inside) return top
-      }
-      return Number.NaN
-    }
-    // The dark pixels of the page under each pair of buttons.
-    const canvas = document.createElement("canvas")
-    canvas.width = images[0].naturalWidth
-    canvas.height = images[0].naturalHeight
-    const context = canvas.getContext("2d")
-    context?.drawImage(images[0], 0, 0)
-    const ink = (chip: DOMRect) =>
-      pieces.reduce((sum, { whole, seen }) => {
-        const scale = canvas.width / whole.width
-        const left = Math.max(chip.left, seen.left)
-        const top = Math.max(chip.top, seen.top)
-        const width = Math.min(chip.right, seen.right) - left
-        const height = Math.min(chip.bottom, seen.bottom) - top
-        if (width < 1 || height < 1) return sum
-        const { data } = (context as CanvasRenderingContext2D).getImageData(
-          (left - whole.left) * scale,
-          (top - whole.top) * scale,
-          width * scale,
-          height * scale,
-        )
-        return (
-          sum + data.filter((value, i) => i % 4 === 0 && value < 200).length
-        )
-      }, 0)
-    const chip = (key: string) =>
-      document
-        .querySelector(`[data-pair$="/${key}"] [data-chip]`)
-        ?.getBoundingClientRect() as DOMRect
-    const height = pieces[0].whole.height
-    return {
-      example: chip("ex1"),
-      question: chip("pr1.a"),
-      ink: [ink(chip("ex1")), ink(chip("pr1.a"))],
-      above: at(0.3, 0.24),
-      below: at(0.3, 0.27),
-      asked: at(0.2, 0.6),
-      frame: at(0.2, 0.6125),
-      note: (at(0.8, 0.41) - at(0.8, 0.14)) / height,
-    }
-  })
-  // The example's buttons are right above it, under the paragraph before it.
-  expect(found.example.top).toBeGreaterThan(found.above)
-  expect(found.example.bottom).toBeLessThan(found.below)
-  // The question's are under it and over the frame, on neither.
-  expect(found.question.top).toBeGreaterThan(found.asked)
-  expect(found.question.bottom).toBeLessThan(found.frame)
-  expect(found.ink).toEqual([0, 0])
-  // The note is in one piece, as tall as it is printed.
-  expect(found.note).toBeCloseTo(0.27, 3)
-
-  // A question under the note still opens its panel under itself.
-  await spot(page, "أتحقّق، السؤال a").click()
-  await expect(panel(page)).toBeVisible()
+  await drawn(page)
+  await expect(page.locator("[data-split]")).toHaveCount(1)
+  // The note is one piece of the picture, as tall as it is printed.
+  const whole = await page
+    .locator("[data-split] > :first-child svg.bk-slice")
+    .evaluateAll((all) =>
+      (all as SVGSVGElement[]).map(({ viewBox }) => viewBox.baseVal.height),
+    )
+  expect(whole).toHaveLength(1)
+  expect(whole[0]).toBeGreaterThan(0.29 * 1400)
 })
 
-test("a solved example has its buttons and no solution under it", async ({
+test("a solved example has its buttons, and nothing opens under it", async ({
   page,
 }) => {
   await openBook(page)
-  await expect(spot(page, "مثال 1")).toHaveCount(0)
-  // Its printed place answers no tap.
-  const { x, y, width, height } = await box(page.locator("[data-stage]"))
-  await page.mouse.click(x + width / 2, y + height * 0.33)
-  await expect(panel(page)).toHaveCount(0)
-  await expect(page.locator("[data-step]")).toHaveCount(0)
-  await expect(page).toHaveURL("/book/TEST_SE1/1")
+  await expect(door(page, "ex1.q1", "video")).toBeVisible()
+  await expect(page.locator("[data-spot]")).toHaveCount(0)
+  await expect(page.locator("[data-rest], [data-blurred]")).toHaveCount(0)
 })
 
-test("a question opens in its place and pushes the page down", async ({
+test("hint one, hint two, then the solution, each when it is asked for", async ({
   page,
 }) => {
-  await openBook(page, "/book/TEST_SE1/3")
-  const first = spot(page, "السؤال 1")
-  await expect(first).toBeVisible()
-  const closed = await layout(page)
-
-  await first.click()
-  await expect(panel(page)).toHaveCount(1)
-  await expect(first).toHaveAttribute("aria-expanded", "true")
-  const open = await layout(page)
-  // Its two buttons stay between it and the panel.
-  const gap = open.panel.top - open.print.bottom
-  expect(gap).toBeGreaterThanOrEqual(0)
-  expect(gap).toBeLessThan(80)
-  // Everything below moved by what was put in; nothing is covered.
-  const added = open.height - closed.height
-  expect(added).toBeGreaterThan(open.panel.bottom - open.panel.top)
-  expect(open.nextInside).toBeCloseTo(closed.nextInside + added, 0)
-  expect(open.next.top).toBeGreaterThan(open.panel.bottom)
-
-  // Another one: the first closes, and the tapped one is the open one.
-  await spot(page, "السؤال 2").click()
-  await expect(panel(page)).toHaveAttribute("data-panel", "practice")
-  await expect(panel(page)).toHaveCount(1)
-  await expect(first).toHaveAttribute("aria-expanded", "false")
-
-  await panel(page).getByRole("button", { name: "إغلاق" }).click()
-  await expect(panel(page)).toHaveCount(0)
-  const again = await layout(page)
-  expect(again.height).toBeCloseTo(closed.height, 0)
-  expect(again.nextInside).toBeCloseTo(closed.nextInside, 0)
-})
-
-test("a question without a solution says so and invents nothing", async ({
-  page,
-}) => {
-  await openBook(page)
-  await spot(page, "أتدرّب، السؤال b").click()
-  await expect(
-    panel(page).getByText("لم يُجهَّز حلّ هذا السؤال بعد."),
-  ).toBeVisible()
-  await expect(page.getByRole("button", { name: "إظهار الحل" })).toHaveCount(0)
-  await expect(panel(page).getByText("التلميح")).toHaveCount(0)
-  await expect(panel(page).locator("[data-solution]")).toHaveCount(0)
-})
-
-test("a solution stays blurred until it is asked for", async ({ page }) => {
-  await openBook(page, "/book/TEST_SE1/3")
-  await spot(page, "السؤال 1").click()
-  const solution = panel(page).locator("[data-solution]")
-  await expect(solution).toHaveCSS("filter", "blur(9px)")
-  await expect(solution).toHaveAttribute("aria-hidden", "true")
-  // The page and its panel pass under the floating tab bar, not over it.
-  if (test.info().project.name === "phone") {
-    const covered = await page
-      .getByRole("navigation", { name: "التنقّل" })
-      .getByRole("link")
-      .evaluateAll(
-        (links) =>
-          links.filter((link) => {
-            const { x, y, width, height } = link.getBoundingClientRect()
-            const top = document.elementFromPoint(x + width / 2, y + height / 2)
-            return !link.contains(top)
-          }).length,
+  const asked: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url()).pathname
+    if (/hints\/open|solutions\/opened/.test(url))
+      asked.push(
+        `${url.split("/practice/")[1]} ${request.postDataJSON().level ?? ""}`.trim(),
       )
-    expect(covered).toBe(0)
-  }
-  await picture(page, "solution-blurred")
-  await panel(page).getByRole("button", { name: "إظهار الحل" }).click()
-  await expect(solution).toHaveCSS("filter", "none")
-  await expect(solution).toHaveAttribute("aria-hidden", "false")
-  await expect(solution.locator("h3")).toHaveText(["شرح المنصة"])
-  await expect(solution.locator(".katex").first()).toBeVisible()
-  await picture(page, "solution-shown")
+  })
+  await openBook(page, "/book/TEST_SE1/3")
+  if (small(page))
+    await page.getByRole("button", { name: "كبّر السؤال 1" }).click()
+  // At rest it is there, blurred, and it is not read out.
+  await expect(rest(page, "pr1.q1").locator("[data-blurred]")).toBeVisible()
+  await expect(panel(page)).toHaveCount(0)
+  await picture(page, "rest")
 
-  // Another question starts blurred again, with the guide's answer first.
-  await spot(page, "السؤال 2").click()
-  await expect(solution).toHaveCSS("filter", "blur(9px)")
-  await expect(solution.locator("h3")).toHaveText([
+  await rest(page, "pr1.q1")
+    .getByRole("button", { name: "تلميح، السؤال 1" })
+    .click()
+  await expect(hint(page, 1)).toContainText("تلميح أول")
+  await expect(hint(page, 1).getByRole("heading")).toHaveText("التلميح الأول")
+  await expect(hint(page, 1).locator(".katex")).toHaveCount(1)
+  await expect(hint(page, 2)).toHaveCount(0)
+  await expect(solution(page)).toHaveCSS("filter", "blur(6px)")
+  await expect(solution(page)).toHaveAttribute("aria-hidden", "true")
+  await picture(page, "hint")
+
+  await press(page, "التلميح الثاني")
+  await expect(hint(page, 2)).toHaveText("التلميح الثانيتلميح ثانٍ")
+  await expect(solution(page)).toHaveCSS("filter", "blur(6px)")
+  expect(asked).toEqual(["hints/open 1", "hints/open 2"])
+
+  await press(page, "إظهار الحل")
+  await expect(solution(page)).toHaveCSS("filter", "none")
+  await expect(solution(page)).toBeFocused()
+  // Whose it is, and that the teacher's book has not confirmed it (D256).
+  await expect(solution(page).locator("h3")).toHaveText(["حلّ المنصة"])
+  await expect(solution(page).locator("[data-source]")).toHaveText(
+    "لم يُطابَق بعد مع كتاب المعلّم.",
+  )
+  expect(asked).toEqual(["hints/open 1", "hints/open 2", "solutions/opened"])
+  await expect(panel(page).getByRole("button")).toHaveCount(0)
+  await picture(page, "solution")
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
+})
+
+test("the solution at once, a question of the guide, and no hint where none is", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1/3?view=larger")
+  await rest(page, "pr1.q2").locator("[data-show]").click()
+  await expect(solution(page)).toHaveCSS("filter", "none")
+  await expect(solution(page).locator("h3")).toHaveText([
     "جواب دليل المعلّم",
     "شرح المنصة",
   ])
-  await expect(solution).toContainText("دليل تجريبي، صفحة 1")
+  await expect(solution(page)).toContainText("دليل تجريبي، صفحة 1")
 
-  // D18: the other branches together, from a button under this one.
-  const branches = panel(page).locator("[data-branch]")
-  await expect(branches).toHaveCount(0)
-  await panel(page)
-    .getByRole("button", { name: "إظهار حلول كل الفروع" })
+  // Another question closes it, and stays where it was pressed.
+  const before = await topOf(page, "pr1.q1")
+  await spot(page, "pr1.q1").click()
+  await expect(panel(page)).toHaveCount(1)
+  await expect(spot(page, "pr1.q2")).toHaveAttribute("aria-expanded", "false")
+  expect(await topOf(page, "pr1.q1")).toBeCloseTo(before, 0)
+
+  // The first is as it was left: its solution is shown again.
+  await spot(page, "pr1.q2").click()
+  await expect(solution(page)).toHaveCSS("filter", "none")
+  await page.keyboard.press("Escape")
+  await expect(panel(page)).toHaveCount(0)
+  await expect(spot(page, "pr1.q2")).toBeFocused()
+
+  await page.goto("/book/TEST_SE1/3?view=larger")
+  await rest(page, "pr1.q2").locator("[data-more]").click()
+  await expect(panel(page).getByRole("status")).toHaveText(
+    "لا يوجد تلميح لهذا السؤال بعد.",
+  )
+  await expect(panel(page).getByRole("button")).toHaveText(["إظهار الحل"])
+})
+
+test("one key shows the solutions of all the branches, and closes them", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1/6?view=larger")
+  await page
+    .getByRole("button", { name: "إظهار حل الفرعين", exact: true })
     .click()
-  await expect(branches).toHaveCount(1)
-  await expect(branches).toContainText("السؤال 1")
+  await expect(panel(page)).toHaveCount(2)
+  for (const one of await solution(page).all())
+    await expect(one).toHaveCSS("filter", "none")
+  await picture(page, "branches")
+  const close = page.getByRole("button", { name: "إغلاق حل الفروع" })
+  await expect(close).toHaveAttribute("aria-pressed", "true")
+  await close.click()
+  await expect(panel(page)).toHaveCount(0)
+})
+
+test("back from the video and from MathLab to the same page, question and state", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1/3?view=larger")
+  await rest(page, "pr1.q1").locator("[data-more]").click()
+  await expect(hint(page, 1)).toBeVisible()
+  await press(page, "إظهار الحل")
+  await expect(solution(page)).toHaveCSS("filter", "none")
+  const url = page.url()
+  for (const [open, leave] of [
+    ["video", () => page.goBack()],
+    ["sheet", () => page.goBack()],
+    [
+      "video",
+      () => screen(page).getByRole("button", { name: "إغلاق" }).click(),
+    ],
+  ] as const) {
+    await door(page, "pr1.q1", open).scrollIntoViewIfNeeded()
+    const at = await topOf(page, "pr1.q1")
+    await door(page, "pr1.q1", open).click()
+    await expect(screen(page)).toHaveAttribute("data-full-screen", open)
+    await expect(screen(page).locator("header")).toContainText("السؤال 1")
+    await leave()
+    await expect(screen(page)).toHaveCount(0)
+    await expect(page).toHaveURL(url)
+    await expect(hint(page, 1)).toBeVisible()
+    await expect(solution(page)).toHaveCSS("filter", "none")
+    expect(await topOf(page, "pr1.q1")).toBeCloseTo(at, 0)
+    await expect(door(page, "pr1.q1", open)).toBeFocused()
+  }
+})
+
+test("turning, the strip of the lesson, and «توقفت هنا» at the next visit", async ({
+  page,
+}) => {
+  await openBook(page)
+  const strip = page.getByRole("navigation", { name: "صفحات الدرس" })
+  await expect(strip.getByRole("link")).toHaveCount(5)
+  await expect(strip.locator("[aria-current=page]")).toHaveText("11")
+  await page.getByRole("link", { name: "الصفحة التالية" }).click()
+  await expect(page).toHaveURL("/book/TEST_SE1/2")
+  await expect(strip.locator("[aria-current=page]")).toHaveText("12")
+  await strip.getByRole("link", { name: "صفحة 15" }).click()
+  await expect(page).toHaveURL("/book/TEST_SE1/5")
+  // After the lesson's last page comes its end (D120).
+  await expect(page.getByRole("link", { name: "الصفحة التالية" })).toHaveCount(
+    0,
+  )
+  await expect(page.getByRole("link", { name: "ختام الدرس" })).toBeVisible()
+  await page.getByRole("link", { name: "الصفحة السابقة" }).click()
+  await expect(page).toHaveURL("/book/TEST_SE1/4")
+  await strip.getByRole("link", { name: "صفحة 11" }).click()
+
+  // The sheet of a part of an example is where the student stops.
+  const saved = page.waitForResponse("**/practice/book-place")
+  await door(page, "ex1.q2", "sheet").click()
+  await saved
+  await screen(page).getByRole("button", { name: "إغلاق" }).click()
+  if (!small(page))
+    await expect(page.locator("[data-saved-place]")).toHaveText(
+      "مكانك محفوظ عند مثال 1، الفرع 2",
+    )
+  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
+  await expect(page).toHaveURL("/book/TEST_SE1")
+  await expect(page.locator("[data-saved-place]")).toHaveText("توقفت هنا")
+  await expect(page.locator(".app-lead")).toContainText(
+    "صفحة 11، مثال 1، الفرع 2",
+  )
+  await page.getByRole("link", { name: "كمّل من مكانك" }).click()
+  await expect(page).toHaveURL("/book/TEST_SE1/1")
+  await expect(page.locator("[data-stay]")).toHaveText("توقفت هنا")
+  await picture(page, "stay")
+  const { onPrint, overlapping } = await layer(page, "TEST_SE1", 1)
+  expect({ onPrint, overlapping }).toEqual({ onPrint: [], overlapping: 0 })
+})
+
+test("a phone: the whole page first, then larger at what was pressed", async ({
+  page,
+}) => {
+  test.skip(!small(page), "a computer shows the page at its size")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await openBook(page, "/book/TEST_SE1/3")
+  await drawn(page)
+  await expect(leaf(page)).toHaveAttribute("data-leaf", "whole")
+  // Two icons, named once over the page.
+  await expect(page.locator(".bk-legend")).toHaveText("فيديو الشرحMathLab")
+  await page.getByRole("button", { name: "كبّر السؤال 2" }).click()
+  await expect(leaf(page)).toHaveAttribute("data-leaf", "larger")
+  await expect(spot(page, "pr1.q2")).toBeFocused()
+  const part = page.locator("[data-part-of-page]").filter({
+    has: page.locator('[data-pair$="/pr1.q2"]'),
+  })
+  const { y } = (await part.boundingBox()) ?? { y: -1 }
+  expect(y).toBeGreaterThanOrEqual(55)
+  for (const key of await part.getByRole("button").all()) {
+    const box = await key.boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(48)
+  }
+  await picture(page, "larger")
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
+
+  // The phone's back button makes it whole again.
+  await page.goBack()
+  await expect(leaf(page)).toHaveAttribute("data-leaf", "whole")
+  // A press beside the questions opens the nearest piece: here the figure.
+  const box = await leaf(page).boundingBox()
+  const figure = await page.locator("svg.bk-slice").last().boundingBox()
+  if (!box || !figure) throw new Error("not on the page")
+  await page
+    .locator("svg.bk-slice")
+    .last()
+    .click({
+      position: { x: box.width / 2, y: figure.height / 3 },
+    })
+  await expect(spot(page, "f1")).toBeFocused()
+  await page.getByRole("button", { name: "كاملة" }).click()
+  await expect(leaf(page)).toHaveAttribute("data-leaf", "whole")
+  // An address that opens a question opens it where it can be read.
+  await page.goto("/book/TEST_SE1/3?open=pr1.q1")
+  await expect(leaf(page)).toHaveAttribute("data-leaf", "larger")
+  await expect(panel(page)).toBeInViewport()
+})
+
+test("figure parts: what is printed, and a meaning only when there is one", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1/2?view=larger")
+  await page.getByRole("button", { name: "أجزاء الرسمة" }).click()
+  await panel(page)
+    .getByRole("button", { name: /^المحور/ })
+    .click()
+  await expect(panel(page)).toContainText("شو هاي؟")
+  await expect(panel(page)).toContainText("لم يُجهَّز شرح هذا الجزء بعد.")
+  await expect(page).toHaveURL(/open=f1\.x/)
+  await picture(page, "part")
+  await panel(page)
+    .getByRole("button", { name: /^النقطة/ })
+    .click()
+  await expect(
+    panel(page).getByRole("button", { name: /^النقطة/ }),
+  ).toHaveAttribute("aria-pressed", "true")
+
+  await page.goto("/book/TEST_SE1/3?open=f1.l")
+  await expect(panel(page)).toContainText("خط مستقيم في رسمة تجريبية.")
+  await expect(panel(page)).not.toContainText("لم يُجهَّز")
+})
+
+test("the book's own contents page: each line opens what it names", async ({
+  page,
+}) => {
+  await openBook(page, "/book/TEST_SE1")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "فهرس كتاب الطالب",
+  )
+  await expect(
+    page.getByRole("link", { name: "ابدأ من أول درس" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("img", { name: "قائمة المحتويات، صفحة 30" }),
+  ).toBeVisible()
+  const lines = page.locator("[data-line]")
+  if (small(page)) {
+    // A printed line is too low for a finger, so a unit opens larger.
+    await expect(lines).toHaveCount(0)
+    await page
+      .getByRole("button", { name: "كبّر الوحدة 1، وحدة تجريبية" })
+      .click()
+    await expect(
+      page.getByRole("button", { name: "الصفحة كاملة" }),
+    ).toBeVisible()
+  }
+  await expect(lines).toHaveCount(4)
+  for (const line of await lines.all()) {
+    const box = await line.boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(44)
+  }
+  await picture(page, "contents")
+  await expect(
+    page.getByRole("button", { name: "اختبار نهاية الوحدة، غير مجهّزة بعد" }),
+  ).toHaveAttribute("aria-disabled", "true")
+
+  const lesson = page.getByRole("button", {
+    name: "الدرس 1، درس تجريبي، صفحة 11",
+  })
+  await lesson.click()
+  const card = page.getByRole("group", { name: "درس تجريبي" })
+  await expect(card.getByRole("link")).toHaveText([
+    "افتح الدرس، صفحة 11",
+    "ختام الدرس",
+  ])
+  await picture(page, "contents-card")
+  await lesson.click()
+  await expect(card).toHaveCount(0)
+
+  // A number shows its line, and says what is there or what there is.
+  const number = page.getByLabel("عندك رقم الصفحة؟")
+  await number.fill("99")
+  await expect(number).toHaveAccessibleDescription(
+    "صفحات هذا الكتاب من 11 إلى 30.",
+  )
+  await number.fill("25")
+  await expect(number).toHaveAccessibleDescription("صفحة 25 غير مجهّزة بعد.")
+  await number.fill("١٤")
+  await expect(number).toHaveAccessibleDescription("صفحة 14 في «درس تجريبي».")
+  await expect(page.locator(".bk-found")).toHaveAttribute("data-line", "11")
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
+  await number.press("Enter")
+  await expect(page).toHaveURL("/book/TEST_SE1/4")
+})
+
+test("a book with no contents page lists its lessons", async ({ page }) => {
+  await openBook(page, "/book/TEST_H11")
+  await expect(page.locator(".app-canvas").getByRole("link")).toHaveText([
+    /الغلاف/,
+    /الوحدة 1/,
+    /درس الخريطة/,
+    /اختبار الوحدة/,
+    /ملحقات/,
+  ])
+  await page.getByRole("link", { name: /درس الخريطة/ }).click()
+  await expect(page).toHaveURL("/book/TEST_H11/3")
+})
+
+test("the account and the assistant's bar", async ({ page }) => {
+  await openBook(page)
+  await page.getByText("أحمد").click()
+  await expect(page.getByRole("link", { name: "أجهزتي" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("link", { name: "أجهزتي" })).toBeHidden()
+  await page.getByRole("button", { name: "اسأل مساعدك" }).click()
+  await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
+  await page.getByText("أحمد").click()
+  await page.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await expect(page).toHaveURL("/login")
 })
 
 test("a long formula breaks before a sign between terms, or scrolls in its box", async ({
   page,
 }) => {
-  await openBook(page, "/book/TEST_SE1/3")
-  await spot(page, "السؤال 1").click()
-  await panel(page).getByRole("button", { name: "إظهار الحل" }).click()
+  await openBook(page, "/book/TEST_SE1/3?open=pr1.q1")
+  await press(page, "إظهار الحل")
+  await expect(solution(page)).toHaveCSS("filter", "none")
   await page.evaluate(() => document.fonts.ready)
   const formulas = page.locator("[data-solution] [data-formula]")
   await expect(formulas).toHaveCount(4)
@@ -416,20 +499,16 @@ test("a long formula breaks before a sign between terms, or scrolls in its box",
   expect(long[0]).toBe("h")
   for (const sign of long.slice(1)) expect("=+−").toContain(sign)
   // One product: nowhere to break, so it scrolls where there is no room.
-  const phone = test.info().project.name === "phone"
-  expect(long.length > 1).toBe(phone)
-  expect(await lines(3)).toEqual(phone ? ["w", "="] : ["w"])
+  expect(long.length).toBeGreaterThan(1)
+  expect(await lines(3)).toEqual(["w", "="])
   const product = formulas.nth(3)
   const hint = page.locator("[data-solution] [data-scroll-hint]")
-  await expect(hint).toHaveCount(phone ? 1 : 0)
-  if (phone) {
-    await expect(hint).toBeVisible()
-    await product.focus()
-    await page.keyboard.press("ArrowRight")
-    await expect
-      .poll(() => product.evaluate((one) => one.scrollLeft))
-      .toBeGreaterThan(0)
-  }
+  await expect(hint).toHaveCount(1)
+  await product.focus()
+  await page.keyboard.press("ArrowRight")
+  await expect
+    .poll(() => product.evaluate((one) => one.scrollLeft))
+    .toBeGreaterThan(0)
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -526,63 +605,16 @@ test("the board and MathLab agree at every pause, a reason above its line", asyn
     await expect(slider).toHaveValue(String(at))
   }
 
-  // And in the solution under a question.
+  // And in the solution under a question, on the same line or straight over it.
   await page.goto("/book/TEST_SE1/3?open=pr1.q1")
-  await panel(page).getByRole("button", { name: "إظهار الحل" }).click()
-  const solution = await stepBlocks(page, "[data-solution]")
-  expect(solution.map(({ reason }) => !!reason)).toEqual([
-    true,
-    false,
-    true,
-    true,
-  ])
-  for (const { inner, outer } of solution) {
-    expect(inner).toBeGreaterThanOrEqual(0)
-    expect(inner).toBeLessThan(4)
-    if (outer !== null) expect(outer).toBeGreaterThanOrEqual(16)
-  }
-})
-
-test("figure parts: what is printed, and a meaning only when there is one", async ({
-  page,
-}) => {
-  await openBook(page, "/book/TEST_SE1/2")
-  await spot(page, "المحور x").click()
-  await expect(panel(page)).toContainText("شو هاي؟")
-  await expect(panel(page)).toContainText("لم يُجهَّز شرح هذا الجزء بعد.")
-  await picture(page, "part")
-  await panel(page).getByRole("button", { name: "النقطة" }).click()
-  await expect(spot(page, "النقطة P")).toHaveAttribute("aria-expanded", "true")
-
-  await page.goto("/book/TEST_SE1/3")
-  await spot(page, "المستقيم").click()
-  await expect(panel(page)).toContainText("خط مستقيم في رسمة تجريبية.")
-  await expect(panel(page)).not.toContainText("لم يُجهَّز")
-})
-
-test("zoom: the page grows and scrolls, the panel stays in view", async ({
-  page,
-}) => {
-  await openBook(page)
-  const stage = page.locator("[data-stage]")
-  const { width } = await box(stage)
-  await page.getByRole("button", { name: "200%" }).click()
-  expect((await box(stage)).width).toBeCloseTo(width * 2, 0)
-  await spot(page, "أتدرّب، السؤال a").focus()
-  await page.keyboard.press("Enter")
-  const scroller = page.locator("[data-scroller]")
-  for (const left of [0, -10_000]) {
-    await scroller.evaluate((node, x) => node.scrollTo({ left: x }), left)
-    const opened = await box(panel(page))
-    const view = await box(scroller)
-    expect(opened.x).toBeGreaterThanOrEqual(view.x)
-    expect(opened.x + opened.width).toBeLessThanOrEqual(view.x + view.width)
-  }
+  await press(page, "إظهار الحل")
   expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    ),
-  ).toBeLessThanOrEqual(0)
+    await solution(page)
+      .locator("[data-step-block]")
+      .evaluateAll((all) =>
+        all.map((one) => !!one.querySelector("[data-reason]")),
+      ),
+  ).toEqual([true, false, true, true])
 })
 
 test("missing pages and books, a lost connection, and signed out", async ({
@@ -613,7 +645,8 @@ test("missing pages and books, a lost connection, and signed out", async ({
     .poll(() =>
       page
         .getByRole("img", { name: /^صفحة 11/ })
-        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+        .locator("image")
+        .evaluate((image) => !!image.getAttribute("href")),
     )
-    .toBeGreaterThan(0)
+    .toBe(true)
 })

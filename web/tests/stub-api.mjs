@@ -8,6 +8,7 @@ import { createServer } from "node:http"
 import { examRule, exams, runningExam } from "./stub-exams.mjs"
 import { progress } from "./stub-progress.mjs"
 import {
+  bookContents,
   bookPage,
   books,
   explanation,
@@ -141,8 +142,16 @@ async function handle(request) {
   const elsewhere = studyGuard(own, session, request)
   if (elsewhere) return elsewhere
 
+  const contents = route.match(
+    /^GET \/api\/v1\/library\/books\/(\w+)\/contents$/,
+  )
+  if (contents)
+    return lessons[contents[1]]
+      ? [200, { pages: bookContents(contents[1]) }]
+      : [404, { code: "book_not_found" }]
+
   const library = route.match(
-    /^GET \/api\/v1\/library\/books(?:\/(\w+)\/(lessons|pages)(?:\/(\d+)(\/image)?)?)?$/,
+    /^GET \/api\/v1\/library\/books(?:\/(\w+)\/(lessons|pages)(?:\/(\d+)(\/image)?)?)?(?:\?width=\d+)?$/,
   )
   if (library) {
     const [, bookId, kind, page, image] = library
