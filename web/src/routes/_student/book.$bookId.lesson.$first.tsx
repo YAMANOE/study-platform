@@ -13,6 +13,7 @@ import {
   elementKey,
   lessonsQuery,
   lessonTitle,
+  nameOf,
   otherPartsQuery,
   pagesOf,
   pagesQuery,
@@ -320,7 +321,7 @@ function Row({
             >
               <span className="min-w-0 flex-1">
                 <RichText
-                  text={nameOf(activity)}
+                  text={nameOf(activity.kind, activity.label, activity.number)}
                   fallback={activity.kind === "example" ? "مثال" : "سؤال"}
                 />
               </span>
@@ -336,10 +337,3 @@ function Row({
     </details>
   )
 }
-
-/** The same name as over its buttons on the page (`activitiesOf`). */
-const nameOf = ({ kind, label, number }: ActivityWork) =>
-  kind === "example"
-    ? (label ?? "مثال")
-    : [label, number && `السؤال\u00a0${number}`].filter(Boolean).join("، ") ||
-      "سؤال"

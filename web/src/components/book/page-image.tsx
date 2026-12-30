@@ -7,7 +7,9 @@ import { cn } from "@/lib/utils"
  * The page's image, no larger than the screen can show when the whole page is
  * `across` CSS pixels wide.
  */
-function imageAt({ image_url, image_widths = [] }: BookPage, across: number) {
+type Picture = Pick<BookPage, "image_url" | "image_widths">
+
+function imageAt({ image_url, image_widths = [] }: Picture, across: number) {
   const pixels = across * window.devicePixelRatio
   const width = image_widths.find((one) => one >= pixels) ?? image_widths.at(-1)
   return width ? `${image_url}?width=${width}` : image_url
@@ -19,7 +21,7 @@ function imageAt({ image_url, image_widths = [] }: BookPage, across: number) {
  * zooming in, the one on the screen stays until the larger has arrived; after
  * zooming out, nothing new is asked for.
  */
-export function usePageImage(page: BookPage, width: number) {
+export function usePageImage(page: Picture, width: number) {
   const [across, setAcross] = useState(0)
   if (width > across) setAcross(width)
   const wanted = imageAt(page, Math.max(width, across))

@@ -1,12 +1,21 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
+import {
+  createFileRoute,
+  type ErrorComponentProps,
+  Link,
+  useRouter,
+} from "@tanstack/react-router"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
-import { Arrow } from "@/components/book/arrow"
+import { AppSheet, Lead, TitleRow } from "@/components/app/frame"
+import { Icon } from "@/components/app/icon"
+import { useSmall } from "@/components/app/small"
 import { BookElsewhere, BookError } from "@/components/book/book-error"
-import { InteractivePage } from "@/components/book/book-page"
 import { FullScreen } from "@/components/book/full-screen"
+import { Leaf } from "@/components/book/leaf"
+import { PageStrip } from "@/components/book/page-strip"
 import { TooFast } from "@/components/book/too-fast"
+import { HelpClosed } from "@/components/exam/help-closed"
 import { ApiError, type BookPage } from "@/lib/api"
 import {
   activitiesOf,
@@ -17,32 +26,37 @@ import {
   lessonAt,
   lessonsQuery,
   otherPartsQuery,
+  pagesQuery,
   partTitle,
   Reading,
-  subjectColours,
+  spoken,
+  subjectStyle,
 } from "@/lib/library"
 import { studyStop } from "@/lib/notices"
+import { flatRows } from "@/lib/page-layout"
 import { lockOf } from "@/lib/plan"
-import { flushPlaces, savePlace } from "@/lib/practice"
+import { flushPlaces, placesQuery, savePlace } from "@/lib/practice"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
 import { cn } from "@/lib/utils"
 
-const ZOOMS = [1, 1.5, 2]
 const LESSON_END = "ختام الدرس"
 
 /** Each is an element's key on the open page. */
 type Search = {
-  /** The question or figure part that is open in its place. */
+  /** What is open in its place: a question, its branches, a part of a figure. */
   open?: string
+  /** On a phone, the page a piece at a time and larger. */
+  view?: "larger"
   /** The activity whose explanation, or whose MathLab, fills the screen. */
   video?: string
   mathlab?: string
 }
 
 export const Route = createFileRoute("/_student/book/$bookId/$page")({
-  validateSearch: ({ open, video, mathlab }): Search => ({
+  validateSearch: ({ open, view, video, mathlab }): Search => ({
     ...(typeof open === "string" && { open }),
+    ...(view === "larger" && { view }),
     ...(typeof video === "string" && { video }),
     ...(typeof mathlab === "string" && { mathlab }),
   }),
@@ -55,10 +69,17 @@ export const Route = createFileRoute("/_student/book/$bookId/$page")({
       ),
       queryClient.ensureQueryData(booksQuery),
       queryClient.ensureQueryData(lessonsQuery(params.bookId)),
+      queryClient.ensureQueryData(pagesQuery(params.bookId)),
+      // Where the student stopped is only a mark on the page.
+      queryClient.ensureQueryData(placesQuery).catch(() => []),
     ])
   },
   pendingComponent: PageOnItsWay,
-  errorComponent: BookError,
+  errorComponent: ({ error }: ErrorComponentProps) => (
+    <AppSheet className="app-sheet-plain">
+      <BookError error={error} />
+    </AppSheet>
+  ),
   component: BookRoute,
 })
 
@@ -69,20 +90,19 @@ function PageOnItsWay() {
     enabled: false,
   })
   return (
-    <>
-      <p role="status" className="py-4 text-body">
-        جارٍ التحميل…
-      </p>
+    <AppSheet className="app-sheet-plain">
+      <p role="status">جارٍ التحميل…</p>
       {failureReason instanceof ApiError && failureReason.status === 429 && (
         <TooFast />
       )}
-    </>
+    </AppSheet>
   )
 }
 
 function BookRoute() {
   const { bookId, page: pageParam } = Route.useParams()
-  const { open, video, mathlab } = Route.useSearch()
+  const search = Route.useSearch()
+  const { open, video, mathlab } = search
   const router = useRouter()
   const navigate = Route.useNavigate()
   const {
@@ -93,8 +113,11 @@ function BookRoute() {
   const { data: books } = useSuspenseQuery(booksQuery)
   const { data: lessons } = useSuspenseQuery(lessonsQuery(bookId))
   const { data: parts } = useSuspenseQuery(otherPartsQuery(bookId))
+  const { data: prepared } = useSuspenseQuery(pagesQuery(bookId))
+  const { data: places = [] } = useQuery(placesQuery)
   const { data: me } = useQuery(meQuery)
   const stop = studyStop.use()
+  const small = useSmall()
   // The pages beside this one: an example can start on one and end on another.
   const previous = useQuery({
     ...bookPageQuery(bookId, page.previous_page ?? 0),
@@ -108,62 +131,61 @@ function BookRoute() {
     () => new Reading(page, previous.data, next.data),
     [page, previous.data, next.data],
   )
-  const [zoom, setZoom] = useState(1)
-  const area = useRef<HTMLDivElement>(null)
-  const middle = useRef<number>(undefined)
+  const activities = useMemo(() => activitiesOf(reading), [reading])
 
   const book = books.find(({ id }) => id === bookId)
   const kind = book ? BOOK_KIND[book.kind] : ""
   const number = page.printed_page_number ?? String(page.page)
   // Between the lessons a page still has a name: a unit's test, an appendix.
   const part = lessonAt(parts, page.page)
-  const lesson =
+  const title =
     page.lesson?.lesson_name ||
     (part && partTitle(part)) ||
     book?.title ||
     "الكتاب"
-  usePageTitle(`${lesson}، صفحة ${number}`)
+  usePageTitle(`${title}، صفحة ${number}`)
 
-  // A new page starts from its top.
+  // A new page starts from its top, and comes in from the side it is on.
+  const turned = useRef({ bookId, page: page.page })
+  const canvas = useRef<HTMLElement>(null)
+  const [here, setHere] = useState<string>()
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes.
-  useEffect(() => {
-    if (!open) window.scrollTo(0, 0)
-  }, [bookId, pageParam])
-
-  // Zooming keeps the line in the middle of the screen where it was.
-  const changeZoom = (value: number) => {
-    const box = area.current?.getBoundingClientRect()
-    if (box) middle.current = (window.innerHeight / 2 - box.top) / box.height
-    setZoom(value)
-  }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the zoom changes.
   useLayoutEffect(() => {
-    const box = area.current?.getBoundingClientRect()
-    if (box && middle.current !== undefined && middle.current > 0)
-      window.scrollBy(
-        0,
-        box.top + middle.current * box.height - window.innerHeight / 2,
-      )
-  }, [zoom])
-
-  const openElement = (id?: string) => {
-    const target = id ? reading.get(id)?.page.page : undefined
-    navigate({
-      params: { bookId, page: String(target ?? page.page) },
-      search: id ? { open: elementKey(id) } : {},
-      // Opening is not a step back; going to the other page is.
-      replace: !target || target === page.page,
-      resetScroll: false,
-    })
-  }
+    const { current: before } = turned
+    if (before.bookId === bookId && before.page === page.page) return
+    turned.current = { bookId, page: page.page }
+    setHere(undefined)
+    if (!open) window.scrollTo(0, 0)
+    const leaf = canvas.current?.querySelector<HTMLElement>("[data-leaf]")
+    leaf?.style.setProperty(
+      "--from",
+      page.page > before.page ? "-16px" : "16px",
+    )
+    leaf?.classList.add("bk-turned")
+  }, [bookId, page.page])
 
   const idOf = (key: string) =>
     `${page.elements[0]?.id.replace(/[^/]+$/, "") ?? ""}${key}`
+  const opened = open ? open.split(",").map(idOf) : []
+  const units = useMemo(
+    () => flatRows(page.layout?.rows ?? []).flatMap((row) => row.units),
+    [page],
+  )
+  /** An example by its whole stands for the first of its parts on the page. */
+  const unitOf = (id: string) =>
+    units.includes(id) ? id : units.find((one) => one.startsWith(`${id}.`))
+
+  // Where the student stopped last time, as it was when the book was opened.
+  const [saved] = useState(() => places.find((one) => one.book_id === bookId))
+  const stay =
+    saved?.page === page.page && saved.activity_id
+      ? unitOf(saved.activity_id)
+      : undefined
 
   // D54, D121: where the book opens next time, with what is open on the page.
-  const opened = video ?? mathlab ?? open
-  const at =
-    opened && activitiesOf(reading).find(({ id }) => id === idOf(opened))
+  const active = video ?? mathlab
+  const last = active ? idOf(active) : (opened[0] ?? here ?? stay)
+  const at = last && activities.find(({ id }) => id === last)
   const placeId = at ? at.id : null
   useEffect(() => {
     savePlace({
@@ -179,29 +201,43 @@ function BookRoute() {
             : "question",
     })
   }, [bookId, page.page, placeId, video, mathlab])
-
   useEffect(() => flushPlaces, [])
+  useEffect(() => {
+    if (placeId && placeId !== stay) setHere(placeId)
+  }, [placeId, stay])
 
-  // The full screen is a step forward, so the phone's back button closes it.
+  const show = (change: Partial<Search>, replace: boolean) =>
+    navigate({
+      search: (before) => {
+        const after = { ...before, ...change }
+        for (const name of Object.keys(after) as (keyof Search)[])
+          if (!after[name]) delete after[name]
+        return after
+      },
+      replace,
+      resetScroll: false,
+    })
+
+  // The full screen and the larger page are steps forward, so that the phone's
+  // back button closes them.
   const entered = useRef(false)
-  const enter = (search: Search) => {
+  const enter = (id: string, what: "video" | "mathlab") => {
     entered.current = true
-    navigate({ search: { open, ...search }, resetScroll: false })
+    show({ [what]: elementKey(id) }, false)
   }
   const leave = () => {
     if (entered.current) router.history.back()
-    else navigate({ search: { open }, replace: true, resetScroll: false })
+    else show({ video: undefined, mathlab: undefined }, true)
   }
-  const active = video ?? mathlab
-  const activity =
-    active && reading.get(idOf(active))
-      ? activitiesOf(reading).find(({ id }) => id === idOf(active))
-      : undefined
+  const activity = active
+    ? activities.find(({ id }) => id === idOf(active))
+    : undefined
   // The buttons that opened it take the focus back.
   const lastActive = useRef<string>(undefined)
   useEffect(() => {
     if (active) {
-      lastActive.current = `[data-pair="${idOf(active)}"] [data-open=${video ? "video" : "sheet"}]`
+      const unit = unitOf(idOf(active)) ?? idOf(active)
+      lastActive.current = `[data-pair="${unit}"] [data-open=${video ? "video" : "sheet"}]`
       return
     }
     if (!lastActive.current) return
@@ -212,19 +248,74 @@ function BookRoute() {
     lastActive.current = undefined
   })
 
-  // D120, D25: the lesson's end page comes after its last page, before the next.
-  const here = lessonAt(lessons, page.page)
-  const endOf = here?.last_page === page.page ? here.first_page : undefined
-  const sides = { bookId, page, pageCount: book?.page_count ?? 0, endOf }
+  // An address that opens something on a phone opens it where it can be read.
+  const larger = search.view === "larger" || (small && opened.length > 0)
+  const grown = useRef(false)
+  const setLarger = (value: boolean) => {
+    if (value) show({ view: "larger" }, false)
+    else if (grown.current) router.history.back()
+    else show({ view: undefined, open: undefined }, true)
+    grown.current = value
+  }
 
   // Read a moment ago and locked since: a plan ended, or consent was withdrawn.
-  if (lockOf(error)) return <BookError error={error} />
+  if (lockOf(error))
+    return (
+      <AppSheet className="app-sheet-plain">
+        <BookError error={error} />
+      </AppSheet>
+    )
   // Study moved to another device. What is written on an open sheet stays on
   // the screen until the student closes it.
-  if (stop && !activity) return <BookElsewhere stop={stop} />
+  if (stop && !activity)
+    return (
+      <AppSheet className="app-sheet-plain">
+        <BookElsewhere stop={stop} />
+      </AppSheet>
+    )
+
+  const lesson = lessonAt(lessons, page.page)
+  const run = lesson ?? part ?? { first_page: page.page, last_page: page.page }
+  const nth = page.page - run.first_page + 1
+  const of = run.last_page - run.first_page + 1
+  const inside = lesson ? "في الدرس" : "في هذا الجزء"
+  const turns = <Turns page={page} endOf={lesson} pages={book?.page_count} />
+  const more = (
+    <>
+      <PageStrip
+        page={page}
+        name={lesson ? "صفحات الدرس" : "صفحات هذا الجزء"}
+        first={run.first_page}
+        last={run.last_page}
+        prepared={prepared}
+      />
+      <div>
+        <Link to="/book/$bookId" params={{ bookId }} className="app-act">
+          <Icon name="subjects" />
+          فهرس {kind}
+        </Link>
+        {lesson && lesson.last_page !== page.page && (
+          <Link
+            to="/book/$bookId/lesson/$first"
+            params={{ bookId, first: String(lesson.first_page) }}
+            className="app-act"
+          >
+            <Icon name="flag" />
+            {LESSON_END}
+          </Link>
+        )}
+      </div>
+      {page.review_status === "unreviewed" && (
+        <p role="note" className="app-t14 app-soft">
+          لم يراجع معلّم هذا المحتوى بعد.
+        </p>
+      )}
+    </>
+  )
+  const shown = at ?? undefined
 
   return (
-    <div className="flex flex-col">
+    <>
       {activity && (
         <FullScreen
           key={`${video ? "video" : "sheet"} ${activity.id}`}
@@ -237,158 +328,174 @@ function BookRoute() {
           onClose={leave}
         />
       )}
-      <div className="flex flex-wrap items-center gap-x-3">
-        <Link
-          {...(book
-            ? {
-                to: "/subjects/$grade/$title",
-                params: { grade: String(book.grade), title: book.title },
-              }
-            : { to: "/subjects" })}
-          aria-label="رجوع"
-          className="-ms-2.5 grid size-11 flex-none place-items-center rounded-chip"
-        >
-          <Arrow d="M4 12h16M14 6l6 6-6 6" />
-        </Link>
-        {book && (
-          <span
-            className={cn(
-              "rounded-chip px-2.5 py-0.5 text-section",
-              subjectColours(book.title),
-            )}
+      <TitleRow
+        back={
+          <Link
+            to="/book/$bookId"
+            params={{ bookId }}
+            aria-label={`ارجع إلى فهرس ${kind}`}
+            className="app-square"
           >
-            {book.title}
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <h1 className="text-section">{lesson}</h1>
-          <p className="text-meta text-ink-secondary">{kind}</p>
-        </div>
-        <div className="flex items-center max-lg:w-full max-lg:justify-between lg:gap-5">
-          <div className="flex items-center gap-1">
-            <PageLink {...sides} side="previous" />
-            <p className="whitespace-nowrap text-meta">صفحة&nbsp;{number}</p>
-            <PageLink {...sides} side="next" />
-          </div>
-          <fieldset
-            aria-label="حجم الصفحة"
-            className="flex rounded-chip bg-brand-tint"
-          >
-            {ZOOMS.map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={zoom === value}
-                onClick={() => changeZoom(value)}
-                className="min-h-11 min-w-13 rounded-chip text-meta text-brand-link aria-pressed:bg-brand aria-pressed:font-bold aria-pressed:text-on-brand"
-              >
-                <bdi dir="ltr">{value * 100}%</bdi>
-              </button>
-            ))}
-          </fieldset>
-        </div>
-      </div>
-      {page.review_status === "unreviewed" && (
-        <p
-          role="note"
-          className="my-2 rounded-chip bg-info-tint px-3 py-1.5 text-meta text-info"
-        >
-          لم يراجع معلّم هذا المحتوى بعد.
-        </p>
-      )}
-      <div ref={area} className="max-lg:-mx-4">
-        <InteractivePage
-          key={`${bookId}/${page.page}`}
-          reading={reading}
-          alt={`صفحة ${number}${kind && ` من ${kind}`}`}
-          subject={subjectColours(book?.title ?? "")}
-          zoom={zoom}
-          watermark={me?.watermark_code}
-          openId={open && idOf(open)}
-          onOpen={openElement}
-          onVideo={(id) => enter({ video: elementKey(id) })}
-          onSheet={(id) => enter({ mathlab: elementKey(id) })}
-          onImageFailed={refetch}
-        />
-      </div>
-      <nav
-        aria-label="صفحات الكتاب"
-        className="flex justify-between gap-5 py-2.5"
+            <Icon name="back" size={24} />
+          </Link>
+        }
       >
-        <PageLink {...sides} side="previous" named />
-        <PageLink {...sides} side="next" named />
-      </nav>
-    </div>
+        {title}
+      </TitleRow>
+      <AppSheet className={cn(small && "bk-small")}>
+        <section aria-label="التالي" className="app-panel">
+          {small ? (
+            <>
+              <div className="bk-bar">
+                <p>
+                  <b className="app-strong">صفحة {number}</b>
+                  <span className="app-t14 app-soft">
+                    {nth} من {of} {inside}
+                  </span>
+                </p>
+                {/* biome-ignore lint/a11y/useSemanticElements: two keys, not a form. */}
+                <div
+                  role="group"
+                  aria-label="حجم الصفحة"
+                  className="flex gap-1"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!larger}
+                    onClick={() => larger && setLarger(false)}
+                    className="app-choice"
+                  >
+                    كاملة
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={larger}
+                    onClick={() => !larger && setLarger(true)}
+                    className="app-choice"
+                  >
+                    مكبّرة
+                  </button>
+                </div>
+              </div>
+              {!larger && units.length > 0 && (
+                <p className="bk-legend">
+                  <span>
+                    <Icon name="play" />
+                    فيديو الشرح
+                  </span>
+                  <span>
+                    <Icon name="pen" />
+                    <bdi>MathLab</bdi>
+                  </span>
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="app-stick">
+              <Lead
+                state={
+                  shown
+                    ? `مكانك محفوظ عند ${spoken(shown.short)}`
+                    : "مكانك محفوظ هنا"
+                }
+                title={`صفحة ${number}`}
+                about={[book?.title, kind].filter(Boolean).join("، ")}
+                colour={subjectStyle(book?.title ?? "")["--subject-edge"]}
+                more={`الصفحة ${nth} من ${of} ${inside}`}
+              />
+              {turns}
+              <div className="app-part mt-4 pt-4">{more}</div>
+            </div>
+          )}
+        </section>
+        <section ref={canvas} aria-label="صفحة الكتاب" className="app-canvas">
+          {page.help_closed && (
+            <div className="pb-3 max-lg:px-4">
+              <HelpClosed exam={page.help_closed} />
+            </div>
+          )}
+          <Leaf
+            key={`${bookId}/${page.page}`}
+            reading={reading}
+            alt={`صفحة ${number}${kind && ` من ${kind}`}`}
+            small={small}
+            larger={larger}
+            watermark={me?.watermark_code}
+            open={opened}
+            stay={here ? undefined : stay}
+            onOpen={(ids) =>
+              show(
+                {
+                  open: ids.map(elementKey).join(",") || undefined,
+                  // Closing the last question leaves the page as it is seen.
+                  view: small ? "larger" : undefined,
+                },
+                true,
+              )
+            }
+            onLarger={setLarger}
+            onVideo={(id) => enter(id, "video")}
+            onSheet={(id) => enter(id, "mathlab")}
+            onImageFailed={refetch}
+          />
+        </section>
+        {small && (
+          <div className="grid gap-4 pt-4">
+            {turns}
+            {more}
+          </div>
+        )}
+      </AppSheet>
+    </>
   )
 }
 
-/** Right to left: the page before is on the right, the one after on the left. */
-const SIDES = {
-  previous: {
-    label: "الصفحة السابقة",
-    missing: "الصفحة السابقة غير مجهّزة بعد.",
-    icon: "M10 6l6 6-6 6",
-  },
-  next: {
-    label: "الصفحة التالية",
-    missing: "الصفحة التالية غير مجهّزة بعد.",
-    icon: "M14 6l-6 6 6 6",
-  },
-}
-
-function PageLink({
-  bookId,
+/** The next page is the one blue key. After a lesson's last comes its end (D120). */
+function Turns({
   page,
-  pageCount,
   endOf,
-  side,
-  named = false,
+  pages = 0,
 }: {
-  bookId: string
   page: BookPage
-  pageCount: number
-  /** The first page of the lesson that ends here. */
-  endOf?: number
-  side: keyof typeof SIDES
-  named?: boolean
+  endOf?: { first_page: number; last_page: number }
+  /** Of the whole book. */
+  pages?: number
 }) {
-  const { label, missing, icon } = SIDES[side]
-  const next = side === "next"
-  const className =
-    "flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-chip text-section text-brand-link active:text-brand-pressed"
-  if (next && endOf !== undefined)
-    return (
-      <Link
-        to="/book/$bookId/lesson/$first"
-        params={{ bookId, first: String(endOf) }}
-        aria-label={LESSON_END}
-        className={className}
-      >
-        {named && LESSON_END}
-        <Arrow d={icon} />
-      </Link>
-    )
-  const to = next ? page.next_page : page.previous_page
-  if (to === null) {
-    if (!named) return <span className="size-11" />
-    // The book goes on, and what comes there is not prepared: said, not hidden.
-    const more = next ? page.page < pageCount : page.page > 1
-    return (
-      <p className="self-center text-meta text-ink-secondary">
-        {more && missing}
-      </p>
-    )
-  }
+  const { book_id: bookId, previous_page, next_page } = page
+  const main = "app-key app-key-main"
   return (
-    <Link
-      to="/book/$bookId/$page"
-      params={{ bookId, page: String(to) }}
-      aria-label={label}
-      className={className}
-    >
-      {!next && <Arrow d={icon} />}
-      {named && label}
-      {next && <Arrow d={icon} />}
-    </Link>
+    <nav aria-label="صفحات الكتاب" className="app-keys">
+      {endOf?.last_page === page.page ? (
+        <Link
+          to="/book/$bookId/lesson/$first"
+          params={{ bookId, first: String(endOf.first_page) }}
+          className={main}
+        >
+          {LESSON_END}
+        </Link>
+      ) : next_page !== null ? (
+        <Link
+          to="/book/$bookId/$page"
+          params={{ bookId, page: String(next_page) }}
+          className={main}
+        >
+          الصفحة التالية
+        </Link>
+      ) : (
+        // The book goes on, and what comes there is not prepared: said, not hidden.
+        page.page < pages && <p>الصفحة التالية غير مجهّزة بعد.</p>
+      )}
+      {previous_page !== null ? (
+        <Link
+          to="/book/$bookId/$page"
+          params={{ bookId, page: String(previous_page) }}
+          className="app-key"
+        >
+          الصفحة السابقة
+        </Link>
+      ) : (
+        page.page > 1 && <p>الصفحة السابقة غير مجهّزة بعد.</p>
+      )}
+    </nav>
   )
 }

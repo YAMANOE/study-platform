@@ -181,6 +181,72 @@ export type Solution = {
 /** The exam under way that keeps hints, explanations and solutions closed. */
 export type RunningExam = { attempt_id: string; message: string }
 
+/** Blank rows of the page, from the first to the last, as parts of its height. */
+export type BlankRows = [number, number]
+
+/** Examples and questions with one opening above them and one below. */
+export type LayoutRow = {
+  /** The page is cut at the last of these. */
+  above: BlankRows
+  /** And at the first of these. */
+  below: BlankRows
+  /** Where the side of a frame crosses the opening at their right. */
+  frame: number | null
+  /** One under the other, and not side by side. */
+  stacked: boolean
+  /** Element ids, from the left, or from the top when stacked. */
+  units: string[]
+}
+
+/** A part of the page that opens in columns, from the right. */
+export type LayoutSplit = {
+  top: number
+  bottom: number
+  columns: { left: number; right: number; rows: LayoutRows }[]
+}
+
+export type LayoutRows = (LayoutRow | LayoutSplit)[]
+
+/** Where the page opens so that nothing of ours lies on its print. */
+export type PageLayout = {
+  rows: LayoutRows
+  /** The pieces it is read in on a phone, in reading order. */
+  parts: {
+    box: Box
+    side: "right" | "left" | "middle"
+    /** The example or question it is. */
+    unit: string | null
+  }[]
+  /** The figures whose parts have names, with a blank row under each. */
+  figures: { id: string; cut: number }[]
+}
+
+/** A printed line of the book's own contents page. */
+export type ContentsLine = {
+  kind: "unit" | "lesson" | "part"
+  /** «الدرس 1», as printed. */
+  label: string | null
+  title: string
+  printed_page_number: string | null
+  /** The sheet it opens, or null when that is not prepared. */
+  page: number | null
+  /** The sheet its lesson starts on. */
+  first_page: number | null
+  /** Which unit of this page it stands under. */
+  unit: number
+  words: Box
+  /** The left and right edge of the printed page number. */
+  number: [number, number] | null
+}
+
+export type ContentsPage = PreparedPage & {
+  width: number
+  height: number
+  image_url: string
+  image_widths?: number[]
+  lines: ContentsLine[]
+}
+
 export type BookPage = {
   book_id: string
   page: number
@@ -192,8 +258,15 @@ export type BookPage = {
   image_widths?: number[]
   previous_page: number | null
   next_page: number | null
-  lesson: { lesson_number: string | null; lesson_name: string | null } | null
+  lesson: {
+    lesson_number: string | null
+    lesson_name: string | null
+    first_page: number
+    last_page: number
+  } | null
   review_status: ReviewStatus
+  /** Null when the server could not read the picture. */
+  layout: PageLayout | null
   elements: BookElement[]
   relations: { type: string; source: string; target: string }[]
   /** Then `solution` is null on every question of the page. */
@@ -626,6 +699,16 @@ export async function getBooks() {
 export function getBookIndex(bookId: string) {
   const path = `/library/books/${encodeURIComponent(bookId)}/lessons`
   return request<{ lessons: Lesson[]; other_parts: OtherPart[] }>(path)
+}
+
+/** The pages of the book that list its lessons, line by line. */
+export async function getBookContents(bookId: string) {
+  const path = `/library/books/${encodeURIComponent(bookId)}/contents`
+  const { pages } = await request<{ pages: ContentsPage[] }>(path)
+  return pages.map((page) => ({
+    ...page,
+    image_url: `${API_URL}${page.image_url}`,
+  }))
 }
 
 export async function getPreparedPages(bookId: string) {
