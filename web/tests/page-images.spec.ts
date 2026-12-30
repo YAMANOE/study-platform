@@ -4,15 +4,14 @@
 import { randomUUID } from "node:crypto"
 import { type Browser, expect, type Page, test } from "@playwright/test"
 
+import { drawn } from "./leaf"
 import { makeAccount, subscribe } from "./student"
 
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
 
 const BOOK = "**/library/books/TEST_SE1/pages"
 const WIDTHS = [828, 1241]
-const stage = (page: Page) => page.locator("[data-stage]")
-const zoom = (page: Page, percent: number) =>
-  page.getByRole("button", { name: `${percent}%` }).click()
+const image = (page: Page) => page.locator("[data-page-image]")
 
 async function signUp(page: Page) {
   await makeAccount(page, `i_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
@@ -31,26 +30,21 @@ async function withWidths(page: Page) {
       json: response.ok() ? { ...json, image_widths: WIDTHS } : json,
     })
   })
-  await page.route(`${BOOK}/*/image?width=*`, async (route) => {
-    const url = new URL(route.request().url())
-    asked.push(url.searchParams.get("width") ?? "")
-    await route.continue({ url: url.origin + url.pathname })
+  page.on("request", (request) => {
+    const width = new URL(request.url()).searchParams.get("width")
+    // The strip of the lesson's pages asks for its own small ones.
+    if (width && width !== "240") asked.push(width)
   })
   return asked
 }
 
-const shown = (page: Page) =>
-  page.waitForFunction(() => {
-    const images = [
-      ...document.querySelectorAll<HTMLImageElement>("[data-stage] img"),
-    ]
-    return images.length > 0 && images.every((one) => one.naturalWidth > 0)
-  })
+/** The page's picture has come, at the width it is asked for now. */
+const shown = (page: Page) => drawn(page)
 
-/** The spots and the page's height, as parts of the screen. */
+/** The buttons and the page's height, as parts of the screen. */
 const places = (page: Page) =>
   page.evaluate(() =>
-    ["[data-stage]", "[data-spot-box]", "[data-pair]"].flatMap((query) =>
+    ["[data-leaf]", ".bk-row", "[data-open]"].flatMap((query) =>
       [...document.querySelectorAll(query)].map((one) => {
         const { x, y, width, height } = one.getBoundingClientRect()
         return [x, y, width, height].map(Math.round)
@@ -58,10 +52,10 @@ const places = (page: Page) =>
     ),
   )
 
-for (const [width, scale, first, zoomed] of [
+for (const [width, scale, first, larger] of [
   [390, 2, "828", "1241"],
   [390, 3, "1241", "1241"],
-  [1280, 1, "1241", "1241"],
+  [1280, 1, "828", undefined],
 ] as const)
   test(`${width} px at ${scale} pixels each asks for one image of the right width`, async ({
     browser,
@@ -72,13 +66,15 @@ for (const [width, scale, first, zoomed] of [
     await shown(page)
     expect(asked).toEqual([first])
 
-    await zoom(page, 200)
-    await expect.poll(() => new Set(asked)).toEqual(new Set([first, zoomed]))
-    await shown(page)
-    // Back again: what is there already is enough.
-    await zoom(page, 100)
-    await shown(page)
-    expect(asked).toEqual([...new Set([first, zoomed])])
+    if (larger) {
+      await page.getByRole("button", { name: "مكبّرة" }).click()
+      await expect.poll(() => new Set(asked)).toEqual(new Set([first, larger]))
+      await shown(page)
+      // Back again: what is there already is enough.
+      await page.getByRole("button", { name: "كاملة" }).click()
+      await shown(page)
+      expect(asked).toEqual([...new Set([first, larger])])
+    }
     await page.context().close()
   })
 
@@ -86,6 +82,7 @@ async function open(browser: Browser, width: number, scale: number) {
   const context = await browser.newContext({
     viewport: { width, height: 844 },
     deviceScaleFactor: scale,
+    reducedMotion: "reduce",
   })
   const page = await context.newPage()
   await signUp(page)
@@ -109,7 +106,7 @@ test("nothing moves when the image arrives, and the old one stays until the larg
   }
   await held(828)
   await page.goto("/book/TEST_SE1/1")
-  await expect(page.locator("[data-spot-box]").first()).toBeAttached()
+  await expect(page.locator("[data-open]").first()).toBeAttached()
   await page.evaluate(() => document.fonts.ready)
   const before = await places(page)
   release()
@@ -119,27 +116,15 @@ test("nothing moves when the image arrives, and the old one stays until the larg
 
   await held(1241)
   const larger = page.waitForRequest("**/image?width=1241")
-  await zoom(page, 200)
+  await page.getByRole("button", { name: "مكبّرة" }).click()
   await larger
   // On the screen in the meantime: the print there was, only softer.
-  await shown(page)
+  await expect(image(page)).toHaveAttribute("href", /width=828$/)
   const waiting = await places(page)
   release()
-  await expect(stage(page).locator("img").first()).toHaveAttribute(
-    "src",
-    /width=1241$/,
-  )
+  await expect(image(page)).toHaveAttribute("href", /width=1241$/)
   await shown(page)
   expect(await places(page)).toEqual(waiting)
-  // Every piece keeps the page's own shape.
-  const off = await stage(page).evaluate((node) => {
-    const { width } = node.getBoundingClientRect()
-    return [...node.querySelectorAll("img")].map((one) => {
-      const box = one.getBoundingClientRect()
-      return Math.abs(box.height - (width * 1400) / 1000)
-    })
-  })
-  expect(Math.max(...off)).toBeLessThan(1)
   await page.context().close()
 })
 
@@ -173,7 +158,7 @@ test("a page turned past is not saved as the place, and one stayed on is", async
   // Leaving the book at once says where: the next screen shows it.
   await page.getByRole("link", { name: "الصفحة السابقة" }).first().click()
   await expect(page).toHaveURL("/book/TEST_SE1/2")
-  await page.getByRole("link", { name: "رجوع" }).click()
+  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
   await expect.poll(() => saved).toEqual([3, 2])
 })
 

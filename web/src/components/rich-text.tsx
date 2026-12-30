@@ -105,6 +105,8 @@ function Inline({ html }: { html: string }) {
 
 /** A long piece shrinks this much and no more: past it the formula scrolls. */
 const SMALLEST = 0.8
+/** In pixels: never smaller than the smallest text of the app. */
+const LEAST = 14
 
 /**
  * A formula on a line of its own. What cannot break and still does not fit
@@ -121,9 +123,11 @@ function Line({ html }: { html: string }) {
       const over = () => box.scrollWidth > box.clientWidth + 1
       box.style.fontSize = ""
       const ratio = box.clientWidth / box.scrollWidth
-      if (over()) box.style.fontSize = `${Math.max(ratio * 0.98, SMALLEST)}em`
+      const size = Number.parseFloat(getComputedStyle(box).fontSize)
+      const smallest = Math.min(1, Math.max(SMALLEST, LEAST / size))
+      if (over()) box.style.fontSize = `${Math.max(ratio * 0.98, smallest)}em`
       // A smaller size can move the breaks, so the first guess may not do.
-      if (over()) box.style.fontSize = `${SMALLEST}em`
+      if (over()) box.style.fontSize = `${smallest}em`
       setMore(over())
     })
   }, [html])

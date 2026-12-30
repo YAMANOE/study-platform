@@ -1,21 +1,34 @@
 """The library over HTTP, against docs/api-library.md."""
 
+import hashlib
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
+from anyio import to_thread
 from httpx import AsyncClient
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.modules.s05_library import layouts
 from src.modules.s05_library.models import BookPage
 from src.modules.s05_library.service import list_activities
+from src.modules.s06_content_prep.page_record import PageRecord
 from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, Shelf, png, record
-from tests.integration.skeleton.test_students import sign_in
+from tests.integration.skeleton.test_students import register, sign_in
 
 LIBRARY = "/api/v1/library"
 PAGES = f"{LIBRARY}/books/{BOOK}/pages"
-EVERY_PATH = [f"{LIBRARY}/books", f"{LIBRARY}/books/{BOOK}/lessons", PAGES, f"{PAGES}/10", f"{PAGES}/10/image"]
+EVERY_PATH = [
+    f"{LIBRARY}/books",
+    f"{LIBRARY}/books/{BOOK}/lessons",
+    f"{LIBRARY}/books/{BOOK}/contents",
+    PAGES,
+    f"{PAGES}/10",
+    f"{PAGES}/10/image",
+]
 
 pytestmark = pytest.mark.usefixtures("fresh_login_lockout")
 
@@ -162,7 +175,7 @@ async def test_a_page(student: AsyncClient):
     elements = {element["id"].rsplit("/", 1)[1]: element for element in page["elements"]}
 
     assert answer.status_code == 200
-    assert {name: page[name] for name in page if name not in ("elements", "relations")} == {
+    assert {name: page[name] for name in page if name not in ("elements", "relations", "layout")} == {
         "book_id": BOOK,
         "page": 11,
         "printed_page_number": "9",
@@ -189,6 +202,122 @@ async def test_a_page(student: AsyncClient):
     assert elements["q1"]["step_number"] is None
     step_of = {"type": "solution_step_of", "source": f"{BOOK}/p011/ex1.s1", "target": f"{BOOK}/p011/ex1"}
     assert step_of in page["relations"]
+
+
+async def test_a_page_says_where_it_opens_and_what_it_is_read_in(student: AsyncClient, shelf: Shelf):
+    layout = (await student.get(f"{PAGES}/11")).json()["layout"]
+
+    # These pages are blank and 8 pixels high: the shape is what is checked here, the places in test_page_layout.py.
+    assert set(layout) == {"rows", "parts", "figures"}
+    assert [unit for row in layout["rows"] for unit in row["units"]] == [f"{BOOK}/p011/ex1", f"{BOOK}/p011/q1"]
+    assert [figure["id"] for figure in layout["figures"]] == [f"{BOOK}/p011/f1"]
+    kept = list(shelf.storage.glob("layouts/*/*.json"))
+    assert len(kept) == 1
+
+    kept[0].write_text(json.dumps({"rows": [], "parts": [], "figures": [], "contents": []}))
+    assert (await student.get(f"{PAGES}/11")).json()["layout"]["rows"] == []
+    # Half a file is no layout, and is made again.
+    kept[0].write_text("{")
+    assert (await student.get(f"{PAGES}/11")).json()["layout"] == layout
+
+
+async def test_a_page_whose_picture_is_gone_is_read_without_a_layout(student: AsyncClient, shelf: Shelf):
+    for picture in shelf.storage.glob("pages/*/*.png"):
+        picture.unlink()
+
+    answer = await student.get(f"{PAGES}/11")
+
+    assert (answer.status_code, answer.json()["layout"]) == (200, None)
+
+
+async def test_the_command_makes_the_missing_layouts(
+    shelf: Shelf, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    image = png(shade=3)
+    sha256 = hashlib.sha256(image).hexdigest()
+    place = shelf.storage / f"pages/{sha256[:2]}/{sha256}.png"
+    place.parent.mkdir(parents=True)
+    place.write_bytes(image)
+    stored = PageRecord.model_validate(record(10)).model_dump(mode="json")
+    pages = [(f"pages/{sha256[:2]}/{sha256}.png", sha256, stored, "b" * 64), ("pages/no.png", "0" * 64, stored, "c" * 64)]
+
+    async def missing(root: Path) -> tuple[int, list[tuple[str, str, dict[str, Any], str]]]:
+        return 5, pages
+
+    monkeypatch.setattr(layouts, "_missing", missing)
+
+    assert await to_thread.run_sync(layouts.main, []) == 1
+    said_by_it = capsys.readouterr()
+    assert "5 pages, 1 layouts made" in said_by_it.out and "pages/no.png" in said_by_it.err
+    assert (shelf.storage / layouts.file_of(sha256, "b" * 64)).is_file()
+
+
+def contents_page(page: int, lines: list[tuple[str, str]], *, heading: str | None) -> dict[str, Any]:
+    prefix = f"{BOOK}/p{page:03d}"
+    common = {"position_source": "text_layer"}
+    cells = [
+        {"row": row, "column": column, "text": text} for row, words in enumerate(lines) for column, text in enumerate(words)
+    ]
+    table = {
+        "id": f"{prefix}/t1",
+        "type": "table",
+        "reading_order": 1 if heading else 0,
+        "bbox": [0.1, 0.3, 0.9, 0.8],
+        "direction": "rtl",
+        "cells": cells,
+        **common,
+    }
+    titles = (
+        [
+            {
+                "id": f"{prefix}/h1",
+                "type": "heading",
+                "level": 1,
+                "reading_order": 0,
+                "bbox": [0.3, 0.1, 0.7, 0.2],
+                "text": heading,
+            }
+        ]
+        if heading
+        else []
+    )
+    return {
+        **record(page),
+        "sections": [],
+        "elements": [*({**one, **common} for one in titles), table],
+        "relations": [],
+    }
+
+
+async def test_the_books_own_contents_pages(client: AsyncClient, shelf: Shelf, db_session: AsyncSession):
+    first = [("الوحدة 1 وحدة", "7"), ("الدرس 2 درس", "8"), ("اختبار نهاية الوحدة", "30")]
+    shelf.put(3, contents_page(3, first, heading="قائمة المحتويات"))
+    shelf.put(4, contents_page(4, [("الوحدة 2 أخرى", "9"), ("ملحقات", "10")], heading=None))
+    # A table, and not of lines that end in page numbers.
+    shelf.put(5, contents_page(5, [("السرعة", "كبيرة")], heading=None))
+    await shelf.load(db_session)
+    # No plan and no consent: the words are in the list of lessons already.
+    await register(client)
+    await sign_in(client)
+
+    pages = (await client.get(f"{LIBRARY}/books/{BOOK}/contents")).json()["pages"]
+
+    assert [(page["page"], page["image_url"]) for page in pages] == [(3, f"{PAGES}/3/image"), (4, f"{PAGES}/4/image")]
+    assert [
+        (line["kind"], line["label"], line["title"], line["page"], line["first_page"], line["unit"])
+        for line in pages[0]["lines"]
+    ] == [
+        ("unit", "الوحدة 1", "وحدة", None, None, 0),
+        # Printed 8 is the sheet 10, where the lesson starts. Printed 30 is not prepared.
+        ("lesson", "الدرس 2", "درس", 10, 10, 0),
+        ("part", None, "اختبار نهاية الوحدة", None, None, 0),
+    ]
+    assert [line["page"] for line in pages[1]["lines"]] == [11, 12]
+
+
+async def test_a_book_without_contents_pages(student: AsyncClient):
+    assert (await student.get(f"{LIBRARY}/books/{BOOK}/contents")).json() == {"pages": []}
+    assert (await student.get(f"{LIBRARY}/books/NOPE/contents")).status_code == 404
 
 
 async def test_the_readers_working_data_never_leaves(student: AsyncClient):

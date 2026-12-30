@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router"
 import { lazy, Suspense, useEffect } from "react"
 
+import { AppFrame } from "@/components/app/frame"
 import { AuthScreen } from "@/components/auth-screen"
 import { TabBar, TopNavigation } from "@/components/navigation"
 import { Sheet, Sky } from "@/components/screen"
@@ -18,7 +19,6 @@ import { displaced } from "@/lib/notices"
 import { hasUnsavedWork } from "@/lib/practice"
 import { forgetStudent, leaveForAnother, meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
-import { cn } from "@/lib/utils"
 import { apiErrorMessage } from "@/lib/validation"
 
 /** The shell around every page that needs a signed-in student. */
@@ -59,9 +59,13 @@ function StudentShell() {
   const queryClient = useQueryClient()
   const { data: me } = useQuery(meQuery)
   const locked = displaced.use()
-  // On a phone the open book needs the height; its own bar has the way back.
-  const readingBook = useMatch({
+  // The book is in the calm frame (D257). The other screens follow it one by one.
+  const page = useMatch({
     from: "/_student/book/$bookId/$page",
+    shouldThrow: false,
+  })
+  const index = useMatch({
+    from: "/_student/book/$bookId/",
     shouldThrow: false,
   })
   const logoutMutation = useMutation({
@@ -83,14 +87,46 @@ function StudentShell() {
       />
     )
 
+  const leave = () => {
+    if (!logoutMutation.isPending) logoutMutation.mutate()
+  }
+  const refused =
+    logoutMutation.isError &&
+    `ما زلت داخل حسابك. ${apiErrorMessage(logoutMutation.error)}`
+
+  if (page || index)
+    return (
+      <AppFrame
+        name={me.name}
+        current="/subjects"
+        menu={
+          <>
+            {ACCOUNT.map(({ to, label }) => (
+              <Link key={to} to={to} className="app-menu-line">
+                {label}
+              </Link>
+            ))}
+            <button
+              type="button"
+              aria-disabled={logoutMutation.isPending}
+              onClick={leave}
+              className="app-menu-line"
+            >
+              تسجيل الخروج
+            </button>
+            <p role="alert" className="app-no max-w-64 not-empty:p-3">
+              {refused}
+            </p>
+          </>
+        }
+      >
+        <Outlet />
+      </AppFrame>
+    )
+
   return (
     <Sky>
-      <header
-        className={cn(
-          "flex items-center gap-5 px-5 pt-3.5 pb-1.5 lg:px-9",
-          readingBook && "max-lg:hidden",
-        )}
-      >
+      <header className="flex items-center gap-5 px-5 pt-3.5 pb-1.5 lg:px-9">
         <TopNavigation />
         <p className="min-w-0 flex-1 truncate text-section lg:text-end">
           <bdi>{me.name}</bdi>
@@ -107,9 +143,7 @@ function StudentShell() {
         <button
           type="button"
           aria-disabled={logoutMutation.isPending}
-          onClick={() => {
-            if (!logoutMutation.isPending) logoutMutation.mutate()
-          }}
+          onClick={leave}
           className="min-h-11 flex-none rounded-chip text-meta font-bold text-brand-link active:text-brand-pressed"
         >
           تسجيل الخروج
@@ -119,16 +153,10 @@ function StudentShell() {
         role="alert"
         className="px-5 text-meta text-wrong not-empty:pb-1.5 lg:px-9 lg:text-end"
       >
-        {logoutMutation.isError &&
-          `ما زلت داخل حسابك. ${apiErrorMessage(logoutMutation.error)}`}
+        {refused}
       </p>
       {/* The bottom padding keeps the last line above the phone tab bar. */}
-      <Sheet
-        className={cn(
-          "pb-24 lg:mx-6 lg:mt-1.5 lg:mb-6 lg:pb-9",
-          readingBook && "max-lg:mt-2 max-lg:pt-1 lg:pt-5",
-        )}
-      >
+      <Sheet className="pb-24 lg:mx-6 lg:mt-1.5 lg:mb-6 lg:pb-9">
         <Outlet />
       </Sheet>
       <TabBar />

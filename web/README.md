@@ -19,11 +19,13 @@ bun run dev      # http://localhost:5173 ويحوّل /api إلى http://localho
 الإعدادات في `.env.example`.
 
 شاشات الدخول (`/` للزائر، و`/signup` بخطواتها الأربع، و`/login`) في `src/components/entry` و`src/styles/entry.css`، منقولة عن اللوحات المعتمدة. أقسام ملف الأنماط داخل `:where()` فلا تصل إلى باقي الشاشات. ما كُتب في الخطوات يبقى في `sessionStorage` حتى يُنشأ الحساب (`src/lib/signup.ts`)، وكلمة المرور في الذاكرة فقط. روابط الصفحات التي لم تُبنَ تفتح `/soon/$door`. اختبارها `tests/entry.spec.ts`، والاختبارات الأخرى تنشئ الحساب بـ`makeAccount` من `tests/student.ts`.
-صفحة الكتاب في `src/components/book` على المسار `/book/$bookId/$page`. و`?open=pr1.a` يفتح سؤالًا في مكانه، و`?open=f1` يفتح أجزاء رسمة بأسمائها، و`?video=ex1` يفتح شرح المثال، و`?mathlab=ex1` يفتح ورقته بملء الشاشة (D253).
+صفحة الكتاب على المسار `/book/$bookId/$page`: `Leaf` في `src/components/book/leaf.tsx` تقصّ صورة الصفحة عند أسطرها الفارغة (`layout` من الخادم، `docs/api-library.md`) وتضع الأزرار في الفتحات (D257)، وحساب الأماكن في `src/lib/page-layout.ts`. و`?open=pr1.a` يفتح سؤالًا في مكانه (`pr1.a,pr1.b` لفرعين معًا)، و`?open=f1` يفتح أجزاء رسمة بأسمائها، و`?view=larger` العرض المكبّر على الهاتف، و`?video=ex1` يفتح شرح المثال، و`?mathlab=ex1` يفتح ورقته بملء الشاشة (D253).
+فهرس الكتاب المطبوع على `/book/$bookId`، في `src/components/book/contents.tsx`.
+هاتان الشاشتان في إطار النظام الهادئ (`src/components/app` و`src/styles/app-system.css`)، وباقي الشاشات في الإطار القديم حتى يأتي دورها.
 «موادي» في `subjects.tsx`، والمادة بفهرس كل كتاب على `/subjects/$grade/$title`، وختام الدرس على `/book/$bookId/lesson/$first` حيث `$first` أول صفحة من الدرس.
 صورة الصفحة تُطلب بالعرض الذي تتّسع له الشاشة (`usePageImage` في `src/components/book/page-image.tsx`)، واختبارها مع حدّ الطلبات في `tests/page-images.spec.ts`.
 الحفظ وقواعد التعارض في `src/lib/practice.ts`، وMathLab نفسها في `src/components/mathlab`.
 «تقدّمي» على `/progress` و«دفتر أخطائي» على `/progress/mistakes`، ومنطقهما في `src/lib/progress.ts`، وعقدهما في `docs/api-progress.md`.
 الامتحان على `/exam/$attemptId` خارج إطار باقي الصفحات عن قصد، ومنطقه في `src/lib/exam.ts` وشاشاته في `src/components/exam`، وعقده في `docs/api-exams.md`. اختباره `tests/exams.spec.ts` يوقف ساعة الخادم وساعة الصفحة ويحرّكهما، فلا ينتظر دقائق حقيقية.
-اختباراتها على كتاب مصنوع في `tests/synthetic-book.mjs`. و`tests/whole-book.spec.ts` لما تجلبه الكتب الكاملة: الخرائط والجداول وخيارات الرسوم واختبار العمودين والملاحق. و`tests/book-mathlab.spec.ts` يعمل على نسخة تُبنى بـ`--mode double`، تحلّ فيها `tests/sheet-double.tsx` محل MathLab وتعرض ما وصلها.
+اختباراتها على كتاب مصنوع في `tests/synthetic-book.mjs`، ومواضع فتح صفحاته في `tests/synthetic-layouts.json` يكتبها `tests/make-layouts.py` بحساب الخادم نفسه: شغّله بعد تغيير صفحة منه. و`tests/whole-book.spec.ts` لما تجلبه الكتب الكاملة: الخرائط والجداول وخيارات الرسوم واختبار العمودين والملاحق. و`tests/book-mathlab.spec.ts` يعمل على نسخة تُبنى بـ`--mode double`، تحلّ فيها `tests/sheet-double.tsx` محل MathLab وتعرض ما وصلها.
 لتشغيل اختبارين معًا أعطِ كلًّا منهما `WEB_PORT` و`STUB_PORT` و`TEST_DIST` و`TEST_MODE` خاصة به. لا تضع صفحة أو نصًا من كتاب حقيقي في المستودع.

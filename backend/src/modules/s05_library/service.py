@@ -1,26 +1,33 @@
 """Reading the library: books, lessons and pages."""
 
 import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from anyio import to_thread
 from sqlalchemy import cast, func, select, tuple_
 from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import versions
+from ...infrastructure.config.settings import settings
+from ..s06_content_prep.page_record import is_derivation
+from . import layouts, versions
 from .constants import REVIEWED, UNREVIEWED, UNSETTLED
 from .exceptions import BookNotFoundError, LessonNotFoundError, NoSolutionError, PageNotPreparedError
 from .models import BookEdition, BookPage, QuestionSolution
 from .schemas import (
+    BookContents,
     BookList,
     BookRead,
+    ContentsLine,
+    ContentsPage,
     ElementRead,
     LessonActivity,
     LessonList,
     LessonRead,
     OtherPart,
+    PageLayout,
     PageLesson,
     PageName,
     PageRead,
@@ -37,6 +44,9 @@ COMMON_FIELDS: Mapping[str, None] = dict.fromkeys(
 
 HEADINGS = '$.elements[*] ? (@.type == "heading" && @.level == 1 || @.type == "paragraph" && @.role == "running_header")'
 """The headings of a page's first level, and what is printed at its top edge."""
+
+CONTENTS = '$.elements[*] ? (@.type == "heading" && @.text like_regex "المحتويات")'
+"""The heading of a book's own contents page, «قائمة المحتويات»."""
 
 LATIN_TAIL = re.compile(r"\s+[A-Za-z][A-Za-z ,'’()-]*$")
 """The English name some books print under an Arabic heading, in the same heading."""
@@ -206,6 +216,70 @@ async def list_pages(db: AsyncSession, book_id: str) -> PreparedPageList:
     )
 
 
+async def read_contents(db: AsyncSession, book_id: str, image_url_of: Callable[[int], str]) -> BookContents:
+    """The book's printed contents pages, line by line.
+
+    The first is known by its heading. The ones after it belong to it while every line of theirs ends in a page number.
+
+    Raises:
+        BookNotFoundError: No such book.
+    """
+    known = {lesson.first_page for lesson in (await list_lessons(db, book_id)).lessons}
+    prepared = (await list_pages(db, book_id)).pages
+    sheet_of = {one.printed_page_number: one.page for one in reversed(prepared) if one.printed_page_number is not None}
+    first = await db.scalar(
+        select(func.min(BookPage.pdf_page)).where(
+            BookPage.book_id == book_id, func.jsonb_path_exists(BookPage.record, cast(CONTENTS, JSONPATH))
+        )
+    )
+
+    found: list[ContentsPage] = []
+    while first is not None and (page := await db.get(BookPage, (book_id, first + len(found)))) is not None:
+        layout = await _layout_of(page)
+        lines = layout["contents"] if layout else []
+        if not lines:
+            break
+        found.append(
+            ContentsPage(
+                page=page.pdf_page,
+                printed_page_number=page.printed_page_number,
+                width=page.image_width,
+                height=page.image_height,
+                image_url=image_url_of(page.pdf_page),
+                image_widths=versions.widths_of(page.image_width),
+                lines=_contents_lines(lines, sheet_of, known),
+            )
+        )
+
+    return BookContents(pages=found)
+
+
+def _contents_lines(lines: list[dict[str, Any]], sheet_of: Mapping[str, int], lessons: Collection[int]) -> list[ContentsLine]:
+    listed: list[ContentsLine] = []
+    unit = 0
+    for index, line in enumerate(lines):
+        if line["kind"] == "unit" and any(one.kind == "unit" for one in listed):
+            unit += 1
+        # A unit's name alone over its lines opens where the first of them does.
+        number = line["printed_page_number"] or next(
+            (one["printed_page_number"] for one in lines[index:] if one["printed_page_number"]), None
+        )
+        sheet = sheet_of.get(number) if number is not None else None
+        listed.append(
+            ContentsLine(
+                **line, page=sheet, first_page=sheet if line["kind"] == "lesson" and sheet in lessons else None, unit=unit
+            )
+        )
+
+    return listed
+
+
+async def _layout_of(page: BookPage) -> dict[str, Any] | None:
+    return await to_thread.run_sync(
+        layouts.read_or_make, settings.LIBRARY_STORAGE_DIR, page.image_file, page.image_hash, page.record, page.record_hash
+    )
+
+
 async def name_pages(db: AsyncSession, places: Collection[tuple[str, int]]) -> dict[tuple[str, int], PageName]:
     """The printed number and the lesson of each of these pages that has a record."""
     found = await db.execute(
@@ -255,8 +329,8 @@ async def solution_versions(db: AsyncSession, question_ids: Collection[str]) -> 
 async def list_activities(db: AsyncSession, book_id: str, first_page: int) -> list[LessonActivity]:
     """The examples and the unsolved questions on the prepared pages of the lesson that starts on ``first_page``.
 
-    One that runs over two pages is listed once, where it starts. A numbered question of an example belongs to the
-    example, as on the page itself (D253).
+    One that runs over two pages is listed once, where it starts. An example with numbered parts is listed by them: each
+    has its own two buttons on the page (D257).
 
     Raises:
         BookNotFoundError: No such book.
@@ -315,9 +389,11 @@ def _activities_of_page(pdf_page: int, elements: list[dict[str, Any]]) -> list[L
             heading = None if element["level"] == 1 else element["text"] or None
         if kind not in ("example", "question"):
             continue
-        around = chain(element)
-        if kind == "question" and (element["id"] in stems or any(one["type"] == "example" for one in around)):
+        if element["id"] in stems or is_derivation(element):
             continue
+        around = chain(element)
+        if any(one["type"] == "example" for one in around):
+            kind = "example"
         label = next((one["printed_label"] for one in around if one.get("printed_label")), None)
         found.append(
             LessonActivity(
@@ -325,7 +401,7 @@ def _activities_of_page(pdf_page: int, elements: list[dict[str, Any]]) -> list[L
                 page=pdf_page,
                 kind=kind,
                 label=label or (heading if kind == "question" else None),
-                number=element["number"] if kind == "question" else None,
+                number=element.get("number"),
             )
         )
 
@@ -354,6 +430,7 @@ async def read_page(db: AsyncSession, book_id: str, pdf_page: int, image_url: st
         )
     )
     solution_of = {row.activity_id: row.content for row in solutions}
+    layout = await _layout_of(page)
 
     return PageRead(
         book_id=book_id,
@@ -372,6 +449,7 @@ async def read_page(db: AsyncSession, book_id: str, pdf_page: int, image_url: st
             for element in sorted(page.record["elements"], key=lambda element: element["reading_order"])
         ],
         relations=[RelationRead(**relation) for relation in page.record["relations"]],
+        layout=PageLayout.model_validate(layout) if layout else None,
     )
 
 

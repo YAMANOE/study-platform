@@ -56,12 +56,17 @@ async function checkScreen(page: Page, name: string) {
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
     for (const node of document.querySelectorAll("a, button, input")) {
+      // On the page itself the sizes are those the design measured (D257).
+      if (node.closest("[data-leaf=wide], [data-leaf=whole]")) continue
       const { width, height } = node.getBoundingClientRect()
       if (width > 0 && (height < 44 || width < 44))
         found.push(`small target ${width}x${height}: ${node.outerHTML}`)
     }
     for (const node of document.querySelectorAll("body *"))
-      if (Number.parseFloat(getComputedStyle(node).fontSize) < 14)
+      if (
+        !node.closest("[data-watermark]") &&
+        Number.parseFloat(getComputedStyle(node).fontSize) < 14
+      )
         found.push(`text under 14px: ${node.outerHTML}`)
     return found
   })
@@ -81,7 +86,7 @@ async function twoDevices(page: Page, browser: Browser, path = "1") {
   await signUp(page, username)
   await subscribe(page)
   await page.goto(`/book/${BOOK}/${path}`)
-  await expect(page.getByRole("group", { name: "حجم الصفحة" })).toBeVisible()
+  await expect(page.locator("[data-leaf]")).toBeVisible()
   const other = await device(browser)
   await logIn(other, username)
   return { username, other }
@@ -99,7 +104,7 @@ test("study is on one device, and moves after the student confirms it", async ({
   // Looking changed nothing for the first device.
   const placed = page.waitForResponse("**/practice/book-place")
   await page.reload()
-  await expect(page.getByRole("group", { name: "حجم الصفحة" })).toBeVisible()
+  await expect(page.locator("[data-leaf]")).toBeVisible()
   // The place is saved a moment after the page opens. Refused after the move,
   // it would tell this device before its next step.
   await placed
@@ -113,7 +118,7 @@ test("study is on one device, and moves after the student confirms it", async ({
   await expect(other.locator("[data-confirm-move]")).toHaveCount(0)
   await other.getByRole("button", { name: "انقل الدراسة إلى هنا" }).click()
   await other.getByRole("button", { name: "نعم، انقلها إلى هنا" }).click()
-  await expect(other.getByRole("group", { name: "حجم الصفحة" })).toBeVisible()
+  await expect(other.locator("[data-leaf]")).toBeVisible()
 
   // The first one hears of it at its next step, also on a page it had read.
   await page
@@ -203,7 +208,7 @@ test("unusual switching asks for the password", async ({ page, browser }) => {
   ).toHaveText("كلمة المرور غير صحيحة. اكتبها مرة ثانية.")
   await password.fill(PASSWORD)
   await confirm.click()
-  await expect(other.getByRole("group", { name: "حجم الصفحة" })).toBeVisible()
+  await expect(other.locator("[data-leaf]")).toBeVisible()
 })
 
 test("my devices: which one studies, moving it, and ending sessions", async ({
@@ -391,15 +396,17 @@ test("another student who signs in here finds nothing of the one before", async 
   await expect(page.getByText(/انتهى دخولك لحسابك/)).toBeVisible()
   // Inside the app all the way, so that the tab keeps what is in its memory.
   await page.getByRole("button", { name: "إغلاق" }).click()
-  await page.getByRole("link", { name: "رجوع" }).click()
+  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   )
   // The app may already be on its way to the login page: give it a moment before choosing the other way there.
   await page.waitForURL("**/login", { timeout: 3000 }).catch(() => {})
-  if (!page.url().endsWith("/login"))
+  if (!page.url().endsWith("/login")) {
+    await page.locator("summary").click()
     await page.getByRole("link", { name: "أجهزتي" }).click()
+  }
   await fillLogIn(page, omar)
   await page.goto(`/book/${BOOK}/1?mathlab=${id.split("/").at(-1)}`)
   await expect(page.locator("[data-ink]")).toBeVisible()

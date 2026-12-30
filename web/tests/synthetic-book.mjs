@@ -4,7 +4,16 @@
 // has a note beside an example, and a frame that no element records. The history
 // book has what whole books bring besides lessons: a cover, a crowded map, tables,
 // options that are drawings, a test in two columns, and an appendix to read only.
+import { readFileSync } from "node:fs"
 import { crc32, deflateSync } from "node:zlib"
+
+/**
+ * Where each page opens, as the real backend works it out from these pictures:
+ * tests/make-layouts.py writes it, and is run again when a page here changes.
+ */
+const layouts = JSON.parse(
+  readFileSync(new URL("./synthetic-layouts.json", import.meta.url), "utf8"),
+)
 
 const WIDTH = 1000
 const HEIGHT = 1400
@@ -680,7 +689,80 @@ const PAGES = {
     elements: [
       ["p1", null, "paragraph", [0.1, 0.1, 0.9, 0.2], { text: "فقرة" }],
       ["q1", null, "question", [0.1, 0.3, 0.9, 0.34], { text: "$v=5+5$" }],
+      [
+        "pr1",
+        null,
+        "practice",
+        [0.1, 0.5, 0.9, 0.62],
+        { text: "أحسب:", printed_label: "أتدرّب" },
+      ],
+      ...["a", "b"].map((letter, index) => [
+        `pr1.${letter}`,
+        "pr1",
+        "question",
+        [0.1 + 0.45 * index, 0.58, 0.4 + 0.45 * index, 0.62],
+        {
+          text: `$${letter}=${index + 1}$`,
+          number: letter,
+          solution: {
+            source: "platform",
+            source_reference: null,
+            result: `$${letter}=${index + 1}$`,
+            steps: [],
+            platform_explanation: null,
+          },
+        },
+      ]),
     ],
+  },
+  // The book's own contents page: the lessons above, and one that is not here.
+  20: {
+    elements: [
+      [
+        "h1",
+        null,
+        "heading",
+        [0.35, 0.08, 0.65, 0.12],
+        { level: 1, text: "قائمة المحتويات" },
+      ],
+      [
+        "t1",
+        null,
+        "table",
+        [0.12, 0.2, 0.88, 0.42],
+        {
+          direction: "rtl",
+          cells: cells([
+            [0, 0, "row", "الوحدة 1"],
+            [0, 1, null, "وحدة تجريبية"],
+            [0, 2, null, "11"],
+            [1, 0, "row", "الدرس 1"],
+            [1, 1, null, "درس تجريبي"],
+            [1, 2, null, "11"],
+            [2, 0, "row", "الدرس 2"],
+            [2, 1, null, "درس تالٍ"],
+            [2, 2, null, "16"],
+            [3, 0, "row", "اختبار نهاية الوحدة"],
+            [3, 1, null, "19"],
+          ]),
+        },
+      ],
+    ],
+    // Four lines: the page number, the dots, and the words.
+    print: [0, 1, 2, 3].flatMap((line) => {
+      const top = 0.2 + 0.065 * line
+      const dots = Array.from({ length: 20 }, (_, at) => [
+        0.2 + 0.015 * at,
+        top + 0.02,
+        0.203 + 0.015 * at,
+        top + 0.023,
+      ])
+      return [
+        [0.12, top, 0.15, top + 0.023],
+        ...dots,
+        [0.55 + 0.05 * line, top, 0.88, top + 0.023],
+      ]
+    }),
   },
 }
 const WORKBOOK_PAGES = {
@@ -704,6 +786,7 @@ const pagesOf = (bookId) =>
 /** Two prepared hints, as in the loader's file (D96). */
 export const hints = {
   "TEST_SE1/p003/pr1.q1": ["تلميح أول: ابدأ من $6$", "تلميح ثانٍ"],
+  "TEST_SE1/p006/pr1.a": ["تلميح للفرع الأول", "تلميح ثانٍ للفرع الأول"],
 }
 
 export const preparedPages = (bookId) =>
@@ -733,6 +816,7 @@ export function bookPage(bookId, page) {
         ({ first_page, last_page }) => first_page <= page && page <= last_page,
       ) ?? null,
     review_status: "unreviewed",
+    layout: layoutOf(bookId, page),
     elements: found.elements.map(
       ([key, parent, type, bbox, fields], order) => ({
         id: id(key),
@@ -766,6 +850,32 @@ export function bookPage(bookId, page) {
   }
 }
 
+function layoutOf(bookId, page) {
+  const { contents, ...layout } = layouts[`${bookId}/${page}`] ?? {}
+  return contents ? layout : null
+}
+
+/** docs/api-library.md: the lines of a contents page, and what each opens. */
+export function bookContents(bookId) {
+  const pages = preparedPages(bookId)
+  return pages.flatMap((one) => {
+    const { contents = [] } = layouts[`${bookId}/${one.page}`] ?? {}
+    if (contents.length === 0) return []
+    const { width, height, image_url } = bookPage(bookId, one.page)
+    const lines = contents.map((line) => {
+      const page =
+        pages.find(
+          ({ printed_page_number }) =>
+            printed_page_number === line.printed_page_number,
+        )?.page ?? null
+      const lesson = lessons[bookId].some((each) => each.first_page === page)
+      const first_page = line.kind === "lesson" && lesson ? page : null
+      return { ...line, page, first_page, unit: 0 }
+    })
+    return [{ ...one, width, height, image_url, lines }]
+  })
+}
+
 const everything = () =>
   ["TEST_SE1", "TEST_WB1", "TEST_H11"].flatMap((bookId) =>
     Object.keys(pagesOf(bookId)).flatMap((page) => {
@@ -774,7 +884,7 @@ const everything = () =>
     }),
   )
 
-/** The examples and the unsolved questions of a lesson, where each starts. */
+/** The example parts and the unsolved questions of a lesson, where each starts. */
 export function lessonActivities(bookId, firstPage) {
   const lesson = lessons[bookId]?.find((one) => one.first_page === firstPage)
   if (!lesson) return undefined
@@ -796,22 +906,19 @@ export function lessonActivities(bookId, firstPage) {
         .filter(({ type }) => type === "example" || type === "question")
         .filter(({ id }) => !tails.includes(id))
         // Only the words over their branches.
+        // An example is listed by its numbered parts, when it has them.
         .filter(
-          ({ id, type }) =>
-            type === "example" ||
+          ({ id }) =>
             !elements.some(
               (one) => one.parent_id === id && one.type === "question",
             ),
         )
-        .filter(
-          (one) =>
-            one.type === "example" ||
-            !around(one).some(({ type }) => type === "example"),
-        )
         .map((one) => ({
           activity_id: one.id,
           page,
-          kind: one.type,
+          kind: around(one).some(({ type }) => type === "example")
+            ? "example"
+            : "question",
           label:
             around(one).find((each) => each.printed_label)?.printed_label ??
             null,
@@ -882,17 +989,25 @@ export function explanation(asked) {
   }
 }
 
-/** Shapes instead of print: a grey bar for every element without children. */
+/**
+ * Shapes instead of print: a grey bar for every element without children. No
+ * two rows of it are alike, as in print, or a bar would pass for a colour.
+ */
 export function pageImage(bookId, page) {
   const { elements } = bookPage(bookId, page)
   const parents = new Set(elements.map((element) => element.parent_id))
   const pixels = Buffer.alloc(WIDTH * HEIGHT, 255)
+  const { print = [] } = pagesOf(bookId)[page]
+  for (const [x0, y0, x1, y1] of print)
+    for (let y = Math.round(y0 * HEIGHT); y < y1 * HEIGHT; y++)
+      pixels.fill(60, y * WIDTH + x0 * WIDTH, y * WIDTH + x1 * WIDTH)
   for (const { id, bbox, type } of elements) {
+    if (type === "table" && print.length > 0) continue
     if (parents.has(id) && type !== "figure") continue
     const [x0, y0, x1, y1] = bbox
     for (let y = Math.round(y0 * HEIGHT); y < y1 * HEIGHT; y++)
       pixels.fill(
-        type === "figure" ? 225 : 150,
+        type === "figure" ? 225 : y % 2 ? 150 : 110,
         y * WIDTH + Math.round(x0 * WIDTH),
         y * WIDTH + Math.round(x1 * WIDTH),
       )

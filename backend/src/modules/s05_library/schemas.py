@@ -84,7 +84,7 @@ class PageName(PreparedPage):
 
 
 class LessonActivity(BaseModel):
-    """Something to work on in a lesson: a solved example, or a question the book leaves unsolved."""
+    """Something to work on in a lesson: a solved example, a numbered part of one, or a question left unsolved."""
 
     activity_id: str
     page: int
@@ -92,6 +92,7 @@ class LessonActivity(BaseModel):
     label: str | None
     """The words printed over it, or else the heading it stands under."""
     number: str | None
+    """As printed: a question's, or that of a numbered part of an example."""
 
 
 Printed = Annotated[str, Field(min_length=1)]
@@ -202,6 +203,100 @@ class RelationRead(BaseModel):
     target: str
 
 
+Span = tuple[float, float]
+
+
+class LayoutRow(BaseModel):
+    """Examples and questions that share an opening above them and one below. All numbers are fractions of the page."""
+
+    above: Span
+    """The blank rows over them, from the first to the last: the page is cut at the last."""
+    below: Span
+    """And under them: the page is cut at the first."""
+    frame: float | None
+    """Where the side of a frame crosses the opening, at their right."""
+    stacked: bool
+    """Whether they stand one under the other, or partly, and not side by side."""
+    units: list[str]
+    """Element ids, from the left, or from the top when stacked."""
+
+
+class LayoutColumn(BaseModel):
+    left: float
+    right: float
+    rows: "list[LayoutRow | LayoutSplit]"
+
+
+class LayoutSplit(BaseModel):
+    """A part of the page with no blank row across it, which opens in columns."""
+
+    top: float
+    bottom: float
+    columns: list[LayoutColumn]
+    """From the right, as the page is read."""
+
+
+class LayoutPart(BaseModel):
+    """A piece of the page as it is read larger on a phone."""
+
+    box: tuple[float, float, float, float]
+    side: Literal["right", "left", "middle"]
+    unit: str | None
+    """The example or question it is, with its buttons."""
+
+
+class LayoutFigure(BaseModel):
+    id: str
+    cut: float
+    """A blank row under it, for the list of its parts."""
+
+
+class PageLayout(BaseModel):
+    """Where the page may open so that nothing lies on its print, worked out from its picture (D257)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    rows: "list[LayoutRow | LayoutSplit]"
+    """From the top."""
+    parts: list[LayoutPart]
+    """In reading order."""
+    figures: list[LayoutFigure]
+    """The ones whose parts have names."""
+
+
+class ContentsLine(BaseModel):
+    """A printed line of the book's own contents page. Boxes are fractions of that page."""
+
+    kind: Literal["unit", "lesson", "part"]
+    label: str | None
+    """«الوحدة 3» or «الدرس 1», as printed."""
+    title: str
+    printed_page_number: str | None
+    """Null where the line prints none: a unit's name over its lines."""
+    page: int | None
+    """The sheet it opens, or null while that one is not prepared."""
+    first_page: int | None
+    """The sheet its lesson starts on, where the library knows the lesson."""
+    unit: int
+    """Which unit of the page it stands under, from 0. The lines before the first are 0 too."""
+    words: tuple[float, float, float, float]
+    number: Span | None
+    """The left and right edge of the page number, where dots lead to it."""
+
+
+class ContentsPage(PreparedPage):
+    width: int
+    height: int
+    image_url: str
+    image_widths: list[int]
+    lines: list[ContentsLine]
+
+
+class BookContents(BaseModel):
+    pages: list[ContentsPage]
+    """Empty when the book has none that is prepared and could be read line by line."""
+
+
 class PageRead(BaseModel):
     book_id: str
     page: int
@@ -217,6 +312,8 @@ class PageRead(BaseModel):
     review_status: ReviewStatus
     elements: list[ElementRead]
     relations: list[RelationRead]
+    layout: PageLayout | None
+    """Null only when the picture itself cannot be read."""
     help_closed: RunningExam | None = None
     """The exam under way, for which ``solution`` is null on every question of the page. Null when none is."""
 

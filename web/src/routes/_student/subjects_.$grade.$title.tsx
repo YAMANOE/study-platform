@@ -156,6 +156,11 @@ function BookIndex({
         {name}
       </h2>
       <GoToPage book={book} name={name} pages={pages} />
+      <Button asChild variant="quiet" className="self-start">
+        <Link to="/book/$bookId" params={{ bookId: book.id }}>
+          افتح الفهرس كما في الكتاب
+        </Link>
+      </Button>
       {book.pages_prepared < book.page_count && (
         <p className="text-meta text-ink-secondary">
           لم يُجهَّز الكتاب كله بعد. هنا الدروس التي جُهِّزت صفحات منها فقط.

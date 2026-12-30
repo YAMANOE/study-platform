@@ -39,12 +39,17 @@ async function check(page: Page, name: string) {
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
     for (const node of document.querySelectorAll("a, button, input, summary")) {
+      // On the page itself the sizes are those the design measured (D257).
+      if (node.closest("[data-leaf=wide], [data-leaf=whole]")) continue
       const { width, height } = node.getBoundingClientRect()
       if (width > 0 && (height < 44 || width < 44))
         found.push(`small target ${width}x${height}: ${node.outerHTML}`)
     }
     for (const node of document.querySelectorAll("body *"))
-      if (Number.parseFloat(getComputedStyle(node).fontSize) < 14)
+      if (
+        !node.closest(".katex, [data-watermark]") &&
+        Number.parseFloat(getComputedStyle(node).fontSize) < 14
+      )
         found.push(`text under 14px: ${node.outerHTML}`)
     const main = document.querySelectorAll("main .bg-button").length
     if (main > 1) found.push(`${main} primary buttons`)
@@ -125,7 +130,9 @@ test("the index: each book's lessons, their pages, and what is missing", async (
   await expect(page).toHaveURL("/book/TEST_WB1/5")
   await expect(page.getByText("الصفحة السابقة غير مجهّزة بعد.")).toBeVisible()
   await expect(page.getByText("الصفحة التالية غير مجهّزة بعد.")).toBeVisible()
-  await page.getByRole("link", { name: "رجوع" }).click()
+  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب التمارين" }).click()
+  await expect(page).toHaveURL("/book/TEST_WB1")
+  await page.getByRole("link", { name: "ارجع إلى الرياضيات" }).click()
   await expect(page).toHaveURL(encodeURI(SUBJECT))
 })
 
@@ -167,11 +174,15 @@ test("each book opens where the student stopped in it", async ({ page }) => {
   await expect(page).toHaveURL("/book/TEST_SE1/2")
   await page.getByRole("link", { name: "الصفحة التالية" }).last().click()
   await expect(page).toHaveURL("/book/TEST_SE1/3")
+  if (test.info().project.name === "phone")
+    await page.getByRole("button", { name: "كبّر السؤال 1" }).click()
   await page.locator('[data-spot$="/pr1.q1"]').click()
   await expect(panel(page)).toBeVisible()
 
   // Left at once: what is shown next already knows the place.
-  await page.getByRole("link", { name: "رجوع" }).click()
+  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
+  await expect(page.locator(".app-lead")).toContainText("صفحة 13، السؤال 1")
+  await page.goto("/subjects")
   await expect(tile(page, "TEST_SE1")).toContainText("صفحة 13")
   await check(page, "resume")
   await tile(page, "TEST_SE1").click()
@@ -204,12 +215,9 @@ test("hints: one at a time when asked, two at most, and still open after", async
   await signUp(page, "/book/TEST_SE1/3?open=pr1.q1")
   const hints = panel(page).locator("[data-hint]")
   const first = panel(page).getByRole("button", {
-    name: "التلميح",
-    exact: true,
+    name: "التلميح الأول",
   })
-  const second = panel(page).getByRole("button", {
-    name: "التلميح الثاني والأخير",
-  })
+  const second = panel(page).getByRole("button", { name: "التلميح الثاني" })
   await expect(first).toBeVisible()
   await expect(hints).toHaveCount(0)
   await expect(second).toHaveCount(0)
@@ -222,14 +230,14 @@ test("hints: one at a time when asked, two at most, and still open after", async
   await expect(hints).toHaveCount(0)
   await page.unroute("**/practice/hints/open")
   await first.click()
-  await expect(hints).toHaveText(/^التلميحتلميح أول: ابدأ من/)
+  await expect(hints).toHaveText(/^التلميح الأولتلميح أول: ابدأ من/)
   await expect(hints.locator(".katex")).toHaveCount(1)
   await expect(hints.getByRole("heading")).toBeFocused()
-  // The question stays whole, and the solution stays blurred (D95, D96).
-  await expect(panel(page).locator("[data-statement]")).toBeVisible()
+  // The question stays on the page, and the solution stays blurred (D95, D96).
+  await expect(page.locator('[data-spot$="/pr1.q1"]')).toBeVisible()
   await expect(panel(page).locator("[data-solution]")).toHaveCSS(
     "filter",
-    "blur(9px)",
+    "blur(6px)",
   )
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({
@@ -237,12 +245,10 @@ test("hints: one at a time when asked, two at most, and still open after", async
   })
   await second.click()
   await expect(hints).toHaveCount(2)
-  await expect(
-    panel(page).locator("[data-hints]").getByRole("button"),
-  ).toHaveCount(0)
+  await expect(panel(page).getByRole("button")).toHaveText(["إظهار الحل"])
   await expect(panel(page).locator("[data-solution]")).toHaveCSS(
     "filter",
-    "blur(9px)",
+    "blur(6px)",
   )
 
   // Opened hints are there again, on the page and where the student writes.
@@ -258,7 +264,7 @@ test("hints: one at a time when asked, two at most, and still open after", async
   // None prepared: no button that would lead to nothing.
   await page.goto("/book/TEST_SE1/3?open=pr1.q2")
   await expect(panel(page).locator("[data-solution]")).toBeAttached()
-  await expect(panel(page).getByText("التلميح")).toHaveCount(0)
+  await expect(panel(page).getByRole("button")).toHaveText(["إظهار الحل"])
 })
 
 test("a hint is reached from the sheet, where the student is trying", async ({
@@ -324,9 +330,9 @@ test("the end of a lesson shows what was done, and no mastery", async ({
   await signUp(page, "/book/TEST_SE1/lesson/1")
   await expect(row(page, "أمثلة فتحت شرحها")).toBeVisible()
   expect(await counts(page)).toEqual([
-    "0 من 4",
+    "0 من 7",
     "0 من 29",
-    "0 من 4",
+    "0 من 7",
     "0 من 29",
     "0 من 29",
     "29 من 29",
@@ -355,7 +361,7 @@ test("the end of a lesson shows what was done, and no mastery", async ({
   await screen(page).getByRole("slider", { name: "موضع الشرح" }).fill("0")
   await screen(page).getByRole("button", { name: "إغلاق" }).click()
   await page.goto("/book/TEST_SE1/3?open=pr1.q1")
-  await panel(page).getByRole("button", { name: "التلميح" }).click()
+  await panel(page).getByRole("button", { name: "التلميح الأول" }).click()
   await expect(panel(page).locator("[data-hint]")).toHaveCount(1)
   const told = page.waitForResponse("**/practice/solutions/opened")
   await panel(page).getByRole("button", { name: "إظهار الحل" }).click()
@@ -379,11 +385,11 @@ test("the end of a lesson shows what was done, and no mastery", async ({
   await screen(page).getByRole("button", { name: "إغلاق" }).last().click()
 
   await page.goto("/book/TEST_SE1/lesson/1")
-  await expect(row(page, "أمثلة فتحت شرحها")).toContainText("1 من 4")
+  await expect(row(page, "أمثلة فتحت شرحها")).toContainText("1 من 7")
   expect(await counts(page)).toEqual([
-    "1 من 4",
+    "1 من 7",
     "1 من 29",
-    "0 من 4",
+    "0 من 7",
     "1 من 29",
     "1 من 29",
     "28 من 29",
@@ -394,7 +400,7 @@ test("the end of a lesson shows what was done, and no mastery", async ({
   )
   await row(page, "أسئلة فتحت لها تلميحًا").locator("summary").click()
   const hinted = row(page, "أسئلة فتحت لها تلميحًا").getByRole("link")
-  await expect(hinted).toHaveText("السؤال 1تلميح واحد · صفحة 13")
+  await expect(hinted).toHaveText("السؤال\u00a01تلميح واحد · صفحة 13")
   await check(page, "end-worked")
   await hinted.click()
   await expect(page).toHaveURL("/book/TEST_SE1/3?open=pr1.q1")
@@ -412,9 +418,8 @@ test("a solution shown while offline is counted when the connection is back", as
     "filter",
     "none",
   )
-  await panel(page)
-    .getByRole("button", { name: "إظهار حلول كل الفروع" })
-    .click()
+  await page.locator('[data-rest$="/pr1.q2"] [data-show]').click()
+  await expect(panel(page).locator("[data-solution]")).toContainText("دليل")
   await page.unroute("**/practice/solutions/opened")
   const told: string[] = []
   page.on("request", (request) => {

@@ -35,6 +35,7 @@ import { Route as StudentExamsExamIdRouteImport } from './routes/_student/exams_
 import { Route as StudentPlanConsentRouteImport } from './routes/_student/plan_.consent'
 import { Route as StudentProgressMistakesRouteImport } from './routes/_student/progress_.mistakes'
 import { Route as StudentResultAttemptIdRouteImport } from './routes/_student/result.$attemptId'
+import { Route as StudentBookBookIdIndexRouteImport } from './routes/_student/book.$bookId.index'
 import { Route as StudentBookBookIdPageRouteImport } from './routes/_student/book.$bookId.$page'
 import { Route as StudentProgressMistakesCardIdRouteImport } from './routes/_student/progress_.mistakes_.$cardId'
 import { Route as StudentSubjectsGradeTitleRouteImport } from './routes/_student/subjects_.$grade.$title'
@@ -169,6 +170,11 @@ const StudentResultAttemptIdRoute = StudentResultAttemptIdRouteImport.update({
   path: '/result/$attemptId',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentBookBookIdIndexRoute = StudentBookBookIdIndexRouteImport.update({
+  id: '/book/$bookId/',
+  path: '/book/$bookId/',
+  getParentRoute: () => StudentRoute,
+} as any)
 const StudentBookBookIdPageRoute = StudentBookBookIdPageRouteImport.update({
   id: '/book/$bookId/$page',
   path: '/book/$bookId/$page',
@@ -222,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/progress/mistakes/$cardId': typeof StudentProgressMistakesCardIdRoute
   '/subjects/$grade/$title': typeof StudentSubjectsGradeTitleRoute
+  '/book/$bookId/': typeof StudentBookBookIdIndexRoute
   '/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
 }
 export interface FileRoutesByTo {
@@ -252,6 +259,7 @@ export interface FileRoutesByTo {
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/progress/mistakes/$cardId': typeof StudentProgressMistakesCardIdRoute
   '/subjects/$grade/$title': typeof StudentSubjectsGradeTitleRoute
+  '/book/$bookId': typeof StudentBookBookIdIndexRoute
   '/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
 }
 export interface FileRoutesById {
@@ -285,6 +293,7 @@ export interface FileRoutesById {
   '/_student/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/_student/progress_/mistakes_/$cardId': typeof StudentProgressMistakesCardIdRoute
   '/_student/subjects_/$grade/$title': typeof StudentSubjectsGradeTitleRoute
+  '/_student/book/$bookId/': typeof StudentBookBookIdIndexRoute
   '/_student/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
 }
 export interface FileRouteTypes {
@@ -318,6 +327,7 @@ export interface FileRouteTypes {
     | '/book/$bookId/$page'
     | '/progress/mistakes/$cardId'
     | '/subjects/$grade/$title'
+    | '/book/$bookId/'
     | '/book/$bookId/lesson/$first'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -348,6 +358,7 @@ export interface FileRouteTypes {
     | '/book/$bookId/$page'
     | '/progress/mistakes/$cardId'
     | '/subjects/$grade/$title'
+    | '/book/$bookId'
     | '/book/$bookId/lesson/$first'
   id:
     | '__root__'
@@ -380,6 +391,7 @@ export interface FileRouteTypes {
     | '/_student/book/$bookId/$page'
     | '/_student/progress_/mistakes_/$cardId'
     | '/_student/subjects_/$grade/$title'
+    | '/_student/book/$bookId/'
     | '/_student/book/$bookId/lesson/$first'
   fileRoutesById: FileRoutesById
 }
@@ -581,6 +593,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentResultAttemptIdRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/book/$bookId/': {
+      id: '/_student/book/$bookId/'
+      path: '/book/$bookId'
+      fullPath: '/book/$bookId/'
+      preLoaderRoute: typeof StudentBookBookIdIndexRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/_student/book/$bookId/$page': {
       id: '/_student/book/$bookId/$page'
       path: '/book/$bookId/$page'
@@ -627,6 +646,7 @@ interface StudentRouteChildren {
   StudentBookBookIdPageRoute: typeof StudentBookBookIdPageRoute
   StudentProgressMistakesCardIdRoute: typeof StudentProgressMistakesCardIdRoute
   StudentSubjectsGradeTitleRoute: typeof StudentSubjectsGradeTitleRoute
+  StudentBookBookIdIndexRoute: typeof StudentBookBookIdIndexRoute
   StudentBookBookIdLessonFirstRoute: typeof StudentBookBookIdLessonFirstRoute
 }
 
@@ -645,6 +665,7 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentBookBookIdPageRoute: StudentBookBookIdPageRoute,
   StudentProgressMistakesCardIdRoute: StudentProgressMistakesCardIdRoute,
   StudentSubjectsGradeTitleRoute: StudentSubjectsGradeTitleRoute,
+  StudentBookBookIdIndexRoute: StudentBookBookIdIndexRoute,
   StudentBookBookIdLessonFirstRoute: StudentBookBookIdLessonFirstRoute,
 }
 

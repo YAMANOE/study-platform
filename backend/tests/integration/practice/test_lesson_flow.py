@@ -309,6 +309,8 @@ async def test_activities_are_named_and_counted_as_on_the_page(
     add("q3", "question", text="سؤال")
     add("pr1", "practice", printed_label="أتدرّب")
     add("pr1.q1", "question", parent_id=f"{prefix}/pr1", number="1", text="سؤال")
+    # A rule worked out in the lesson has no buttons, so it is not counted.
+    add("demo1", "example", text="برهان")
     add("ex1.q1", "question", parent_id=f"{prefix}/ex1", number="1", text="سؤال")
     page["relations"].append({"type": "continues_on_next_page", "source": f"{prefix}/ex1", "target": f"{BOOK}/p011/ex1"})
     shelf.put(10, page)
@@ -320,15 +322,16 @@ async def test_activities_are_named_and_counted_as_on_the_page(
 
     named = [(key.split("/", 1)[1], one["label"], one["number"]) for key, one in activities.items()]
     assert named[:7] == [
-        ("p010/ex1", "مثال 1", None),
         ("p010/q1", None, "7"),
         ("p010/q2", None, None),
         ("p010/q3", "مسألة", None),
         ("p010/pr1.q1", "أتدرّب", "1"),
-        # ex1.q1 is part of the example, and ex1 on page 11 is the end of the one on page 10.
+        # The example has one numbered part, which stands for it. Its end on page 11 is not another one.
+        ("p010/ex1.q1", "مثال 1", "1"),
         ("p011/q1", None, "7"),
         ("p012/ex1", "مثال 1", None),
     ]
+    assert activities[f"{prefix}/ex1.q1"]["kind"] == "example"
 
 
 async def test_no_such_lesson(student: Student):

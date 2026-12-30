@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
+import { useSyncExternalStore } from "react"
 
 import {
   ApiError,
@@ -486,6 +487,36 @@ export function askForSolutions(ids: string[]) {
   return solutions.ask(ids)
 }
 
+/** The solutions shown since this tab was opened: turning back finds them so. */
+class Revealed {
+  private ids: ReadonlySet<string> = new Set()
+  private readonly watchers = new Set<() => void>()
+
+  add(ids: string[]) {
+    this.set(new Set([...this.ids, ...ids]))
+  }
+
+  clear() {
+    this.set(new Set())
+  }
+
+  /** As a hook, the ones shown now. */
+  use = () =>
+    useSyncExternalStore(
+      (watcher) => {
+        this.watchers.add(watcher)
+        return () => this.watchers.delete(watcher)
+      },
+      () => this.ids,
+    )
+
+  private set(ids: ReadonlySet<string>) {
+    this.ids = ids
+    for (const watcher of this.watchers) watcher()
+  }
+}
+export const revealed = new Revealed()
+
 const settled = (kept: Iterable<{ outbox: Outbox }>) =>
   Promise.all([...kept].map(({ outbox }) => outbox.settled()))
 
@@ -527,6 +558,7 @@ export function forgetWork() {
   }
   solutions.outbox.close()
   solutions = new ShownSolutions()
+  revealed.clear()
 }
 
 const kept = () => [

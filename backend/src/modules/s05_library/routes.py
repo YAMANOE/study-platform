@@ -13,7 +13,7 @@ from ..s04_entitlements.access import require_feature
 from ..s09_exams.access import RunningExamDep, no_exam_running
 from . import explanation, service, trial, versions
 from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
-from .schemas import BookList, ExplanationRead, LessonList, PageRead, PreparedPageList
+from .schemas import BookContents, BookList, ExplanationRead, LessonList, PageRead, PreparedPageList
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 NO_BOOK: dict[int | str, dict[str, Any]] = {404: {"description": "No such book"}}
@@ -63,6 +63,16 @@ async def list_books(db: AsyncSessionDep) -> BookList:
 async def list_lessons(book_id: BookIdDep, db: AsyncSessionDep) -> LessonList:
     """The lessons the prepared pages name."""
     return await service.list_lessons(db, book_id)
+
+
+@router.get("/books/{book_id}/contents", summary="Read a book's own contents pages", responses=NO_BOOK)
+async def read_contents(book_id: BookIdDep, request: Request, db: AsyncSessionDep) -> BookContents:
+    """Every printed line of them, with its place on the page and the sheet it opens. The pictures have the page's guards."""
+
+    def image_url_of(page: int) -> str:
+        return str(request.app.url_path_for("read_page_image", book_id=book_id, page=page))
+
+    return await service.read_contents(db, book_id, image_url_of)
 
 
 @router.get("/books/{book_id}/pages", summary="List a book's prepared pages", responses=NO_BOOK)

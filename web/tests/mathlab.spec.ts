@@ -623,11 +623,11 @@ test("inside the book page: a new sheet and the one before, just written", async
     [0.4, 0.6],
   ] as At[]
 
-  await open("MathLab، أتدرّب، السؤال a")
+  await open("MathLab، أتدرّب، الفرع a")
   await draw("mouse", line([0.2, 0.2], [0.6, 0.2]))
   // Nothing here waits for the autosave: what is on the paper goes with it.
   await open("إغلاق")
-  await open("فيديو الشرح، أتدرّب، السؤال a")
+  await open("فيديو الشرح، أتدرّب، الفرع a")
   await open("حلّ لحالك")
   await expect(page.getByText(/^ورقة جديدة/)).toBeVisible()
   await expect(ink(page)).toBeVisible()

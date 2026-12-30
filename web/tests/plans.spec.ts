@@ -35,13 +35,15 @@ async function check(page: Page, name: string) {
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
     for (const node of document.querySelectorAll("a, button, input, summary")) {
+      // On the page itself the sizes are those the design measured (D257).
+      if (node.closest("[data-leaf=wide], [data-leaf=whole]")) continue
       const { width, height } = node.getBoundingClientRect()
       if (width > 0 && (height < 44 || width < 44))
         found.push(`small target ${width}x${height}: ${node.outerHTML}`)
     }
     for (const node of document.querySelectorAll("body *"))
       if (
-        !node.closest(".katex") &&
+        !node.closest(".katex, [data-watermark]") &&
         Number.parseFloat(getComputedStyle(node).fontSize) < 14
       )
         found.push(`text under 14px: ${node.outerHTML}`)
@@ -79,14 +81,14 @@ test("without consent or a plan the trial lesson works to its end", async ({
   await page.goto("/subjects")
   await page.locator("[data-book=TEST_SE1]").click()
   await expect(page).toHaveURL(TRIAL)
-  await expect(page.getByRole("img", { name: /^صفحة 11 من/ })).toBeVisible()
+  await expect(page.getByRole("img", { name: /^صفحة 11 من/ })).toBeAttached()
 
   await press(page, "فيديو الشرح، مثال 2")
   await expect(screen(page).getByRole("slider")).toBeVisible()
   await screen(page).getByRole("button", { name: "إغلاق" }).click()
 
   await page.goto("/book/TEST_SE1/3?open=pr1.q1")
-  await press(page, "التلميح")
+  await press(page, "التلميح الأول")
   await expect(page.locator("[data-hint]")).toHaveCount(1)
   const told = page.waitForResponse("**/practice/solutions/opened")
   await press(page, "إظهار الحل")
@@ -128,7 +130,7 @@ test("another lesson is locked: marked in the index, and said on its page", asyn
   await expect(page).toHaveURL(OTHER)
   await expect(heading(page, "درس «درس تالٍ» مقفل")).toBeVisible()
   await expectLocked(page, "consent_required", NEEDS_CONSENT)
-  await expect(page.locator("[data-stage]")).toHaveCount(0)
+  await expect(page.locator("[data-leaf]")).toHaveCount(0)
   await check(page, "locked-consent")
 
   // Its end page, and the other book of the subject, say the same.
@@ -140,7 +142,7 @@ test("another lesson is locked: marked in the index, and said on its page", asyn
 
   await page.getByRole("link", { name: "افتح الدرس التجريبي" }).click()
   await expect(page).toHaveURL(TRIAL)
-  await expect(page.locator("[data-stage]")).toBeVisible()
+  await expect(page.locator("[data-leaf]")).toBeVisible()
 })
 
 test("a page that is not there is missing, and not locked", async ({
@@ -215,7 +217,7 @@ test("a guardian agrees by the link, then a plan opens the lesson, then the cons
 
   await grant(page, "basic")
   await page.goto(OTHER)
-  await expect(page.locator("[data-stage]")).toBeVisible()
+  await expect(page.locator("[data-leaf]")).toBeVisible()
 
   await guardian.goto(withdrawal)
   await check(guardian, "guardian-withdraw")
@@ -237,7 +239,7 @@ test("a guardian agrees by the link, then a plan opens the lesson, then the cons
   )
   await check(page, "plan-no-consent")
   await page.goto(TRIAL)
-  await expect(page.locator("[data-stage]")).toBeVisible()
+  await expect(page.locator("[data-leaf]")).toBeVisible()
 })
 
 test("a student of 18 agrees alone with the birth date, and can withdraw", async ({
@@ -271,7 +273,7 @@ test("a student of 18 agrees alone with the birth date, and can withdraw", async
   await expect(page.locator("[data-consent=self]")).toContainText("وافقت بنفسك")
   // Opened from here, with nothing kept from before the consent.
   await page.goto(OTHER)
-  await expect(page.locator("[data-stage]")).toBeVisible()
+  await expect(page.locator("[data-leaf]")).toBeVisible()
 
   await page.goto("/plan/consent")
   await press(page, "اسحب الموافقة")
@@ -362,7 +364,7 @@ test("a plan that ends on an open page locks what is new and saves what is there
   await expect(note).toHaveText("محفوظ")
   await screen(page).getByRole("button", { name: "إغلاق" }).click()
 
-  await page.locator("[data-open=video]").click()
+  await page.locator("[data-open=video]").first().click()
   await expect(
     screen(page).getByRole("heading", { name: "هذا الشرح مقفل" }),
   ).toBeVisible()
@@ -440,7 +442,7 @@ for (const [code, message, next] of [
     await subscribe(page)
     await refuse("**/practice/hints/open")
     await page.goto("/book/TEST_SE1/3?open=pr1.q1")
-    await press(page, "التلميح")
+    await press(page, "التلميح الأول")
     const panel = page.locator("[data-panel]")
     await expect(panel.locator("[data-locked]")).toContainText(message)
     await expect(panel.getByRole("link", { name: "افتح باقتي" })).toBeVisible()

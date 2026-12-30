@@ -5,6 +5,7 @@
 @import "@fontsource/ibm-plex-sans-arabic/700.css";
 @import "katex/dist/katex.min.css";
 @import "./styles/entry.css";
+@import "./styles/app-system.css";
 
 /*
  * «سماء» design tokens. Source: docs/DESIGN.md.
