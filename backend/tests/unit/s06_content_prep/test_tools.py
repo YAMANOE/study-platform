@@ -96,3 +96,34 @@ def test_answers_and_book_checks_run(tmp_path: Path) -> None:
 def test_nothing_is_written_into_the_repository() -> None:
     done = _run("compile_notes", "BOOK", 7, "--work", REPO / "data")
     assert done.returncode != 0 and "refusing" in done.stderr
+
+
+def test_intake_takes_a_whole_book_once_and_reports_it(tmp_path: Path) -> None:
+    pytest.importorskip("pypdfium2")
+    pytest.importorskip("pdfplumber")
+    from .pdf_fixture import make_pdf  # noqa: PLC0415
+
+    pdf = make_pdf(tmp_path / "PH12_SE1.pdf", watermark=True)
+    before = pdf.read_bytes()
+    work = tmp_path / "in"
+    first = _run("intake_book", pdf, "--work", work)
+    assert first.returncode == 0, first.stderr
+    report = json.loads((work / "intake.json").read_text(encoding="utf-8"))
+    assert report["book"] == {**report["book"], "id": "PH12_SE1", "title": "الفيزياء", "kind": "student_book", "grade": 12}
+    assert (report["sheets"], report["drawn_now"], report["stamp"]["sheets"], report["to_fill_in"]) == (1, 1, 1, [])
+    assert (work / "pages" / "PH12_SE1-p001.png").is_file() and (work / "raw" / "PH12_SE1-p001.json").is_file()
+    assert pdf.read_bytes() == before
+    again = _run("intake_book", pdf, "--work", work)
+    assert json.loads((work / "intake.json").read_text(encoding="utf-8"))["drawn_now"] == 0, again.stderr
+
+
+def test_intake_says_what_a_file_name_does_not_give(tmp_path: Path) -> None:
+    pytest.importorskip("pypdfium2")
+    pytest.importorskip("pdfplumber")
+    from .pdf_fixture import make_pdf  # noqa: PLC0415
+
+    done = _run("intake_book", make_pdf(tmp_path / "newbook.pdf"), "--work", tmp_path / "in")
+    assert done.returncode == 0, done.stderr
+    report = json.loads((tmp_path / "in" / "intake.json").read_text(encoding="utf-8"))
+    assert set(report["to_fill_in"]) == {"title", "kind", "grade", "semester"}
+    assert "does not give" in done.stdout

@@ -36,6 +36,7 @@ the sizes of units for `check_answers.py`, and `numpy` (BSD-3-Clause) groups the
 
 | Stage | Command | Writes |
 |---|---|---|
+| 0. Intake of a whole new book | `python tools/intake_book.py BOOK.pdf` (same for every book; a sheet already done is skipped) | `intake/BOOK/pages/*.png` without the draft stamp, `intake/BOOK/raw/*.json`, `intake/BOOK/intake.json` (sheets, stamp, missing page numbers, hidden text, sheets with no text, the book's entry from its file name) |
 | 1. Raw extraction | `python tools/extract_pages.py BOOK.pdf --pages 103-120` (`--no-images`: raw files only) | `pages/*.png`, `raw/*.json` |
 | Look at the raw lines | `python tools/list_segments.py BOOK 104` | nothing |
 | Pictures again, without the draft stamp | `python tools/redraw_pictures.py BOOK.pdf [--pages 103-120] [--keep-stamp]` (without `--pages`: the pictures already there) | `pages/*.png` only |
