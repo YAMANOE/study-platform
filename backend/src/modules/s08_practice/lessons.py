@@ -3,12 +3,14 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import func, or_, select, union
+from sqlalchemy import ColumnElement, Select, func, or_, select, union
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from ..common.operations import OperationResult, run_once
 from ..s05_library.explanation import read_explanation, start_of_activity
@@ -111,20 +113,7 @@ async def read_lesson_work(db: AsyncSession, student_id: uuid.UUID, book_id: str
     ):
         helped[row.activity_id].add(row.help)
 
-    written = set(
-        await db.scalars(
-            select(Sheet.activity_id).where(
-                Sheet.student_id == student_id,
-                Sheet.activity_id.in_(ids),
-                or_(
-                    func.jsonb_array_length(Sheet.content["strokes"]) > 0,
-                    func.jsonb_array_length(Sheet.content["typed"]) > 0,
-                    # Only work is ever put away, never a clean sheet.
-                    select(ArchivedSheet.id).where(ArchivedSheet.sheet_id == Sheet.id).exists(),
-                ),
-            )
-        )
-    )
+    written = set(await db.scalars(_written_by(student_id).where(Sheet.activity_id.in_(ids))))
     watched = await _explanations(db, student_id, ids)
 
     return LessonWork(
@@ -140,6 +129,62 @@ async def read_lesson_work(db: AsyncSession, student_id: uuid.UUID, book_id: str
             )
             for activity in activities
         ],
+    )
+
+
+def _written_by(student_id: uuid.UUID) -> Select[tuple[str]]:
+    """The activities with work of the student's on their sheet, or on one put away."""
+    return select(Sheet.activity_id).where(
+        Sheet.student_id == student_id,
+        or_(
+            func.jsonb_array_length(Sheet.content["strokes"]) > 0,
+            func.jsonb_array_length(Sheet.content["typed"]) > 0,
+            # Only work is ever put away, never a clean sheet.
+            select(ArchivedSheet.id).where(ArchivedSheet.sheet_id == Sheet.id).exists(),
+        ),
+    )
+
+
+async def written_activities(db: AsyncSession, student_id: uuid.UUID) -> set[str]:
+    """Every activity of any book the student wrote on."""
+    return set(await db.scalars(_written_by(student_id)))
+
+
+@dataclass(frozen=True)
+class BookWork:
+    """What a student did on the activities of one book, by activity id."""
+
+    written: frozenset[str]
+    hints: frozenset[str]
+    solutions: frozenset[str]
+    explained: frozenset[str]
+    """An explanation was opened, to the end or not."""
+
+
+async def read_book_work(db: AsyncSession, student_id: uuid.UUID, book_id: str) -> BookWork:
+    """A question of the platform's bank is kept under an id of the book's pages too: the caller knows the book's own."""
+
+    def in_book(column: InstrumentedAttribute[str]) -> ColumnElement[bool]:
+        return column.startswith(f"{book_id}/", autoescape=True)
+
+    written = await db.scalars(_written_by(student_id).where(in_book(Sheet.activity_id)))
+    opened = await db.execute(
+        select(HelpOpening.activity_id, HelpOpening.help).where(
+            HelpOpening.student_id == student_id, in_book(HelpOpening.activity_id)
+        )
+    )
+    openings = opened.tuples().all()
+    explained = await db.scalars(
+        select(ExplanationPosition.activity_id).where(
+            ExplanationPosition.student_id == student_id, in_book(ExplanationPosition.activity_id)
+        )
+    )
+
+    return BookWork(
+        written=frozenset(written),
+        hints=frozenset(activity_id for activity_id, what in openings if what != "solution"),
+        solutions=frozenset(activity_id for activity_id, what in openings if what == "solution"),
+        explained=frozenset(explained),
     )
 
 

@@ -157,6 +157,7 @@ class BankAttempt(Base):
         CheckConstraint("asked_as IN ('practice', 'similar')", name="asked_as"),
         CheckConstraint("tries >= 0 AND (tries = 0) = (first_option IS NULL)", name="tries"),
         CheckConstraint("(first_option IS NULL) = (first_correct IS NULL)", name="first"),
+        CheckConstraint("first_answered_at IS NULL OR first_option IS NOT NULL", name="first_answered_at"),
         CheckConstraint("(first_option IS NULL) = (last_option IS NULL)", name="last"),
         CheckConstraint("solved_at IS NULL OR tries > 0", name="solved"),
         CheckConstraint("finished_at IS NOT NULL OR (solved_at IS NULL AND solution_opened_at IS NULL)", name="finished"),
@@ -182,6 +183,8 @@ class BankAttempt(Base):
     first_correct: Mapped[bool | None] = mapped_column(default=None)
     first_with_hints: Mapped[int] = mapped_column(default=0)
     """How many hints were open at the first answer."""
+    first_answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    """The day the question counts on. Null for an answer from before 0019 whose event is gone, and then it counts on none."""
     last_option: Mapped[str | None] = mapped_column(String(1), default=None)
     solved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     solved_with_hints: Mapped[int | None] = mapped_column(default=None)

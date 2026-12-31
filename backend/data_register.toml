@@ -1104,11 +1104,11 @@ withdraw = "open (D246, D210): withdrawing consent locks the student's work, and
 
 [table."s08_practice.bank_attempt"]
 domain = "التعلّم"
-purpose = "Each time a student was given a question of the platform's bank: which version, the first answer, whether it was right, how many tries, and what help was open (D241). It decides what they are given next, and no question comes twice as new (D72)."
+purpose = "Each time a student was given a question of the platform's bank: which version, the first answer, when it was given and whether it was right, how many tries, and what help was open (D241). It decides what they are given next, and no question comes twice as new (D72)."
 purpose_class = "تعلّم وتقييم"
-other_uses = "none"
+other_uses = "Counted by day, subject and lesson on the student's own home and practice page."
 owner = "s08_practice"
-readers = "The student sees their own. S11 asks for it by its id."
+readers = "The student sees their own. S11 asks for it by its id, and for the student's counts by day and lesson."
 writers = "The student, on the device they study on."
 source = "What the student chose."
 relations = ["s01_identity.student", "s06_content_prep.generated_question_version", "s08_practice.help_opening"]
@@ -1965,6 +1965,28 @@ outage = "يسمح ببديل"
 keep = "open (D210): layouts whose page is no longer used stay"
 delete = "May be deleted at any time and made again."
 withdraw = "open (D210): taking content back from students is S07's decision, and no step is designed or built"
+
+[store."library.covers"]
+where = "LIBRARY_STORAGE_DIR/covers, one WebP named by the id of the book"
+domain = "إنتاج المحتوى"
+purpose = "The official cover of each book, for «موادي» and the home. A book whose pages are not loaded may have one."
+purpose_class = "محتوى منشور"
+other_uses = "none"
+owner = "s05_library"
+readers = "Every signed-in student, through S05's route. No other address serves the folder."
+writers = "Only the command src.modules.s05_library.covers, run by hand."
+source = "The folder of covers the owner gives."
+relations = ["s05_library.book_edition"]
+nature = "أصلية"
+version = "none: the last one stored takes the place of the one before, and its ETag is the hash of its bytes"
+correction = "The command, with another file for the same book."
+sensitivity = "مقيّد بحق وصول"
+loss = "يمكن إعادة بنائه"
+rebuilt_from = "The owner's folder of covers, stored again with the same command"
+outage = "يسمح ببديل"
+keep = "open (D210): no end is named"
+delete = "open (D210, D243): what to delete when a licence ends is not decided"
+withdraw = "open (D210): taking content back from students is S07's decision, and no step is designed or built. Removing the file takes the cover away at once"
 
 [store."library.books"]
 where = "Outside the platform: the folder of books and the loader's input files on the computer that runs the loader"
