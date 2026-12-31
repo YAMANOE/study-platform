@@ -8,6 +8,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 
+import { AccountPage } from "@/components/app/frame"
 import { FormError } from "@/components/auth-screen"
 import { Arrow } from "@/components/book/arrow"
 import { ConsentText, LinkToKeep } from "@/components/consent"
@@ -64,19 +65,9 @@ function ConsentPage() {
   // agreed meanwhile.
   const { data } = useSuspenseQuery(consentQuery)
   return (
-    <div className="flex w-full max-w-140 flex-col gap-5 lg:mx-auto">
-      <div className="flex items-center gap-1">
-        <Link
-          to="/plan"
-          aria-label="رجوع"
-          className="-ms-2.5 grid size-11 flex-none place-items-center rounded-chip"
-        >
-          <Arrow d="M4 12h16M14 6l6 6-6 6" />
-        </Link>
-        <h1 className="text-title">الموافقة</h1>
-      </div>
+    <AccountPage title="الموافقة" back="/plan">
       {data.in_force ? <InForce status={data} /> : <Missing status={data} />}
-    </div>
+    </AccountPage>
   )
 }
 

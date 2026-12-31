@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_student/left/$bookId")({
       queryClient.fetchQuery(placesQuery),
     ])
     const found = placesIn(places, books).find(({ book }) => book.id === bookId)
-    if (!found) throw redirect({ to: "/" })
+    if (!found) throw redirect({ to: "/today" })
     await Promise.all([
       queryClient.ensureQueryData(lessonsQuery(bookId)),
       // Closed for some, which is said in its place.
@@ -75,7 +75,7 @@ function Left({ place, book }: ReturnType<typeof placesIn>[number]) {
     <>
       <Title
         back={
-          <Link to="/" aria-label="ارجع إلى خطتي" className="app-square">
+          <Link to="/today" aria-label="ارجع إلى خطتي" className="app-square">
             <Icon name="back" size={24} />
           </Link>
         }

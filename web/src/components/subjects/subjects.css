@@ -16,7 +16,7 @@
     align-items: center;
     gap: 16px;
     width: 100%;
-    max-width: 1280px;
+    max-width: 1368px;
     margin-inline: auto;
     padding-inline: var(--m);
     & > .app-title {
@@ -47,7 +47,7 @@
     margin-inline-start: auto;
     padding-inline: 16px;
     border-radius: var(--key-r);
-    background: #ffffff;
+    background: var(--face);
     font-weight: 600;
     transition: background-color var(--fast);
     & .app-icon {
@@ -134,7 +134,7 @@
       outline: 1px solid var(--subject-edge);
     }
     &:active {
-      background: #ffffff;
+      background: var(--face);
     }
     &:focus-visible {
       outline: 2px solid var(--ink);
@@ -196,7 +196,7 @@
   }
   .sj-head-new {
     border-bottom: 1px solid var(--line);
-    background: #ffffff;
+    background: var(--face);
     color: var(--ink);
   }
   .sj-stop {
@@ -314,7 +314,7 @@
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--face);
     transition: border-color var(--fast);
     & > img {
       display: block;
@@ -394,7 +394,7 @@
       display: grid;
       align-items: center;
       border: 1px solid var(--line);
-      background: #ffffff;
+      background: var(--face);
     }
     a:hover > &:not(:has(img)) {
       background: var(--tint);
@@ -405,7 +405,7 @@
       stroke-width: 3;
     }
     & .sj-ink-b {
-      fill: #ffffff;
+      fill: var(--face);
       stroke: var(--edge);
       stroke-width: 2;
     }
@@ -420,7 +420,7 @@
       stroke: none;
     }
     & .sj-ink-o {
-      fill: #ffffff;
+      fill: var(--face);
       stroke-width: 2;
     }
   }
@@ -435,7 +435,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 4px;
-    color: #26795f;
+    color: var(--good);
   }
 
   /* ---- the summary: each rule beside the page it comes from ---- */
@@ -477,7 +477,7 @@
   }
 
   /* ---- «اختبر نفسك»: the assistant stays out of it (D128) ---- */
-  .app-root:has(.sj-test) > .app-helper {
+  .app-root:has(.sj-test) > .fr-ask {
     display: none;
   }
   .sj-how {

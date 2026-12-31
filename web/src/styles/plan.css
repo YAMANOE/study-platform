@@ -32,7 +32,7 @@
     padding-inline: 8px;
     border-radius: 8px;
     background: var(--ink);
-    color: #ffffff;
+    color: var(--face);
     font-size: 14px;
     line-height: 20px;
     font-weight: 600;
@@ -179,10 +179,10 @@
     height: 16px;
     border: 2px solid var(--subject-edge);
     border-radius: 8px;
-    color: #ffffff;
+    color: var(--face);
   }
   .pl-mark-none {
-    border: 1px solid #83838f;
+    border: 1px solid var(--control);
   }
   .pl-mark-full {
     background: var(--subject-edge);
@@ -430,7 +430,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    color: #26795f;
+    color: var(--good);
     font-weight: 600;
   }
 
@@ -457,7 +457,7 @@
       padding: 0 12px 0 32px;
       border: 1px solid var(--line);
       border-radius: 8px;
-      background: #ffffff;
+      background: var(--face);
       text-overflow: ellipsis;
       appearance: none;
       cursor: pointer;
@@ -498,7 +498,7 @@
   .pl-card-done {
     border: 1px solid var(--line);
     border-inline-start: 4px solid var(--subject-edge);
-    background: #ffffff;
+    background: var(--face);
     color: var(--ink);
     & > :nth-child(3) {
       color: var(--soft);
@@ -530,7 +530,7 @@
         background: var(--tint);
       }
       &[data-state="correct"] {
-        border: 2px solid #26795f;
+        border: 2px solid var(--good);
       }
     }
   }
@@ -572,9 +572,9 @@
     min-height: 80px;
     margin-block: 8px;
     padding: 12px;
-    border: 1px solid #83838f;
+    border: 1px solid var(--control);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--face);
     resize: vertical;
     &::placeholder {
       color: var(--soft);

@@ -157,7 +157,7 @@ export function PlanScreen({
       tool={
         <nav aria-label="العرض" className="app-two">
           <Link
-            to="/"
+            to="/today"
             search={{}}
             activeOptions={{ exact: true, includeSearch: false }}
           >
@@ -565,7 +565,7 @@ function Strip({ start, today }: { start: Date; today: Date }) {
         return (
           <Link
             key={name}
-            to="/"
+            to="/today"
             search={now ? {} : { day: dayKey(at) }}
             data-day={dayKey(at)}
             // The router marks the day on the screen, or none in a week.

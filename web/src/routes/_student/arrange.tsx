@@ -80,7 +80,7 @@ function Arrange() {
     <>
       <Title
         back={
-          <Link to="/" aria-label="ارجع إلى خطتي" className="app-square">
+          <Link to="/today" aria-label="ارجع إلى خطتي" className="app-square">
             <Icon name="back" size={24} />
           </Link>
         }
@@ -181,9 +181,9 @@ function Times() {
   const save = useOperation(async () => {
     await putPlanSettings(asked, operationId(asked))
     tell("حُفظت أوقاتك.")
-    await finish("/")
+    await finish("/today")
   })
-  const finish = async (to: "/" | "/week") => {
+  const finish = async (to: "/today" | "/week") => {
     await planChanged(queryClient)
     forgetPreviews(queryClient)
     await navigate({ to })

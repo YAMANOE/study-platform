@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import { ExamScreen } from "@/components/exam/paper"
 import { ExamKeeper } from "@/lib/exam"
 import { forgetHelp } from "@/lib/library"
+import { useInside } from "@/lib/look"
 import { meQuery } from "@/lib/student"
 
 /**
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/exam/$attemptId")({
 })
 
 function ExamPage() {
+  useInside()
   const { attemptId } = Route.useParams()
   return <Sitting key={attemptId} attemptId={attemptId} />
 }

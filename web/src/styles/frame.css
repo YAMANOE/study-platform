@@ -1,0 +1,592 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * The frame of every signed-in screen, after the approved board J99: the deep
+ * blue panel at the right with its drifting lines, the bar of a phone, the
+ * settings, and the round key of the assistant. Its classes begin with `fr-`.
+ */
+@layer components {
+  .app-root {
+    --panel-a: #0f57b8;
+    --panel-b: #072b5e;
+    --panel-text: #dcebfe;
+    --panel-on: #ffffff;
+    --panel-on-text: #0c4a9c;
+    --tip: #1f1e24;
+    --tip-text: #ffffff;
+    --sh: 0 1px 2px rgb(7 43 94 / 0.05), 0 6px 20px rgb(7 43 94 / 0.06);
+    --sh-high: 0 2px 4px rgb(7 43 94 / 0.06), 0 14px 32px rgb(7 43 94 / 0.13);
+  }
+  :root[data-theme="dark"] .app-root {
+    --panel-a: #12428a;
+    --panel-b: #0a2a5c;
+    --panel-on: #edf3fc;
+    --panel-on-text: #0b2a5c;
+    --tip: #edf3fc;
+    --tip-text: #0b1a33;
+    --sh: none;
+    --sh-high: 0 14px 32px rgb(0 0 0 / 0.35);
+  }
+
+  .fr-root {
+    --side: 232px;
+    padding-inline-start: var(--side);
+    &[data-panel="folded"] {
+      --side: 72px;
+    }
+    &[data-moves] {
+      transition: padding 200ms linear;
+    }
+  }
+  .app-sheet {
+    box-shadow: var(--sh);
+  }
+
+  /* ---- the panel ---- */
+  .fr-side {
+    position: fixed;
+    z-index: 7;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: flex;
+    flex-direction: column;
+    width: 232px;
+    padding: 84px 12px 12px;
+    background: linear-gradient(180deg, var(--panel-a), var(--panel-b));
+    color: var(--panel-text);
+    [data-moves] > & {
+      transition: width 200ms linear;
+    }
+    [data-panel="folded"] > & {
+      width: 72px;
+    }
+    .app-root & :focus-visible {
+      outline-color: #ffffff;
+    }
+  }
+  .fr-waves {
+    position: absolute;
+    inset: auto 0 104px;
+    height: 250px;
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      transparent,
+      #000000 35%,
+      #000000 70%,
+      transparent
+    );
+    mask-image: linear-gradient(
+      180deg,
+      transparent,
+      #000000 35%,
+      #000000 70%,
+      transparent
+    );
+    & > svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      max-width: none;
+      fill: none;
+      stroke: #8fc0ff;
+      stroke-width: 1;
+      opacity: 0.36;
+      will-change: transform;
+      animation: fr-wave-left 15s linear infinite;
+    }
+    & > svg + svg {
+      opacity: 0.24;
+      animation: fr-wave-right 24s linear infinite;
+    }
+    /* They rest while nobody sees them. */
+    [data-away] & > svg {
+      animation-play-state: paused;
+    }
+  }
+  .fr-places {
+    position: relative;
+    display: grid;
+    gap: 4px;
+  }
+  .fr-place {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 44px;
+    padding-inline: 14px;
+    border-radius: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color 120ms,
+      color 120ms;
+    & > .app-icon {
+      stroke-width: 1.75;
+    }
+    .fr-side &:hover {
+      background: rgb(220 235 254 / 0.14);
+      color: #ffffff;
+    }
+    .fr-side &[aria-current] {
+      background: var(--panel-on);
+      box-shadow: 0 4px 14px rgb(4 24 56 / 0.22);
+      color: var(--panel-on-text);
+      font-weight: 600;
+    }
+    &[aria-current] > .app-icon {
+      stroke-width: 2.1;
+    }
+  }
+  /*
+   * The handle on the seam: 28 to the eye, half on the panel and half in the
+   * gutter of the page, at the height of the page's name. 44 to the hand.
+   */
+  .fr-handle {
+    position: absolute;
+    z-index: 2;
+    top: 18px;
+    left: -14px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--face);
+    box-shadow: 0 2px 8px rgb(7 43 94 / 0.18);
+    color: var(--soft);
+    touch-action: manipulation;
+    transition:
+      background-color 120ms,
+      color 120ms;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -9px;
+    }
+    &:hover {
+      background: var(--tint);
+      color: var(--link);
+    }
+    .app-root &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px var(--face);
+    }
+    & > .app-icon {
+      stroke-width: 2.1;
+      [data-moves] & {
+        transition: transform 200ms;
+      }
+      [data-panel="folded"] & {
+        transform: scaleX(-1);
+      }
+    }
+  }
+  .fr-foot {
+    position: relative;
+    margin-top: auto;
+    padding: 12px 6px 6px;
+    border-radius: 16px;
+    background: rgb(220 235 254 / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(220 235 254 / 0.1);
+    [data-panel="folded"] & {
+      padding: 8px 2px 2px;
+    }
+  }
+  .fr-me {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-inline: 6px;
+    white-space: nowrap;
+    & > span:last-child {
+      display: grid;
+      min-width: 0;
+    }
+    & b {
+      overflow: hidden;
+      font-weight: 600;
+      text-overflow: ellipsis;
+    }
+    & small {
+      font-size: 14px;
+      line-height: 20px;
+    }
+    [data-panel="folded"] & {
+      justify-content: center;
+      padding: 0;
+      & > span:last-child {
+        display: none;
+      }
+    }
+  }
+  .fr-initial {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background: var(--panel-on);
+    color: var(--panel-on-text);
+    font-weight: 700;
+  }
+  .fr-keys {
+    display: flex;
+    gap: 4px;
+    margin-top: 10px;
+    padding-top: 6px;
+    border-top: 1px solid rgb(220 235 254 / 0.16);
+    & > .fr-place:first-child {
+      flex: 1;
+    }
+    & > .fr-theme {
+      justify-content: center;
+      width: 44px;
+      padding: 0;
+    }
+    [data-panel="folded"] & {
+      flex-direction: column;
+      align-items: center;
+      & > .fr-place {
+        flex: none;
+        justify-content: center;
+        width: 44px;
+        padding: 0;
+      }
+    }
+  }
+  /* The words come back when there is room for them. */
+  [data-panel="open"][data-turned] > .fr-side :is(.fr-name, .fr-me > span) {
+    animation: fr-fade 140ms 90ms backwards;
+  }
+  /* A name beside an icon that has no word: on hover and on focus. */
+  .fr-theme > .fr-name,
+  [data-panel="folded"] > .fr-side .fr-name {
+    position: absolute;
+    z-index: 3;
+    top: 50%;
+    inset-inline-start: calc(100% + 14px);
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--tip);
+    color: var(--tip-text);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    /* It leaves at once, so folding the panel never flashes it. */
+    translate: 0 -50%;
+    :is(:hover, :focus-visible) > & {
+      opacity: 1;
+      transition: opacity 120ms;
+    }
+  }
+  /* A window too low for all of it: the lines leave first. */
+  @media (max-height: 560px) {
+    .fr-waves {
+      display: none;
+    }
+  }
+
+  /* A narrower window: the panel is icons, and opens over the page. */
+  @media (max-width: 1120px) {
+    .fr-root {
+      --side: 72px;
+      &[data-panel="open"] > .fr-side {
+        box-shadow: 0 0 40px rgb(4 24 56 / 0.4);
+      }
+    }
+  }
+
+  /* ---- a phone ---- */
+  .fr-bar {
+    position: fixed;
+    z-index: 5;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: calc(64px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: linear-gradient(180deg, var(--panel-a), var(--panel-b));
+    color: var(--panel-text);
+    & > .fr-place {
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      height: 64px;
+      padding: 0;
+      border-radius: 0;
+      font-size: 14px;
+      line-height: 20px;
+      & > .app-icon {
+        box-sizing: content-box;
+        padding: 3px 14px;
+        border-radius: 13px;
+      }
+      &[aria-current] {
+        color: #ffffff;
+        font-weight: 600;
+        & > .app-icon {
+          background: var(--panel-on);
+          color: var(--panel-on-text);
+        }
+      }
+      .app-root &:focus-visible {
+        outline-color: #ffffff;
+        outline-offset: -3px;
+      }
+    }
+  }
+  /* The settings of a phone stand at the top corner, on the line of the name. */
+  .fr-gear {
+    position: absolute;
+    z-index: 3;
+    top: calc(16px + env(safe-area-inset-top));
+    left: 16px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    background: var(--face);
+    transition: background-color 120ms;
+    &:hover {
+      background: var(--tint);
+    }
+    /* A page of the book has its own thin line there. */
+    .app-root:has(.bk-bar) > & {
+      display: none;
+    }
+  }
+  @media (max-width: 860px) {
+    .fr-root,
+    .fr-root[data-panel="folded"] {
+      --side: 0px;
+      padding-top: env(safe-area-inset-top);
+    }
+    .fr-root .app-title {
+      padding-inline-end: calc(var(--m) + 52px);
+    }
+  }
+
+  /* ---- the assistant: a plain key. Its mark and its window are not decided ---- */
+  .fr-ask {
+    position: fixed;
+    z-index: 4;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    left: 16px;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 28px;
+    background: var(--key-main);
+    box-shadow: var(--sh-high);
+    color: var(--key-main-text);
+    transition: background-color 120ms;
+    &:hover {
+      background: var(--key-main-hover);
+    }
+    &:active {
+      background: var(--key-main-press);
+    }
+    @media (max-width: 860px) {
+      bottom: calc(76px + env(safe-area-inset-bottom));
+      left: 12px;
+    }
+  }
+
+  /* ---- the settings: a card in the middle, or at the foot of a phone ---- */
+  .fr-set {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 420px;
+    max-width: calc(100% - 32px);
+    max-height: calc(100dvh - 32px);
+    margin: 0;
+    padding: 20px 24px 16px;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 20px;
+    background: var(--face);
+    box-shadow: 0 24px 64px rgb(7 43 94 / 0.32);
+    color: var(--ink);
+    translate: -50% -50%;
+    &[open] {
+      animation: fr-pop 240ms var(--ease);
+    }
+    & header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      & > h2 {
+        font-size: 18px;
+        line-height: 28px;
+        font-weight: 600;
+      }
+      & > .app-square {
+        margin-inline-end: -12px;
+      }
+    }
+    & dl {
+      margin-top: 8px;
+      padding-block: 4px;
+      border-block: 1px solid var(--line);
+    }
+    & dd {
+      color: var(--soft);
+    }
+    & ul {
+      padding-top: 4px;
+    }
+    @media (max-width: 860px) {
+      top: auto;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      max-width: none;
+      padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+      border-radius: 20px 20px 0 0;
+      translate: none;
+      &[open] {
+        animation-name: fr-up;
+      }
+    }
+  }
+  .fr-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 52px;
+  }
+  .fr-line {
+    width: calc(100% + 24px);
+    margin-inline: -12px;
+    padding-inline: 12px;
+    border-radius: 10px;
+    font-weight: 500;
+    text-align: start;
+    transition: background-color 120ms;
+    & > span {
+      flex: 1;
+    }
+    & > .app-icon {
+      color: var(--soft);
+      stroke-width: 1.75;
+    }
+    &:hover {
+      background: var(--key-second);
+    }
+  }
+  /* What is behind a sheet or the settings: dimmed, and a little out of focus. */
+  .fr-over {
+    &::backdrop {
+      background: rgb(7 43 94 / 0.42);
+      -webkit-backdrop-filter: blur(3px);
+      backdrop-filter: blur(3px);
+      animation: fr-fade 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    & :focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    & :is(h1, h2):focus {
+      outline: none;
+    }
+  }
+
+  /* One of a few that stand together: the length of a chart, light or dark. */
+  .fr-seg {
+    display: flex;
+    flex: none;
+    width: fit-content;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--sky);
+    & > button {
+      position: relative;
+      height: 30px;
+      padding-inline: 12px;
+      border-radius: 7px;
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      transition:
+        background-color 120ms,
+        color 120ms;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -7px 0;
+      }
+      &:hover {
+        color: var(--ink);
+      }
+      &[aria-checked="true"] {
+        background: var(--chosen);
+        box-shadow: 0 1px 3px rgb(7 43 94 / 0.16);
+        color: var(--ink);
+        font-weight: 600;
+      }
+    }
+    @media (max-width: 860px) {
+      & > button {
+        height: 34px;
+        &::after {
+          inset: -5px 0;
+        }
+      }
+    }
+  }
+  .fr-seg-icons > button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 38px;
+    padding: 0;
+    &::after {
+      inset: -3px 0;
+    }
+    &[aria-checked="true"] {
+      color: var(--link);
+    }
+  }
+}
+
+@keyframes fr-wave-left {
+  to {
+    transform: translate3d(-240px, 0, 0);
+  }
+}
+@keyframes fr-wave-right {
+  from {
+    transform: translate3d(-320px, 0, 0);
+  }
+}
+@keyframes fr-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fr-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes fr-up {
+  from {
+    transform: translateY(100%);
+  }
+}

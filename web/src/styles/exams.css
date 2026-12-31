@@ -18,7 +18,7 @@
     padding-inline: 8px;
     border-radius: 8px;
     background: var(--ink);
-    color: #ffffff;
+    color: var(--face);
     font-size: 14px;
     line-height: 20px;
     font-weight: 600;
@@ -83,7 +83,7 @@
       padding: 0 12px 0 32px;
       border: 1px solid var(--line);
       border-radius: 8px;
-      background: #ffffff;
+      background: var(--face);
       appearance: none;
       cursor: pointer;
       transition: background-color var(--fast);
@@ -241,7 +241,7 @@
     height: 48px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--face);
     font-weight: 600;
     transition: background-color var(--fast);
     &:hover {
@@ -268,7 +268,7 @@
   .xm-outcome {
     color: var(--ink);
     [data-outcome="correct"] > & {
-      color: #26795f;
+      color: var(--good);
     }
   }
   .xm-legend {
@@ -349,7 +349,7 @@
     padding: 4px 12px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--face);
     text-align: start;
     transition:
       background-color var(--fast),
@@ -374,7 +374,7 @@
       background: var(--tint);
     }
     &.xm-right {
-      border: 2px solid #26795f;
+      border: 2px solid var(--good);
     }
   }
   .xm-letter {
@@ -411,7 +411,7 @@
     font-weight: 600;
     white-space: nowrap;
     .xm-right > & {
-      color: #26795f;
+      color: var(--good);
     }
   }
   .xm-saved {
@@ -419,7 +419,7 @@
     margin-top: 12px;
     color: var(--soft);
     &[data-saving="saved"] {
-      color: #26795f;
+      color: var(--good);
       font-weight: 600;
     }
   }
@@ -435,9 +435,9 @@
     gap: 16px;
   }
   .xm-ink {
-    border: 1px solid #83838f;
+    border: 1px solid var(--control);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--face);
     color: var(--link);
     cursor: crosshair;
   }
@@ -460,7 +460,7 @@
     padding: 8px 16px 16px;
     overflow-y: auto;
     border-radius: 16px;
-    background: #ffffff;
+    background: var(--face);
     box-shadow: var(--lift);
     animation: xm-rise 240ms var(--ease);
   }
@@ -522,7 +522,7 @@
       place-items: center;
       width: 32px;
       height: 32px;
-      border: 2px solid #83838f;
+      border: 2px solid var(--control);
       border-radius: 16px;
       font-style: normal;
       font-weight: 600;
@@ -546,7 +546,7 @@
     width: min(560px, calc(100% - 32px));
     padding: 16px;
     border-radius: 16px;
-    background: #ffffff;
+    background: var(--face);
     box-shadow: var(--lift);
     transform: translateX(-50%);
     animation: xm-up 240ms var(--ease);
@@ -581,9 +581,9 @@
       width: 100%;
       height: 48px;
       padding-inline: 12px;
-      border: 1px solid #83838f;
+      border: 1px solid var(--control);
       border-radius: 8px;
-      background: #ffffff;
+      background: var(--face);
     }
     & > .app-key {
       margin-top: 4px;
@@ -592,7 +592,7 @@
 
   /* the result */
   .xm-yes {
-    color: #26795f;
+    color: var(--good);
   }
   .xm-given-back {
     scroll-margin-top: 16px;
@@ -688,7 +688,7 @@
       justify-content: space-between;
       padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
       border-top: 1px solid var(--line);
-      background: #ffffff;
+      background: var(--face);
       & > .app-key-main {
         order: 2;
       }

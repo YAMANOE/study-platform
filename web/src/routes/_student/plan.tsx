@@ -1,6 +1,7 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 
+import { AccountPage } from "@/components/app/frame"
 import { Arrow } from "@/components/book/arrow"
 import { Button } from "@/components/ui/button"
 import type { Allowance, Feature, MyPlan } from "@/lib/api"
@@ -32,9 +33,8 @@ function PlanPage() {
   )
   const open = mine.features.filter((one) => one.open)
   return (
-    <div className="flex w-full max-w-160 flex-col gap-5 lg:mx-auto">
+    <AccountPage title="باقتي">
       <div className="flex flex-col gap-3">
-        <h1 className="text-title">باقتي</h1>
         <Period mine={mine} trial={trial} />
         <Consent consented={mine.consented} />
       </div>
@@ -50,7 +50,7 @@ function PlanPage() {
         </section>
       )}
       <Plans current={mine.current?.plan} />
-    </div>
+    </AccountPage>
   )
 }
 
