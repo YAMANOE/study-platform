@@ -2,6 +2,7 @@
 # Runs the whole platform on this machine with Docker, for development only. The guide is docs/run-local.md.
 #
 #   bash scripts/run-local.sh [start] [--data FOLDER] [--no-data]
+#   bash scripts/run-local.sh key [--model haiku|sonnet] | key --remove | ask ["QUESTION"]
 #   bash scripts/run-local.sh code | plan USERNAME [basic|plus|pro|none] | status | logs [SERVICE] | stop | reset [--yes]
 #
 # It has to work with macOS's own tools: bash 3.2 and BSD userland. So no arrays, no `timeout`, no `sed -i`, and every
@@ -22,6 +23,7 @@ MADE_ENV="no"
 
 # A value exported in the shell would win over .env, and these are common names.
 unset POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB SECRET_KEY TRUSTED_PROXY_HOPS DOCKER_DEFAULT_PLATFORM
+unset MODEL_ADAPTER MODEL_BASE_URL MODEL_API_KEY MODEL_NAME MODEL_INPUT_USD_PER_MILLION MODEL_OUTPUT_USD_PER_MILLION
 unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES
 
 say() { printf '%s\n' "$@"; }
@@ -438,6 +440,100 @@ plan() {
   say "" "Done. If the pages are still locked, the consent is missing. Open:" "  ${SITE}/plan/consent"
 }
 
+# The assistant's key --------------------------------------------------------------------------------------------------
+
+# Only the api service calls the model. The site's nginx looks the address of api up once, when it starts, so it is
+# started again after it.
+restart_api() {
+  step "Restarting the backend with the new setting. This takes up to a minute or two."
+  if ! dc up -d --no-deps api || ! dc restart web || ! wait_until_it_answers; then
+    die "PROBLEM: the backend did not start again." "FIX: run this:" "  bash scripts/run-local.sh"
+  fi
+}
+
+# Sets KEY_READ. The key is typed or pasted unseen: it is no argument of a command, so it is not in the shell's history
+# or the list of processes, and it is never printed.
+read_key() {
+  KEY_READ=""
+  if [ -t 0 ]; then trap 'stty echo; printf "\n" >&2; exit 130' INT TERM; fi
+  printf '%s' "Paste your Anthropic API key and press Enter (nothing will show on the screen): "
+  IFS= read -r -s KEY_READ || true
+  trap - INT TERM
+  printf '\n'
+  KEY_READ="$(printf '%s' "${KEY_READ}" | tr -d '[:space:]')"
+  case "${KEY_READ}" in
+    '') die "PROBLEM: nothing was pasted. Nothing was changed." \
+      "FIX: copy the key from https://platform.claude.com (API keys), then run the same command again." ;;
+    *[!A-Za-z0-9_-]*) die "PROBLEM: what was pasted has characters that no key has. Nothing was changed." \
+      "FIX: copy the key alone, without quotes or other words, then run the same command again." ;;
+    sk-ant-*) ;;
+    *) die "PROBLEM: this is not an Anthropic key: they begin with sk-ant-  Nothing was changed." \
+      "FIX: copy the key from https://platform.claude.com (API keys), then run the same command again." ;;
+  esac
+}
+
+key() {
+  local wanted="$1" name input output
+  set +x
+  need_running
+  need_development
+  if [ "${wanted}" = "remove" ]; then
+    put MODEL_ADAPTER none
+    put MODEL_API_KEY ""
+    put MODEL_NAME ""
+    put MODEL_INPUT_USD_PER_MILLION 0
+    put MODEL_OUTPUT_USD_PER_MILLION 0
+    restart_api
+    say "" "The key is removed from this computer, and the assistant is off." \
+      "The key itself still works at Anthropic. To end it, delete it at https://platform.claude.com (API keys)."
+    return 0
+  fi
+
+  # The name and its two prices go together. Where they come from: .env.example.
+  case "${wanted}" in
+    haiku) name="claude-haiku-5-5" input="0.10" output="0.50" ;;
+    sonnet) name="claude-sonnet-5-6" input="2.00" output="10.00" ;;
+    *) die "The model is one of: haiku (fast and cheap) or sonnet (larger, 20 times the price)." ;;
+  esac
+  if ! dc exec -T api python -c "import anthropic, scripts.model_check" </dev/null >/dev/null 2>&1; then
+    die "PROBLEM: the running platform is older than this command." "FIX: build the new one, then run the same command again:" \
+      "  bash scripts/run-local.sh"
+  fi
+  read_key
+  put MODEL_API_KEY "${KEY_READ}"
+  KEY_READ=""
+  put MODEL_BASE_URL ""
+  put MODEL_NAME "${name}"
+  put MODEL_INPUT_USD_PER_MILLION "${input}"
+  put MODEL_OUTPUT_USD_PER_MILLION "${output}"
+  put MODEL_ADAPTER anthropic
+  say "The key is saved in .env on this computer only."
+  restart_api
+
+  step "Asking Anthropic one tiny question, to see that the key works."
+  if ! dc exec -T -e LOG_LEVEL=ERROR api python -m scripts.model_check </dev/null; then
+    die "The key stays saved. To take it out:" "  bash scripts/run-local.sh key --remove"
+  fi
+  say "" "The assistant is on. To see a real answer now:" "  bash scripts/run-local.sh ask"
+}
+
+# One question to the assistant as demo12, at page 103 of the grade 12 maths book. Terminal on a Mac shows Arabic letters
+# reversed, so the answer is opened in TextEdit too.
+ask() {
+  local file
+  need_running
+  need_development
+  (umask 077 && mkdir -p "${TMPDIR:-/tmp}/study-platform")
+  file="${TMPDIR:-/tmp}/study-platform/assistant-answer.txt"
+  step "Asking the assistant as demo12, at page 103 of MT12_SE1. This is a real, paid question."
+  if ! (umask 077 && dc exec -T -e LOG_LEVEL=ERROR api python -m scripts.assistant_ask "$1" --student demo12 --book MT12_SE1 --page 103 </dev/null >"${file}"); then
+    die "The question was not answered. The reason is above."
+  fi
+  cat "${file}"
+  say "" "Saved in: ${file}"
+  if [ "$(uname -s)" = "Darwin" ]; then open -e "${file}" || true; fi
+}
+
 status() {
   need_docker
   env_or_blank
@@ -525,6 +621,10 @@ usage() {
     "  bash scripts/run-local.sh demo                 ready students to log in with (username and password are printed)" \
     "  bash scripts/run-local.sh code                 the last code for making an account" \
     "  bash scripts/run-local.sh plan USERNAME        open all pages for an account" \
+    "  bash scripts/run-local.sh key                  turn the assistant on with your Anthropic key (it asks for it)" \
+    "  bash scripts/run-local.sh key --model sonnet   the same, with the larger model (20 times the price)" \
+    "  bash scripts/run-local.sh key --remove         take the key out and turn the assistant off" \
+    "  bash scripts/run-local.sh ask \"QUESTION\"       ask the assistant one real question and see its answer" \
     "  bash scripts/run-local.sh status               what is running now" \
     "  bash scripts/run-local.sh logs                 the record of what happened (logs)" \
     "  bash scripts/run-local.sh stop                 stop, and delete nothing" \
@@ -567,6 +667,23 @@ case "${COMMAND}" in
   plan)
     set_addresses
     plan "${1:-}" "${2:-}"
+    ;;
+  key)
+    set_addresses
+    # What was typed is not repeated: it may be the key.
+    case "$#:${1:-}" in
+      0:) key haiku ;;
+      1:--remove) key remove ;;
+      1:--model=*) key "${1#--model=}" ;;
+      2:--model) key "$2" ;;
+      *) die "PROBLEM: this command takes no key and no other word after it." "FIX: write only this, and paste the key when it asks:" \
+        "  bash scripts/run-local.sh key" "If you wrote the key in the command, it is in your Terminal history now: delete it at" \
+        "https://platform.claude.com (API keys) and make a new one." ;;
+    esac
+    ;;
+  ask)
+    set_addresses
+    ask "${1:-}"
     ;;
   logs) logs "$@" ;;
   code | demo | status | stop | usage)

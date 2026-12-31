@@ -39,10 +39,12 @@ class Prompt:
 class ModelError(Exception):
     """The model gave no answer. ``kind`` is a stable name; the message never holds what was sent."""
 
-    def __init__(self, kind: str, *, temporary: bool) -> None:
+    def __init__(self, kind: str, *, temporary: bool, detail: str = "") -> None:
         super().__init__(kind)
         self.kind = kind
         self.temporary = temporary
+        self.detail = detail
+        """The provider's own words, for whoever sets the model up. Never logged: they may repeat what was sent."""
 
 
 class Model(Protocol):
@@ -50,6 +52,8 @@ class Model(Protocol):
     name: str
     input_usd_per_million: float
     output_usd_per_million: float
+    thinking_tokens: int
+    """What it may write before the answer and is paid for, beside the prompt's ``max_output_tokens``."""
 
     def answer(self, prompt: Prompt) -> AsyncIterator[Piece]:
         """The answer piece by piece.
@@ -67,4 +71,4 @@ def cost_micros(model: Model, usage: Usage) -> int:
 
 def most_micros(model: Model, prompt: Prompt) -> int:
     """The most a call may cost, before it is made: no tokenizer gives more than about one token for a character."""
-    return cost_micros(model, Usage(prompt.characters, prompt.max_output_tokens))
+    return cost_micros(model, Usage(prompt.characters, prompt.max_output_tokens + model.thinking_tokens))

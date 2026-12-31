@@ -133,6 +133,15 @@ An open question is `video.follow_up_question` of S04, from Plus. One reply is h
 
 ## 10. Setting up a model
 
+`MODEL_ADAPTER=anthropic` with `MODEL_API_KEY`, `MODEL_NAME` and both prices: Claude, through Anthropic's own Python library and its Messages stream. On the owner's machine `bash scripts/run-local.sh key` asks for the key and fills them; the ids and prices, with their source, are in `.env.example`.
+
+- The same prompt is sent as with the other adapter, and nothing beside it: no user id, no metadata, no tools. The rules go as `system`, apart from the turns.
+- The present models think before they write, and it counts as output. `MODEL_EFFORT` (`low`) says how much, and 3,000 tokens are allowed for it on top of the answer's 900. S12's estimate counts them.
+- The cost is counted from the tokens the stream reports. Where a call broke off, or was refused, before it told them, the estimate stands, so the ceilings err on the safe side.
+- `MODEL_FIRST_TEXT_SECONDS` runs until the first word, also while the model thinks.
+- What S12 writes down when there is no answer: `key_refused`, `no_credit`, `model_not_found`, `provider_busy` (429), `provider_overloaded` (529), `provider_error`, `timeout`, `connection_lost`, `empty_answer`, `unreadable_answer`, `http_<status>`. The student sees the 503 of section 3 for all of them.
+- `python -m scripts.model_check` makes one tiny call and says why it failed. `python -m scripts.assistant_ask "…"` asks one question as a demo student and prints the answer and all that was sent. Both for development only.
+
 `MODEL_ADAPTER=chat_completions` with `MODEL_BASE_URL`, `MODEL_API_KEY`, `MODEL_NAME` and both prices. The adapter speaks the Chat Completions stream that OpenAI documents and other providers also serve. With one value missing it answers 503 and the log names it. `fake` is for building screens and refuses to run in production.
 
 ## 11. Events

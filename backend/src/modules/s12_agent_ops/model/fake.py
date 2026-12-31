@@ -37,6 +37,7 @@ class FakeModel:
     name: str = "fake"
     input_usd_per_million: float = 1.0
     output_usd_per_million: float = 1.0
+    thinking_tokens: int = 0
 
     def will_say(self, *script: Script) -> None:
         self.script.extend(script)
