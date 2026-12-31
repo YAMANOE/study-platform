@@ -299,7 +299,7 @@ welcome() {
     "  ${API}/docs" \
     "" \
     "لإنشاء حساب:" \
-    "  1. افتح الموقع واضغط زر إنشاء الحساب." \
+    "  1. افتح الموقع واضغط «إنشاء حساب»." \
     "  2. اكتب بياناتك. رقم الهاتف لن تصله أي رسالة." \
     "  3. عندما يطلب الموقع الرمز، اكتب هنا في Terminal:" \
     "       bash scripts/run-local.sh code" \
@@ -355,7 +355,7 @@ plan() {
   need_development
   dc exec -T api python -m scripts.create_first_superuser >/dev/null 2>&1 ||
     die "المشكلة: لم أستطع صنع حساب الموظف المحلي الذي يعطي الباقة." "أعد التشغيل ثم جرّب مرة ثانية:" "  bash scripts/run-local.sh"
-  if ! dc exec -T api python -m scripts.grant_plan "${username}" "${wanted}" --by "$(env_value ADMIN_USERNAME)" --days 365; then
+  if ! dc exec -T -e LOG_LEVEL=ERROR api python -m scripts.grant_plan "${username}" "${wanted}" --by "$(env_value ADMIN_USERNAME)" --days 365; then
     die "لم تتغير الباقة. السبب مكتوب في السطر فوق." \
       "No student is called: اسم المستخدم غير صحيح." \
       "Refused: عنده باقة الآن. ألغها أولًا:" "  bash scripts/run-local.sh plan ${username} none"
