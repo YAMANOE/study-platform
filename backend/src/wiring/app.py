@@ -37,6 +37,7 @@ from ..modules.s09_exams.routes import router as exams_router
 from ..modules.s10_assistant.routes import router as assistant_router
 from ..modules.s11_progress.planner.routes import router as plan_router
 from ..modules.s11_progress.routes import router as progress_router
+from ..modules.s11_progress.summary.routes import router as summary_router
 
 # Study does not leave an exam under way without the password (D160).
 confirm_moves_when(has_running_exam)
@@ -64,6 +65,7 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(question_bank_router, "/question-bank", throttled=True),
     RouterMount(bank_practice_router, "/practice/bank", throttled=True),
     RouterMount(assistant_router, "/assistant", throttled=True),
+    RouterMount(summary_router, "/progress", throttled=True),
 )
 ROOT_ROUTERS: tuple[APIRouter, ...] = accounts_root_routers
 API_THROTTLE: tuple[Any, ...] = (Depends(api_rate_limit_dependency),)

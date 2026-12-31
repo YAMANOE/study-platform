@@ -109,3 +109,17 @@ def require_feature(key: str, *, trial_lesson: Callable[..., Any] = _never, afte
         await check_feature(db, caller.student.id, key, trial_lesson=in_trial, after_end=after_end)
 
     return Depends(dependency)
+
+
+def require_consent(key: str) -> Any:
+    """A dependency for what every student with consent has, whatever their plan or without one (D246).
+
+    ``key`` is the feature the refusal names.
+    """
+    feature = feature_of(key)
+
+    async def dependency(caller: CurrentStudentDep, db: AsyncSessionDep) -> None:
+        if not await has_consent(db, caller.student.id):
+            raise ConsentRequiredError(feature)
+
+    return Depends(dependency)

@@ -7,6 +7,7 @@ student reads of those stays in ``results``, behind its own checks.
 import hashlib
 import json
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
@@ -15,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Answer, Attempt, Exam, ExamKey, ExamPaper, Submission
+from .schemas import LessonRef
 
 
 @dataclass(frozen=True)
@@ -113,3 +115,21 @@ async def read_evidence(db: AsyncSession, attempt_id: uuid.UUID) -> AttemptEvide
         total_marks=sum(question["marks"] for question in paper),
         questions=tuple(questions),
     )
+
+
+async def lessons_asked(db: AsyncSession, attempt_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, dict[str, LessonRef]]:
+    """The lesson each question of these attempts is from, by question id, where the release said it.
+
+    Only submitted ones answer: which lesson a question is from is part of the key (D131).
+    """
+    found = await db.execute(
+        select(Attempt.id, ExamKey.questions)
+        .join(Submission, Submission.attempt_id == Attempt.id)
+        .join(ExamKey, (ExamKey.exam_id == Attempt.exam_id) & (ExamKey.version == Attempt.paper_version))
+        .where(Attempt.id.in_(attempt_ids))
+    )
+
+    return {
+        attempt_id: {name: LessonRef.model_validate(one["lesson"]) for name, one in key.items() if one.get("lesson")}
+        for attempt_id, key in found.tuples()
+    }
