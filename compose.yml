@@ -1,10 +1,11 @@
 # The whole platform on one machine: `cp .env.example .env`, fill the empty secrets, then
 # `docker compose up --build`. The site is on http://localhost:8080, the API on http://localhost:8000.
-name: platform
+# `scripts/run-local.sh` does all of it, the books included (docs/run-local.md).
+name: study-platform
 
 x-backend: &backend
   build: ./backend
-  image: platform-backend
+  image: study-platform-backend
   restart: unless-stopped
   env_file:
     - path: .env
@@ -96,14 +97,17 @@ services:
 
   web:
     build: ./web
+    image: study-platform-web
     restart: unless-stopped
     environment:
       API_UPSTREAM: http://api:8000
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       api:
         condition: service_healthy
+        # nginx looks the API's address up once, when it starts.
+        restart: true
 
 volumes:
   db-data:
