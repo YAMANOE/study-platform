@@ -1,11 +1,9 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
-import { useMemo } from "react"
 
 import { AppSheet, Lead } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
-import { LockNote } from "@/components/locked"
-import { PageCrop } from "@/components/plan/page-crop"
+import { PageFigure, usePagePart } from "@/components/plan/page-figure"
 import { Title } from "@/components/plan/parts"
 import {
   bookName,
@@ -13,23 +11,16 @@ import {
   placesIn,
   placeTitle,
 } from "@/components/plan/stopped"
-import type { Box } from "@/lib/api"
 import { shortDay } from "@/lib/dates"
 import {
-  activitiesOf,
   bookPageQuery,
   booksQuery,
   lessonAt,
   lessonsQuery,
-  Reading,
-  spoken,
   subjectStyle,
 } from "@/lib/library"
-import { lockOf } from "@/lib/plan"
 import { lessonWorkQuery, placesQuery } from "@/lib/practice"
-import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
-import { apiErrorMessage } from "@/lib/validation"
 
 /**
  * What the student left in one book, on the real page (D255). It is the screen
@@ -52,17 +43,6 @@ export const Route = createFileRoute("/_student/left/$bookId")({
   component: LeftPage,
 })
 
-/** The part of the page that holds all of these, with a little air. */
-function around(boxes: Box[]): Box {
-  const pad = 0.012
-  return [
-    Math.max(Math.min(...boxes.map(([x]) => x)) - pad, 0),
-    Math.max(Math.min(...boxes.map(([, y]) => y)) - pad, 0),
-    Math.min(Math.max(...boxes.map(([, , x]) => x)) + pad, 1),
-    Math.min(Math.max(...boxes.map(([, , , y]) => y)) + pad, 1),
-  ]
-}
-
 function LeftPage() {
   const { bookId } = Route.useParams()
   const { data: places } = useSuspenseQuery(placesQuery)
@@ -75,38 +55,15 @@ function LeftPage() {
 
 function Left({ place, book }: ReturnType<typeof placesIn>[number]) {
   const { data: lessons } = useSuspenseQuery(lessonsQuery(book.id))
-  const { data: page, error } = useQuery(bookPageQuery(book.id, place.page))
-  const { data: me } = useQuery(meQuery)
+  const part = usePagePart(book.id, place.page, place.activity_id)
+  const { name } = part
   const lesson = lessonAt(lessons, place.page)
   const { data: work } = useQuery({
     ...lessonWorkQuery(book.id, lesson?.first_page ?? 0),
     enabled: !!lesson && place.activity_id !== null,
   })
-  const lock = lockOf(error)
   const colour = subjectStyle(book.title)
   const number = place.printed_page_number ?? place.page
-  const { name, box } = useMemo(() => {
-    const whole: Box = [0, 0, 1, 1]
-    if (!page || !place.activity_id) return { box: whole }
-    const reading = new Reading(page)
-    const activity = activitiesOf(reading).find(
-      ({ id }) => id === place.activity_id,
-    )
-    if (!activity) return { box: whole }
-    const shown = [
-      ...reading.chain(activity.id),
-      ...reading.figures(activity.id),
-      ...reading.tables(activity.id),
-    ]
-    return {
-      name: spoken(activity.short),
-      box: around(
-        shown
-          .filter((one) => one.page === page)
-          .map(({ element }) => element.bbox),
-      ),
-    }
-  }, [page, place.activity_id])
   const written = work?.some(
     ({ activity_id, sheet_written }) =>
       activity_id === place.activity_id && sheet_written,
@@ -144,36 +101,12 @@ function Left({ place, book }: ReturnType<typeof placesIn>[number]) {
           </Link>
         </section>
         <section aria-label="من كتابك" className="app-canvas">
-          {lock && <LockNote lock={lock} />}
-          {error && !lock && (
-            <p role="alert" className="app-no">
-              {apiErrorMessage(error)}
-            </p>
-          )}
-          {page && (
-            <figure data-left-page>
-              <div className="pl-page">
-                <div className="pl-page-head">
-                  <span>{bookName(book)}</span>
-                  <span>{number}</span>
-                </div>
-                <PageCrop
-                  page={page}
-                  box={box}
-                  alt={[bookName(book), `صفحة ${number}`, name]
-                    .filter(Boolean)
-                    .join("، ")}
-                  code={me?.watermark_code ?? undefined}
-                />
-              </div>
-              <figcaption className="app-t14 app-soft mt-2">
-                {["من كتابك", `صفحة ${number}`, name]
-                  .filter(Boolean)
-                  .join("، ")}
-                .
-              </figcaption>
-            </figure>
-          )}
+          <PageFigure
+            part={part}
+            subject={book.title}
+            kind={book.kind}
+            number={number}
+          />
         </section>
       </AppSheet>
     </>

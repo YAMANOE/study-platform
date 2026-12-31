@@ -868,7 +868,7 @@ export function getSheet(id: string) {
 }
 
 async function write<T>(
-  method: "PUT" | "POST",
+  method: "PUT" | "POST" | "PATCH",
   path: string,
   body: string,
   operationId: string,
@@ -1293,4 +1293,209 @@ export async function logout() {
     if (!(error instanceof ApiError && error.status === 401)) throw error
   }
   pageOf = undefined
+}
+
+/** A place in a book, for a task of the plan. The narrowest one named counts. */
+export type TaskPlace = {
+  book_id: string
+  first_page?: number
+  page?: number
+  activity_id?: string
+}
+/** Jordan's wall clock: a day, and the minutes since midnight. */
+export type TaskTime = { day: string | null; start_minute: number | null }
+export type PlanTask = TaskTime & {
+  id: string
+  version: number
+  subject: string
+  book_id: string
+  book_kind: Book["kind"]
+  lesson: LessonPlace | null
+  page: number
+  printed_page_number: string | null
+  last_page: number
+  activity_id: string | null
+  minutes: number
+  /** The planner does not move it (D143). */
+  pinned: boolean
+  origin: "student" | "planner"
+  reason: "next_in_book" | "exam_near" | null
+  state: "planned" | "started" | "done" | "missed"
+  done_by: "student" | "evidence" | null
+  moved_from: { day: string; start_minute: number | null } | null
+  can_undo: boolean
+}
+export type ProtectedOn = {
+  day: string
+  start_minute: number
+  end_minute: number
+  label: string
+  subject: string | null
+}
+export type ExamDay = { subject: string; day: string }
+/** Some days of the plan, and what waits for a time (docs/api-planner.md). */
+export type StudyPlan = {
+  today: string
+  minute: number
+  tasks: PlanTask[]
+  waiting: PlanTask[]
+  protected: ProtectedOn[]
+  exams: ExamDay[]
+  daily_limit_minutes: number | null
+  empty: boolean
+  last_plan: string | null
+}
+type Hours = { start_minute: number; end_minute: number }
+export type PlanSettings = {
+  daily_limit_minutes: number
+  session_minutes: number
+  /** 0 is Sunday. */
+  free: (Hours & { weekday: number })[]
+  protected: (Hours & {
+    label: string
+    subject: string | null
+    weekday: number | null
+    day: string | null
+  })[]
+  exams: ExamDay[]
+  subjects: {
+    subject: string
+    included: boolean
+    book_id: string | null
+    first_page: number | null
+  }[]
+}
+export type SavedSettings = { version: number; settings: PlanSettings }
+export type PlanSetup = SavedSettings & {
+  today: string
+  subjects: {
+    subject: string
+    lessons: (LessonPlace & { behind: boolean })[]
+    begins_at: number | null
+  }[]
+}
+export type PlannedSession = Pick<
+  PlanTask,
+  | "minutes"
+  | "subject"
+  | "book_id"
+  | "book_kind"
+  | "page"
+  | "last_page"
+  | "printed_page_number"
+> & {
+  day: string
+  start_minute: number
+  lesson: LessonPlace
+  reason: NonNullable<PlanTask["reason"]>
+}
+export type PlanPreview = {
+  /** Goes back when it is applied: what is applied is what was seen (D144). */
+  fingerprint: string
+  first_day: string
+  last_day: string
+  sessions: PlannedSession[]
+  subjects: {
+    subject: string
+    lessons_finished: number
+    lessons_after: number
+    finished_on: string | null
+    exam_on: string | null
+    lessons_after_exam: number
+  }[]
+  replaced: number
+  kept: number
+}
+
+export function getStudyPlan(first: string, last: string) {
+  return request<StudyPlan>(`/plan?first=${first}&last=${last}`)
+}
+
+export function getPlanTask(id: string) {
+  return request<PlanTask>(`/plan/tasks/${id}`)
+}
+
+export function addPlanTask(
+  asked: TaskTime & { place: TaskPlace; minutes: number },
+  operationId: string,
+) {
+  const body = JSON.stringify(asked)
+  return write<PlanTask>("POST", "/plan/tasks", body, operationId)
+}
+
+export function changePlanTask(
+  { id, version }: PlanTask,
+  changes: {
+    place?: TaskPlace
+    when?: TaskTime
+    minutes?: number
+    pinned?: boolean
+  },
+) {
+  const body = JSON.stringify({ version, ...changes })
+  const operation = crypto.randomUUID()
+  return write<PlanTask>("PATCH", `/plan/tasks/${id}`, body, operation)
+}
+
+/** The version makes a press that arrives twice harmless. */
+const onTask = <T>(id: string, what: string, body: object) =>
+  write<T>(
+    "POST",
+    `/plan/tasks/${id}/${what}`,
+    JSON.stringify(body),
+    crypto.randomUUID(),
+    // It is small, and must still leave when the page is left for the book.
+    { keepalive: true },
+  )
+
+export const startPlanTask = ({ id }: PlanTask) =>
+  onTask<PlanTask>(id, "start", {})
+export const markPlanTask = ({ id, version }: PlanTask, done: boolean) =>
+  onTask<PlanTask>(id, "done", { version, done })
+export const removePlanTask = ({ id, version }: PlanTask) =>
+  onTask<{ id: string; version: number }>(id, "remove", { version })
+/** Of the last change, and of a task just removed. */
+export const undoPlanTask = ({
+  id,
+  version,
+}: Pick<PlanTask, "id" | "version">) =>
+  onTask<PlanTask>(id, "undo", { version })
+
+export function getPlanSetup() {
+  return request<PlanSetup>("/plan/setup")
+}
+
+export function putPlanSettings(asked: SavedSettings, operationId: string) {
+  const body = JSON.stringify(asked)
+  return write<SavedSettings>("PUT", "/plan/settings", body, operationId)
+}
+
+/** «جرّب قبل ما تعتمد»: it changes nothing. */
+export async function previewPlan(settings: PlanSettings, signal: AbortSignal) {
+  return request<PlanPreview>("/plan/preview", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": await csrfToken(),
+    },
+    body: JSON.stringify(settings),
+    signal,
+  })
+}
+
+export function applyPlan(
+  asked: SavedSettings & { fingerprint: string },
+  operationId: string,
+) {
+  const body = JSON.stringify(asked)
+  return write<{ id: string; added: number }>(
+    "POST",
+    "/plan/apply",
+    body,
+    operationId,
+  )
+}
+
+export function undoPlan(operationId: string) {
+  return write<{ id: string }>("POST", "/plan/undo", "null", operationId)
 }

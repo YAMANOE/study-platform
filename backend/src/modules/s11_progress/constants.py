@@ -7,6 +7,7 @@ MISTAKE_RESTORED = "MistakeRestored"
 
 EXAM_CONSUMER = "s11.exam_scored"
 HELP_CONSUMER = "s11.help_opened"
+PRACTICE_CONSUMER = "s11.practice_scored"
 
 NOTE_MAX_LENGTH = 1000
 """A bound on what is stored. No document gives a number."""

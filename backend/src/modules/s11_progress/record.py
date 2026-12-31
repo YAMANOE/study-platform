@@ -19,6 +19,7 @@ from ..s09_exams.service import list_exams
 from .constants import EVIDENCE_RECORDED
 from .ledger import LEDGER
 from .models import Evidence, ExamRecord, HelpRecord
+from .planner.evidence import lesson_examined
 from .schemas import ExamOnRecord, IdeaRecord, IdeaTry, LessonPlace, LessonRecord, ProgressRecord, SubjectRecord, Tally
 
 # --- keeping ------------------------------------------------------------------------------------------------------
@@ -47,6 +48,7 @@ async def keep_attempt(db: AsyncSession, found: AttemptEvidence) -> bool:
         insert(Evidence), [{"attempt_id": found.attempt_id, "cause": None, **asdict(one)} for one in found.questions]
     )
     await record_event(db, LEDGER, EVIDENCE_RECORDED, record_id=found.attempt_id, record_version=found.version)
+    await lesson_examined(db, found.student_id, found.lesson_book_id, found.lesson_first_page, found.submitted_at)
 
     return True
 

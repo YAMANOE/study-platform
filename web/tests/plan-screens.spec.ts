@@ -3,8 +3,8 @@ import { expect, type Page, test } from "@playwright/test"
 
 import { call, makeAccount, subscribe } from "./student"
 
-// «خطتي» against the stub. Nothing makes a plan yet, so what is tested is that
-// it says so, and that everything else on it is the student's own.
+// «خطتي» against the stub, before there is a plan. The plan itself is in
+// planner.spec.ts.
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's book")
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 })
@@ -67,13 +67,14 @@ test("no plan: the day says so and the books stay open", async ({ page }) => {
   await expect(page.locator("[data-no-plan]")).toContainText(
     "لا خطة بعد، وكتبك مفتوحة.",
   )
-  for (const name of ["أنشئ خطتي", "أضف مهمة بيدك"]) {
-    const key = page.getByRole("button", { name })
-    await expect(key).toHaveAttribute("aria-disabled", "true")
-    await expect(key).toHaveAccessibleDescription(
-      "إعداد الخطة وإضافة المهام غير جاهزين بعد.",
-    )
-  }
+  // Both keys do what they say. What they lead to is in planner.spec.ts.
+  await expect(page.getByRole("link", { name: "أنشئ خطتي" })).toHaveAttribute(
+    "href",
+    "/arrange",
+  )
+  await expect(
+    page.getByRole("button", { name: "أضف مهمة بيدك" }),
+  ).toBeEnabled()
   await check(page, "day-empty")
   await page.getByRole("link", { name: "افتح موادي" }).click()
   await expect(page).toHaveURL("/subjects")

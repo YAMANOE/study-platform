@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 
 import { examRule, exams, runningExam } from "./stub-exams.mjs"
+import { plan, planRule } from "./stub-plan.mjs"
 import { progress } from "./stub-progress.mjs"
 import {
   bookContents,
@@ -143,6 +144,10 @@ async function handle(request) {
   const student = students.get(session.username)
   const sitting = exams(student, session, request, raw, csrfOk, takeStudy)
   if (sitting) return sitting
+  const planned = plan(student, request, raw, csrfOk, () =>
+    takeStudy(student, session),
+  )
+  if (planned) return planned
   const learnt = progress(student, session, request, raw, csrfOk)
   if (learnt) return learnt
   const flow = lessonFlow(student, request, raw, csrfOk)
@@ -709,6 +714,11 @@ function guard(student, { method, url }, raw) {
     ]
     const trial = !!of && isTrial(of.book_id, of.first_page)
     const locked = key && refusal(student, key, { trial, kept })
+    return locked && [403, { detail: "Locked", ...locked }]
+  }
+  if (/^plan(\/|$)/.test(at)) {
+    const [key, kept] = planRule(method, at)
+    const locked = refusal(student, key, { kept })
     return locked && [403, { detail: "Locked", ...locked }]
   }
   if (at.startsWith("progress/")) {

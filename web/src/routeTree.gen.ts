@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as RecoverRouteImport } from './routes/recover'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as StudentIndexRouteImport } from './routes/_student/index'
+import { Route as StudentArrangeRouteImport } from './routes/_student/arrange'
 import { Route as StudentDevicesRouteImport } from './routes/_student/devices'
 import { Route as StudentExamsRouteImport } from './routes/_student/exams'
 import { Route as StudentPlanRouteImport } from './routes/_student/plan'
@@ -37,6 +38,7 @@ import { Route as StudentLeftBookIdRouteImport } from './routes/_student/left.$b
 import { Route as StudentPlanConsentRouteImport } from './routes/_student/plan_.consent'
 import { Route as StudentProgressMistakesRouteImport } from './routes/_student/progress_.mistakes'
 import { Route as StudentResultAttemptIdRouteImport } from './routes/_student/result.$attemptId'
+import { Route as StudentTaskTaskIdRouteImport } from './routes/_student/task.$taskId'
 import { Route as StudentBookBookIdIndexRouteImport } from './routes/_student/book.$bookId.index'
 import { Route as StudentBookBookIdPageRouteImport } from './routes/_student/book.$bookId.$page'
 import { Route as StudentProgressGradeTitleRouteImport } from './routes/_student/progress_.$grade.$title'
@@ -73,6 +75,11 @@ const SignupRoute = SignupRouteImport.update({
 const StudentIndexRoute = StudentIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentArrangeRoute = StudentArrangeRouteImport.update({
+  id: '/arrange',
+  path: '/arrange',
   getParentRoute: () => StudentRoute,
 } as any)
 const StudentDevicesRoute = StudentDevicesRouteImport.update({
@@ -185,6 +192,11 @@ const StudentResultAttemptIdRoute = StudentResultAttemptIdRouteImport.update({
   path: '/result/$attemptId',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentTaskTaskIdRoute = StudentTaskTaskIdRouteImport.update({
+  id: '/task/$taskId',
+  path: '/task/$taskId',
+  getParentRoute: () => StudentRoute,
+} as any)
 const StudentBookBookIdIndexRoute = StudentBookBookIdIndexRouteImport.update({
   id: '/book/$bookId/',
   path: '/book/$bookId/',
@@ -238,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
   '/signup': typeof SignupRouteWithChildren
+  '/arrange': typeof StudentArrangeRoute
   '/devices': typeof StudentDevicesRoute
   '/exams': typeof StudentExamsRoute
   '/plan': typeof StudentPlanRoute
@@ -260,6 +273,7 @@ export interface FileRoutesByFullPath {
   '/plan/consent': typeof StudentPlanConsentRoute
   '/progress/mistakes': typeof StudentProgressMistakesRoute
   '/result/$attemptId': typeof StudentResultAttemptIdRoute
+  '/task/$taskId': typeof StudentTaskTaskIdRoute
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/progress/$grade/$title': typeof StudentProgressGradeTitleRoute
   '/progress/mistakes/$cardId': typeof StudentProgressMistakesCardIdRoute
@@ -273,6 +287,7 @@ export interface FileRoutesByTo {
   '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
+  '/arrange': typeof StudentArrangeRoute
   '/devices': typeof StudentDevicesRoute
   '/exams': typeof StudentExamsRoute
   '/plan': typeof StudentPlanRoute
@@ -296,6 +311,7 @@ export interface FileRoutesByTo {
   '/plan/consent': typeof StudentPlanConsentRoute
   '/progress/mistakes': typeof StudentProgressMistakesRoute
   '/result/$attemptId': typeof StudentResultAttemptIdRoute
+  '/task/$taskId': typeof StudentTaskTaskIdRoute
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/progress/$grade/$title': typeof StudentProgressGradeTitleRoute
   '/progress/mistakes/$cardId': typeof StudentProgressMistakesCardIdRoute
@@ -312,6 +328,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
   '/signup': typeof SignupRouteWithChildren
+  '/_student/arrange': typeof StudentArrangeRoute
   '/_student/devices': typeof StudentDevicesRoute
   '/_student/exams': typeof StudentExamsRoute
   '/_student/plan': typeof StudentPlanRoute
@@ -335,6 +352,7 @@ export interface FileRoutesById {
   '/_student/plan_/consent': typeof StudentPlanConsentRoute
   '/_student/progress_/mistakes': typeof StudentProgressMistakesRoute
   '/_student/result/$attemptId': typeof StudentResultAttemptIdRoute
+  '/_student/task/$taskId': typeof StudentTaskTaskIdRoute
   '/_student/book/$bookId/$page': typeof StudentBookBookIdPageRoute
   '/_student/progress_/$grade/$title': typeof StudentProgressGradeTitleRoute
   '/_student/progress_/mistakes_/$cardId': typeof StudentProgressMistakesCardIdRoute
@@ -352,6 +370,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/recover'
     | '/signup'
+    | '/arrange'
     | '/devices'
     | '/exams'
     | '/plan'
@@ -374,6 +393,7 @@ export interface FileRouteTypes {
     | '/plan/consent'
     | '/progress/mistakes'
     | '/result/$attemptId'
+    | '/task/$taskId'
     | '/book/$bookId/$page'
     | '/progress/$grade/$title'
     | '/progress/mistakes/$cardId'
@@ -387,6 +407,7 @@ export interface FileRouteTypes {
     | '/consent'
     | '/login'
     | '/recover'
+    | '/arrange'
     | '/devices'
     | '/exams'
     | '/plan'
@@ -410,6 +431,7 @@ export interface FileRouteTypes {
     | '/plan/consent'
     | '/progress/mistakes'
     | '/result/$attemptId'
+    | '/task/$taskId'
     | '/book/$bookId/$page'
     | '/progress/$grade/$title'
     | '/progress/mistakes/$cardId'
@@ -425,6 +447,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/recover'
     | '/signup'
+    | '/_student/arrange'
     | '/_student/devices'
     | '/_student/exams'
     | '/_student/plan'
@@ -448,6 +471,7 @@ export interface FileRouteTypes {
     | '/_student/plan_/consent'
     | '/_student/progress_/mistakes'
     | '/_student/result/$attemptId'
+    | '/_student/task/$taskId'
     | '/_student/book/$bookId/$page'
     | '/_student/progress_/$grade/$title'
     | '/_student/progress_/mistakes_/$cardId'
@@ -514,6 +538,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof StudentIndexRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/arrange': {
+      id: '/_student/arrange'
+      path: '/arrange'
+      fullPath: '/arrange'
+      preLoaderRoute: typeof StudentArrangeRouteImport
       parentRoute: typeof StudentRoute
     }
     '/_student/devices': {
@@ -670,6 +701,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentResultAttemptIdRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/task/$taskId': {
+      id: '/_student/task/$taskId'
+      path: '/task/$taskId'
+      fullPath: '/task/$taskId'
+      preLoaderRoute: typeof StudentTaskTaskIdRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/_student/book/$bookId/': {
       id: '/_student/book/$bookId/'
       path: '/book/$bookId'
@@ -730,6 +768,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface StudentRouteChildren {
+  StudentArrangeRoute: typeof StudentArrangeRoute
   StudentDevicesRoute: typeof StudentDevicesRoute
   StudentExamsRoute: typeof StudentExamsRoute
   StudentPlanRoute: typeof StudentPlanRoute
@@ -743,6 +782,7 @@ interface StudentRouteChildren {
   StudentPlanConsentRoute: typeof StudentPlanConsentRoute
   StudentProgressMistakesRoute: typeof StudentProgressMistakesRoute
   StudentResultAttemptIdRoute: typeof StudentResultAttemptIdRoute
+  StudentTaskTaskIdRoute: typeof StudentTaskTaskIdRoute
   StudentBookBookIdPageRoute: typeof StudentBookBookIdPageRoute
   StudentProgressGradeTitleRoute: typeof StudentProgressGradeTitleRoute
   StudentProgressMistakesCardIdRoute: typeof StudentProgressMistakesCardIdRoute
@@ -754,6 +794,7 @@ interface StudentRouteChildren {
 }
 
 const StudentRouteChildren: StudentRouteChildren = {
+  StudentArrangeRoute: StudentArrangeRoute,
   StudentDevicesRoute: StudentDevicesRoute,
   StudentExamsRoute: StudentExamsRoute,
   StudentPlanRoute: StudentPlanRoute,
@@ -767,6 +808,7 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentPlanConsentRoute: StudentPlanConsentRoute,
   StudentProgressMistakesRoute: StudentProgressMistakesRoute,
   StudentResultAttemptIdRoute: StudentResultAttemptIdRoute,
+  StudentTaskTaskIdRoute: StudentTaskTaskIdRoute,
   StudentBookBookIdPageRoute: StudentBookBookIdPageRoute,
   StudentProgressGradeTitleRoute: StudentProgressGradeTitleRoute,
   StudentProgressMistakesCardIdRoute: StudentProgressMistakesCardIdRoute,

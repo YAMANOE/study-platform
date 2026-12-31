@@ -84,4 +84,4 @@ With `book` and `first_page`, the exams of one lesson. For each idea the student
 
 ## 7. Not built
 
-«تدرّب عليها» and «راجع معي» (need new questions on an idea), the filter by kind of mistake and the explanation of a cause (need reviewed steps), «جاهزيتي للامتحان» on screen and «من وين أبدأ؟» (need a method, the ideas of a scope and the plan), foundations (D10 to D13), the school's place and the learning outside it (D87: nothing records either, and the screens leave them out), periodic review and the planner (file 16).
+«تدرّب عليها» and «راجع معي» (need new questions on an idea), the filter by kind of mistake and the explanation of a cause (need reviewed steps), «جاهزيتي للامتحان» on screen and «من وين أبدأ؟» (need a method, the ideas of a scope and the plan), foundations (D10 to D13), the school's place and the learning outside it (D87: nothing records either, and the screens leave them out), and periodic review (file 16). The plan itself is in `docs/api-planner.md`.

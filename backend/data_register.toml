@@ -1522,9 +1522,72 @@ keep = "open (D210): no period is decided"
 delete = "open (D210): no erasure step is designed, and nothing deletes a row today"
 withdraw = "open (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed"
 
+[table."s11_progress.plan_task"]
+domain = "التعلّم"
+purpose = "One thing the student plans to study: its place in a book, its day and hour, whether it was begun and done, and what it was before their last change, so that it can be taken back (D143, D144, D233)."
+purpose_class = "تعلّم وتقييم"
+other_uses = "none"
+owner = "s11_progress"
+readers = "The student reads their own."
+writers = "The student, on the device they study on, by hand or by applying a plan. S11, when the exam of the lesson is handed in or a question of it is answered."
+source = "The student's own choice, or the planner's rule from their hours and the library's lessons."
+relations = ["s01_identity.student", "s05_library.book_page", "s11_progress.plan_round"]
+nature = "أصلية"
+version = "`version`: a change names the one it was made on, and an older one is refused (D212)"
+correction = "The student changes, moves or removes it. Only the state before the last change is kept."
+sensitivity = "خاص بصاحبه وبالمخوّلين لغرض محدد"
+loss = "لا يجوز فقده بعد التأكيد"
+rebuilt_from = "none"
+outage = "يسمح ببديل"
+keep = "open (D210): no period is decided"
+delete = "open (D210): a task the student removes is hidden, so that it can be taken back, and nothing deletes the row today"
+withdraw = "open (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed"
+
+[table."s11_progress.plan_round"]
+domain = "التعلّم"
+purpose = "One time the student applied a plan of the planner, so that all of it can be taken back at once (D143)."
+purpose_class = "تعلّم وتقييم"
+other_uses = "none"
+owner = "s11_progress"
+readers = "The student sees whether their last one can be taken back."
+writers = "The student, when they apply a plan or take it back."
+source = "The planner."
+relations = ["s01_identity.student"]
+nature = "أصلية"
+version = "`version`: 1, and 2 once it was taken back"
+correction = "Nothing to correct: another plan is another row."
+sensitivity = "خاص بصاحبه وبالمخوّلين لغرض محدد"
+loss = "لا يجوز فقده بعد التأكيد"
+rebuilt_from = "none"
+outage = "يسمح ببديل"
+keep = "open (D210): no period is decided"
+delete = "open (D210): no erasure step is designed, and nothing deletes a row today"
+withdraw = "open (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed"
+
+[table."s11_progress.plan_setting"]
+domain = "التعلّم"
+purpose = "The student's time as they gave it: free hours, the day's limit, protected times with a short name such as a private lesson, exam days, and the lesson each subject begins with (D143, D144)."
+purpose_class = "تعلّم وتقييم"
+other_uses = "none"
+owner = "s11_progress"
+readers = "The student reads their own."
+writers = "The student, on the device they study on."
+source = "The student. Nothing is assumed of an hour they did not describe."
+relations = ["s01_identity.student", "s05_library.book_edition"]
+nature = "أصلية"
+version = "`version`: a save names the one it was made on, and an older one is refused (D212)"
+correction = "The student saves it again. What was there before is not kept."
+sensitivity = "خاص بصاحبه وبالمخوّلين لغرض محدد"
+loss = "لا يجوز فقده بعد التأكيد"
+rebuilt_from = "none"
+outage = "يسمح ببديل"
+keep = "open (D210): no period is decided"
+delete = "open (D210): the student can empty it, and no erasure step is designed"
+withdraw = "open (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed"
+
 [table."s11_progress.operation"]
 domain = "التشغيل"
-purpose = "Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer to saving a note holds the note and the card."
+purpose = "Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer to saving a note holds the note and the card, and the answer to a change of the plan holds the task or the times."
 purpose_class = "تشغيل وجودة وتدقيق"
 other_uses = "none"
 owner = "s11_progress"
@@ -1545,7 +1608,7 @@ withdraw = "open (D246, D210): withdrawing consent locks the student's work, and
 
 [table."s11_progress.outbox_event"]
 domain = "التشغيل"
-purpose = "Events the module has to tell others about, written with the change they report (D200). It names the attempt or the card, by id."
+purpose = "Events the module has to tell others about, written with the change they report (D200). It names the attempt, the card, the task, the plan or, for saved times, the student, by id."
 purpose_class = "تشغيل وجودة وتدقيق"
 other_uses = "none"
 owner = "s11_progress"
@@ -2231,9 +2294,9 @@ module = "s10_assistant"
 decisions = ["D136", "D213", "D246"]
 
 [[missing]]
-kind = "The study plan, its tasks and its reviews"
+kind = "The plan's periodic reviews, and the permission to move flexible tasks without asking"
 module = "s11_progress"
-decisions = ["D143", "D144", "D145"]
+decisions = ["D141", "D143", "D145"]
 
 [[missing]]
 kind = "The learning summary kept when a student stops"

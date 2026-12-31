@@ -75,7 +75,9 @@ test("without consent or a plan the trial lesson works to its end", async ({
 }) => {
   const refused: string[] = []
   page.on("response", (response) => {
-    if (response.status() === 403) refused.push(response.url())
+    // «خطتي», the first screen, has its own lock. It is not of the lesson.
+    if (response.status() === 403 && !response.url().includes("/v1/plan?"))
+      refused.push(response.url())
   })
   await signUp(page)
   await page.goto("/subjects")

@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infrastructure.taskiq.deps import get_taskiq_session_factory
 from ..common.events import EventEnvelope, handle_once
+from ..s08_practice.evidence import practised_lesson
 from ..s08_practice.evidence import read_evidence as read_help
 from ..s09_exams.evidence import read_evidence as read_attempt
-from .constants import EXAM_CONSUMER, HELP_CONSUMER
+from .constants import EXAM_CONSUMER, HELP_CONSUMER, PRACTICE_CONSUMER
 from .ledger import LEDGER
+from .planner.evidence import lesson_practised
 from .record import keep_attempt, keep_help
 
 
@@ -40,3 +42,16 @@ async def on_help_opened(envelope: EventEnvelope) -> None:
 
     async with get_taskiq_session_factory()() as db:
         await handle_once(db, LEDGER, HELP_CONSUMER, envelope, effect)
+
+
+async def on_practice_scored(envelope: EventEnvelope) -> None:
+    """For the plan alone: the record of single questions does not take practice in yet."""
+
+    async def effect(db: AsyncSession) -> None:
+        found = await practised_lesson(db, uuid.UUID(envelope.record_id))
+        if found is None:
+            raise EvidenceMissingError(f"no answered attempt {envelope.record_id}")
+        await lesson_practised(db, *found)
+
+    async with get_taskiq_session_factory()() as db:
+        await handle_once(db, LEDGER, PRACTICE_CONSUMER, envelope, effect)
