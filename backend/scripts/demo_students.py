@@ -7,7 +7,7 @@ Run it from ``backend/``, with the settings of the API it is meant for:
 It walks the real sign-up (start, the development code, confirm, finish), gives the consent of an adult student and
 grants the Pro plan for a year, each through the function the API itself calls, so nothing here is a shortcut round a
 rule. It refuses to run anywhere but development: the accounts have a password that is printed, and a phone and an email
-that belong to nobody. Each student also gets free hours, a plan made by the planner and two tasks added by hand, when the
+that belong to nobody. Each student also gets free hours, a plan made by the planner and three tasks added by hand, when the
 library has books of their grade. Running it again changes nothing for an account that is already there. An account of
 one of these names with a password of its own is somebody's: it is left alone, and that is said.
 """
@@ -148,7 +148,7 @@ def _hours(subject: str) -> PlanSettings:
 
 
 async def _study_plan(student_id: uuid.UUID, grade: int) -> bool:
-    """A week to look at: the student's hours, the planner's plan, and two tasks by hand. Whether there is one now."""
+    """A week to look at: the student's hours, the planner's plan, and three tasks by hand. Whether there is one now."""
     now = datetime.now(UTC)
     async with local_session() as db:
         today = tasks.Now.at(now).day
@@ -166,8 +166,9 @@ async def _study_plan(student_id: uuid.UUID, grade: int) -> bool:
     lesson = subject.lessons[0]
     async with local_session() as db:
         questions = await list_activities(db, lesson.book_id, lesson.first_page)
-    when = [(today + timedelta(days=1), 19 * 60), (None, None)]
-    for question, (day, start) in zip(questions[-2:], when, strict=False):
+    # One on today with no hour: a plan made in the evening begins tomorrow, and today's page would open empty.
+    when = [(today, None), (today + timedelta(days=1), 19 * 60), (None, None)]
+    for question, (day, start) in zip(questions[-3:], when, strict=False):
         place = Place(book_id=lesson.book_id, activity_id=question.activity_id)
         async with local_session() as db:
             by_hand = TaskAdd(place=place, day=day, start_minute=start, minutes=30)

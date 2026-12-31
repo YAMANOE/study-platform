@@ -172,11 +172,14 @@ async def test_each_gets_a_study_plan_and_a_second_run_leaves_it(
         return [tuple(row) for row in kept]
 
     first = await tasks()
-    assert [origin for _, origin, *_ in first].count("student") == 2
+    assert [origin for _, origin, *_ in first].count("student") == 3
     assert [origin for _, origin, *_ in first].count("planner") >= 5
     assert [day for _, origin, day, *_ in first if origin == "student"].count(None) == 1
+    # One of them is on today with no hour, so the day's page does not open empty when the plan begins tomorrow.
+    by_hand = [(day, start) for _, origin, day, start, _ in first if origin == "student"]
+    assert sum(1 for day, start in by_hand if day is not None and start is None) == 1
     recorded = await events(db_session, PROGRESS)
-    assert [kind for kind, _, _ in recorded] == ["PlanSettingsSaved", "PlanApplied", "PlanTaskAdded", "PlanTaskAdded"]
+    assert [kind for kind, _, _ in recorded] == ["PlanSettingsSaved", "PlanApplied", *["PlanTaskAdded"] * 3]
 
     await script.make(one)
     assert await tasks() == first
