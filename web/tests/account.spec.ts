@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { type Browser, expect, type Page, test } from "@playwright/test"
 
-import { call, makeAccount, subscribe } from "./student"
+import { call, makeAccount, pressAccount, subscribe } from "./student"
 
 const PASSWORD = "sunflower"
 const BOOK = "TEST_SE1"
@@ -30,7 +30,7 @@ async function device(browser: Browser) {
 
 async function signUp(page: Page, username: string) {
   const code = await makeAccount(page, username)
-  await expect(heading(page, "خطتي")).toBeVisible()
+  await expect(heading(page, "اليوم")).toBeVisible()
   return code
 }
 
@@ -43,7 +43,7 @@ async function fillLogIn(page: Page, username: string, password = PASSWORD) {
   await page.getByLabel("اسم المستخدم").fill(username)
   await page.getByLabel("كلمة المرور", { exact: true }).fill(password)
   await page.getByRole("button", { name: "دخول", exact: true }).click()
-  await expect(heading(page, "خطتي")).toBeVisible()
+  await expect(heading(page, "اليوم")).toBeVisible()
 }
 
 /** What must hold on every screen, plus the picture of it. */
@@ -216,7 +216,7 @@ test("my devices: which one studies, moving it, and ending sessions", async ({
   browser,
 }) => {
   const { username, other } = await twoDevices(page, browser)
-  await other.getByRole("link", { name: "أجهزتي" }).click()
+  await pressAccount(other, "أجهزتي")
   await other.getByLabel("اسم هذا الجهاز").fill("هاتفي")
   await other.getByRole("button", { name: "أضف هذا الجهاز" }).click()
   await expect(heading(other, "هاتفي", 2)).toBeVisible()
@@ -268,7 +268,7 @@ test("the recovery code sets a new password", async ({ page }) => {
   const username = newUsername()
   const code = await signUp(page, username)
   await expect(page.getByText(/ليس عندك رمز/)).toHaveCount(0)
-  await page.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(page, "تسجيل الخروج")
 
   await page.getByRole("link", { name: "نسيت كلمة المرور؟" }).click()
   await page.getByLabel("اسم المستخدم").fill(username)
@@ -292,7 +292,7 @@ test("the recovery code sets a new password", async ({ page }) => {
 
 test("a lost code is replaced after the password", async ({ page }) => {
   const old = await signUp(page, newUsername())
-  await page.getByRole("link", { name: "أجهزتي" }).click()
+  await pressAccount(page, "أجهزتي")
   await page.getByRole("link", { name: "رمز الاستعادة" }).click()
   await expect(page.getByText(/^عندك رمز أُصدر في/)).toBeVisible()
   await checkScreen(page, "code-page")
@@ -309,7 +309,7 @@ test("without the code, a person checks and the link sets the password", async (
   test.skip(!usesStub, "needs the stub's stand-in for the staff")
   const username = newUsername()
   await signUp(page, username)
-  await page.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(page, "تسجيل الخروج")
   await page.getByRole("link", { name: "نسيت كلمة المرور؟" }).click()
   await page
     .getByRole("link", { name: "ضاع الرمز، أو نسيت اسم المستخدم" })
@@ -348,7 +348,7 @@ test("a sibling signs in on the same browser: the first account is locked, and i
   const [ahmad, omar] = [newUsername(), newUsername()]
   await signUp(page, omar)
   await subscribe(page)
-  await page.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(page, "تسجيل الخروج")
   await signUp(page, ahmad)
   await subscribe(page)
   const id = `${BOOK}/p001/ex1`
@@ -358,7 +358,7 @@ test("a sibling signs in on the same browser: the first account is locked, and i
 
   const tab = await context.newPage()
   await tab.goto("/")
-  await tab.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(tab, "تسجيل الخروج")
   await expect(tab).toHaveURL("/login")
   await fillLogIn(tab, omar)
   await write(page)
@@ -384,7 +384,7 @@ test("another student who signs in here finds nothing of the one before", async 
   const omar = newUsername()
   await signUp(page, omar)
   await subscribe(page)
-  await page.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(page, "تسجيل الخروج")
   await signUp(page, newUsername())
   await subscribe(page)
   const id = `${BOOK}/p001/ex1`
@@ -405,7 +405,7 @@ test("another student who signs in here finds nothing of the one before", async 
   await page.waitForURL("**/login", { timeout: 3000 }).catch(() => {})
   if (!page.url().endsWith("/login")) {
     await page.locator("summary").click()
-    await page.getByRole("link", { name: "أجهزتي" }).click()
+    await pressAccount(page, "أجهزتي")
   }
   await fillLogIn(page, omar)
   await page.goto(`/book/${BOOK}/1?mathlab=${id.split("/").at(-1)}`)

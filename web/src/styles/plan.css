@@ -40,6 +40,10 @@
   .pl-title > .pl-plus {
     margin-inline-start: 12px;
   }
+  .app-lead .pl-plus {
+    display: none;
+    margin-inline-start: 8px;
+  }
   .pl-idle {
     color: var(--soft);
     &:hover,
@@ -109,6 +113,9 @@
     display: grid;
     grid-template-columns: repeat(var(--k, 7), minmax(0, 1fr));
     border-bottom: 1px solid var(--line);
+    &:not(.pl-lessons) {
+      margin-inline-start: 56px;
+    }
   }
   .pl-day {
     display: flex;
@@ -145,8 +152,8 @@
         font-weight: 700;
       }
     }
-    &:is([aria-current="date"], [aria-pressed="true"]) > b,
-    .pl-strip:not(:has([aria-current="date"])) > &.pl-today > b {
+    &:is([aria-current="page"], [aria-pressed="true"]) > b,
+    .pl-strip:not(:has([aria-current="page"])) > &.pl-today > b {
       background: var(--blue);
       color: #ffffff;
     }
@@ -218,6 +225,9 @@
     border: 2px solid var(--subject-edge);
     border-radius: 8px;
     color: #ffffff;
+  }
+  .pl-mark-none {
+    border: 1px solid #83838f;
   }
   .pl-mark-full {
     background: var(--subject-edge);
@@ -595,6 +605,10 @@
     border-radius: 8px;
     background: var(--tint);
   }
+  /* a formula on a line of its own begins where the words do */
+  :is(.pl-compare, .pl-steps, .pl-why) [data-formula] {
+    text-align: right;
+  }
   .pl-steps {
     display: grid;
     gap: 12px;
@@ -621,7 +635,7 @@
     padding: 4px 12px;
     border: 2px solid transparent;
     border-radius: 8px;
-    margin-inline: -12px;
+    margin-inline: -14px;
     transition: background-color var(--fast);
     & > :last-child {
       color: var(--soft);
@@ -636,7 +650,7 @@
   @media (max-width: 860px) {
     .pl-date {
       margin-inline-start: 4px;
-      padding-bottom: 9px;
+      padding-bottom: 12px;
     }
     .pl-two > * {
       min-width: 64px;
@@ -647,6 +661,9 @@
       & > .pl-plus {
         display: none;
       }
+    }
+    .app-lead .pl-plus {
+      display: inline-block;
     }
     .pl-weeks {
       justify-content: center;
@@ -685,7 +702,10 @@
         min-height: 48px;
       }
     }
-    .pl-filters {
+    .pl-strip:not(.pl-lessons) {
+      margin-inline-start: 0;
+    }
+    .pl-filters:not(:has(> :only-child)) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .pl-tries {

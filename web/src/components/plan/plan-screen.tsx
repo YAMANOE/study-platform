@@ -104,7 +104,7 @@ export function PlanScreen({ day, week }: { day: Date; week?: boolean }) {
           className="app-canvas"
         >
           {week && small && <Weeks start={start} />}
-          <Strip start={start} day={week ? undefined : day} today={today} />
+          <Strip start={start} today={today} />
           <NoPlan open={!!first} />
           <RecoveryReminder />
         </section>
@@ -114,15 +114,7 @@ export function PlanScreen({ day, week }: { day: Date; week?: boolean }) {
 }
 
 /** Seven equal days. A day pressed is the day on the screen. */
-function Strip({
-  start,
-  day,
-  today,
-}: {
-  start: Date
-  day?: Date
-  today: Date
-}) {
+function Strip({ start, today }: { start: Date; today: Date }) {
   return (
     <nav aria-label="أيام الأسبوع" className="pl-strip">
       {DAYS.map((name, index) => {
@@ -134,9 +126,8 @@ function Strip({
             to="/"
             search={now ? {} : { day: dayKey(at) }}
             data-day={dayKey(at)}
-            aria-current={
-              day && dayKey(at) === dayKey(day) ? "date" : undefined
-            }
+            // The router marks the day on the screen, or none in a week.
+            activeOptions={{ exact: true }}
             aria-label={`${longDay(at)}${now ? "، اليوم" : ""}`}
             className={cn("pl-day", now && "pl-today")}
           >

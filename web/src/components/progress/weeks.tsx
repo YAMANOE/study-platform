@@ -144,7 +144,7 @@ function Ideas({
                 aria-label={`${spoken(idea.idea)}، ${subject}`}
                 className="pl-line"
               >
-                <Mark done={solved === week ? "tick" : undefined} />
+                <Mark done={solved && solved <= week ? "tick" : undefined} />
                 <div className="pl-words">
                   <ExamText text={idea.idea} />
                   <div>{subject}</div>

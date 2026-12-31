@@ -16,9 +16,9 @@ export function Select({
   onChange: (value: string) => void
 }) {
   return (
-    <label className="pl-select">
-      <span className="sr-only">{label}</span>
+    <div className="pl-select">
       <select
+        aria-label={label}
         value={value}
         data-set={!!all && value !== ""}
         onChange={({ target }) => onChange(target.value)}
@@ -31,6 +31,6 @@ export function Select({
         ))}
       </select>
       <Icon name="down" />
-    </label>
+    </div>
   )
 }

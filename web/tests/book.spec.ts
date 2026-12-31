@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
 import { drawn, layer, leaf, small } from "./leaf"
-import { makeAccount, subscribe } from "./student"
+import { makeAccount, pressAccount, subscribe } from "./student"
 
 // Everything here is the made-up book in synthetic-book.mjs.
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
@@ -459,7 +459,7 @@ test("the account and the assistant's bar", async ({ page }) => {
   await page.getByRole("button", { name: "اسأل مساعدك" }).click()
   await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
   await page.getByText("أحمد").click()
-  await page.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(page, "تسجيل الخروج")
   await expect(page).toHaveURL("/login")
 })
 

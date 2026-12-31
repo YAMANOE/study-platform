@@ -115,7 +115,11 @@ function Next({
     return (
       <>
         <Lead
-          state={none ? "الدفتر يمتلئ وحده" : "راجعت كل ما فيه"}
+          state={
+            <>
+              {none ? "الدفتر يمتلئ وحده" : "راجعت كل ما فيه"} <Plus />
+            </>
+          }
           title={none ? "لا بطاقات الآن" : "لا شيء للمراجعة"}
           about="الخطأ في امتحان تسلّمه يُحفظ هنا."
           more="لا تحتاج أن تحفظ شيئًا بنفسك."
@@ -128,9 +132,13 @@ function Next({
   return (
     <>
       <Lead
-        state="للمراجعة"
+        state={
+          <>
+            للمراجعة <Plus />
+          </>
+        }
         title={mistakesText(count)}
-        about={`آخرها ${spoken(cardName(last))}`}
+        about={`الأخير: ${spoken(cardName(last))}`}
         more={`${last.subject}، ${shortDay(last.occurrences[0].submitted_at)}`}
       />
       <Link

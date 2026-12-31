@@ -174,6 +174,10 @@ function SubjectPage() {
   )
 }
 
+/** A question left blank is no try (D141). */
+const markOf = (idea: IdeaRecord) =>
+  alone(idea) ? "tick" : idea.tries.length > 0 ? undefined : "none"
+
 const has = ({ records }: Column) => records.length > 0
 
 function Units({
@@ -270,7 +274,7 @@ function Units({
               data-on={one.lesson === column.lesson}
             >
               {ideasOf(one).map((idea) => (
-                <Mark key={idea.idea} done={alone(idea) ? "tick" : undefined} />
+                <Mark key={idea.idea} done={markOf(idea)} />
               ))}
             </div>
           ))}
@@ -283,6 +287,10 @@ function Units({
           <span>
             <Mark />
             جرّبتها
+          </span>
+          <span>
+            <Mark done="none" />
+            لسّه ما جرّبتها
           </span>
         </p>
       </section>
@@ -398,7 +406,7 @@ function Idea({ idea }: { idea: IdeaRecord }) {
         onClick={() => setOpen(!open)}
         className="pl-idea"
       >
-        <Mark done={alone(idea) ? "tick" : undefined} />
+        <Mark done={markOf(idea)} />
         <ExamText text={idea.idea} />
         <span className="app-soft">{shortTally(idea) || "دون إجابة"}</span>
         <Icon name="down" className="app-soft" />

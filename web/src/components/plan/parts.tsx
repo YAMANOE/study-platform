@@ -31,9 +31,15 @@ export const Plus = () => (
 )
 
 /** Round, in the subject's colour. Never without the subject's name nearby. */
-export function Mark({ done }: { done?: "tick" | "full" }) {
+export function Mark({ done }: { done?: "tick" | "full" | "none" }) {
   return (
-    <span aria-hidden="true" className={cn("pl-mark", done && "pl-mark-full")}>
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pl-mark",
+        done === "none" ? "pl-mark-none" : done && "pl-mark-full",
+      )}
+    >
       {done === "tick" && (
         <svg
           aria-hidden="true"

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-import { makeAccount } from "./student"
+import { makeAccount, pressAccount } from "./student"
 
 const PASSWORD = "sunflower"
 const NAME = "أحمد"
@@ -14,7 +14,7 @@ const heading = (page: Page, name: string) =>
 
 async function signUp(page: Page, username: string) {
   await makeAccount(page, username, { name: NAME })
-  await expect(heading(page, "خطتي")).toBeVisible()
+  await expect(heading(page, "اليوم")).toBeVisible()
 }
 
 async function logIn(page: Page, username: string) {
@@ -22,11 +22,11 @@ async function logIn(page: Page, username: string) {
   await page.getByLabel("اسم المستخدم").fill(username)
   await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
   await page.getByRole("button", { name: "دخول", exact: true }).click()
-  await expect(heading(page, "خطتي")).toBeVisible()
+  await expect(heading(page, "اليوم")).toBeVisible()
 }
 
 async function addThisDevice(page: Page, name: string) {
-  await page.getByRole("link", { name: "أجهزتي" }).click()
+  await pressAccount(page, "أجهزتي")
   await page.getByLabel("اسم هذا الجهاز").fill(name)
   await page.getByRole("button", { name: "أضف هذا الجهاز" }).click()
   await expect(page.getByRole("heading", { level: 2, name })).toBeVisible()
@@ -106,7 +106,7 @@ test("sign up, move around, log out", async ({ page }, info) => {
   await page.goto("/login")
   await expect(page).toHaveURL("/")
 
-  await page.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(page, "تسجيل الخروج")
   await expect(page).toHaveURL("/login")
   await page.goto("/subjects")
   await expect(page).toHaveURL("/login")
@@ -117,7 +117,7 @@ test("log in: wrong password, then the right one by keyboard", async ({
 }) => {
   const username = newUsername()
   await signUp(page, username)
-  await page.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(page, "تسجيل الخروج")
 
   await page.getByLabel("اسم المستخدم").fill(username)
   const password = page.getByLabel("كلمة المرور", { exact: true })
@@ -132,7 +132,7 @@ test("log in: wrong password, then the right one by keyboard", async ({
   await expect(password).toHaveAttribute("type", "text")
   await password.fill(PASSWORD)
   await password.press("Enter")
-  await expect(heading(page, "خطتي")).toBeVisible()
+  await expect(heading(page, "اليوم")).toBeVisible()
 })
 
 test("the primary button follows its recipe in every state", async ({
@@ -179,7 +179,7 @@ test("API down on an inner page: an explanation and a way to retry", async ({
   await expect(heading(page, "لم تُفتح الصفحة")).toBeVisible()
   await page.unroute("**/api/**")
   await page.getByRole("button", { name: "حاول مرة ثانية" }).click()
-  await expect(heading(page, "خطتي")).toBeVisible()
+  await expect(heading(page, "اليوم")).toBeVisible()
 })
 
 test("unknown address, keyboard focus, and no outside requests", async ({
@@ -222,7 +222,7 @@ test("my devices: a fourth replaces one, and removing the one in use signs out",
 
   const phone = await open()
   await signUp(phone, username)
-  await phone.getByRole("link", { name: "أجهزتي" }).click()
+  await pressAccount(phone, "أجهزتي")
   await expect(heading(phone, "أجهزتي")).toBeVisible()
   await expect(phone.getByText("لم تُسجَّل أجهزة بعد.")).toBeVisible()
   await checkScreen(phone, "devices-empty")
@@ -232,10 +232,10 @@ test("my devices: a fourth replaces one, and removing the one in use signs out",
   ).toHaveCount(0)
 
   // The same browser is the same device after signing in again.
-  await phone.getByRole("button", { name: "تسجيل الخروج" }).click()
+  await pressAccount(phone, "تسجيل الخروج")
   await expect(phone).toHaveURL("/login")
   await logIn(phone, username)
-  await phone.getByRole("link", { name: "أجهزتي" }).click()
+  await pressAccount(phone, "أجهزتي")
   await expect(phone.getByText("الجهاز الحالي")).toBeVisible()
 
   for (const name of ["التابلت", "اللابتوب"]) {
@@ -246,7 +246,7 @@ test("my devices: a fourth replaces one, and removing the one in use signs out",
 
   const fourth = await open()
   await logIn(fourth, username)
-  await fourth.getByRole("link", { name: "أجهزتي" }).click()
+  await pressAccount(fourth, "أجهزتي")
   await expect(
     fourth.getByText(
       "هذا الجهاز غير مسجّل. اختر جهازًا قديمًا لإزالته، ثم أضف هذا الجهاز.",

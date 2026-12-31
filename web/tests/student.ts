@@ -107,3 +107,24 @@ export async function subscribe(page: Page, plan: Plan = "basic") {
   await consent(page)
   await grant(page, plan)
 }
+
+/**
+ * A line of the student's account: under the name in the calm frame, and in
+ * the old header on the screens that are not in it yet.
+ */
+export async function pressAccount(
+  page: Page,
+  name: "أجهزتي" | "باقتي" | "تسجيل الخروج",
+) {
+  const line = page
+    .getByRole(name === "تسجيل الخروج" ? "button" : "link", {
+      name,
+      exact: true,
+      includeHidden: true,
+    })
+    .first()
+  await line.waitFor({ state: "attached" })
+  if (!(await line.isVisible()))
+    await page.locator("summary", { hasText: /./ }).first().click()
+  await line.click()
+}
