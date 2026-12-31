@@ -9,15 +9,18 @@ from ...infrastructure.config.base import config
 
 
 class ModelSettings(BaseSettings):
-    MODEL_ADAPTER: Literal["none", "fake", "chat_completions"] = config("MODEL_ADAPTER", default="none")  # type: ignore[assignment]
-    """``fake`` is for development and refuses to run in production. ``chat_completions`` needs the five below."""
+    MODEL_ADAPTER: Literal["none", "fake", "anthropic", "chat_completions"] = config("MODEL_ADAPTER", default="none")  # type: ignore[assignment]
+    """``fake`` is for development and refuses to run in production. ``chat_completions`` needs the five below, and
+    ``anthropic`` all of them but the address."""
     MODEL_BASE_URL: str = config("MODEL_BASE_URL", default="")
-    """Up to and without ``/chat/completions``."""
+    """Up to and without ``/chat/completions``. Left empty for ``anthropic``, unless its calls go through a gateway."""
     MODEL_API_KEY: SecretStr = SecretStr(config("MODEL_API_KEY", default=""))
     MODEL_NAME: str = config("MODEL_NAME", default="")
     MODEL_INPUT_USD_PER_MILLION: float = config("MODEL_INPUT_USD_PER_MILLION", default=0.0, cast=float)
     """The price of a million tokens. Without it no ceiling can be kept, so the adapter refuses to start."""
     MODEL_OUTPUT_USD_PER_MILLION: float = config("MODEL_OUTPUT_USD_PER_MILLION", default=0.0, cast=float)
+    MODEL_EFFORT: Literal["", "low", "medium", "high", "xhigh", "max"] = config("MODEL_EFFORT", default="low")  # type: ignore[assignment]
+    """Of ``anthropic``: how much it thinks before it writes, which costs time and output tokens. Empty: not sent."""
     MODEL_FIRST_TEXT_SECONDS: float = config("MODEL_FIRST_TEXT_SECONDS", default=15.0, cast=float)
     MODEL_TOTAL_SECONDS: float = config("MODEL_TOTAL_SECONDS", default=60.0, cast=float)
 
