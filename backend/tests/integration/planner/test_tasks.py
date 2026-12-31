@@ -10,9 +10,11 @@ from httpx import AsyncClient
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.modules.common.events import dispatch_pending
+from src.modules.common.events import dispatch_pending, record_event
 from src.modules.s04_entitlements.catalogue import Plan
 from src.modules.s04_entitlements.models import Entitlement
+from src.modules.s08_practice.ledger import LEDGER as PRACTICE
+from src.modules.s08_practice.models import BankAttempt
 from src.modules.s11_progress import handlers
 from src.modules.s11_progress.ledger import LEDGER
 from src.modules.s11_progress.planner.models import PlanTask
@@ -345,6 +347,43 @@ async def test_a_handed_in_exam_of_the_lesson_completes_its_task(
         assert (await dispatch_pending(worker, ledger, EVENT_HANDLERS)).failed == 0
     assert await events(db_session, LEDGER) == recorded
     assert [kind for kind, _, _ in recorded].count("PlanTaskDone") == 1
+
+
+async def test_an_answered_question_of_the_lesson_begins_todays_task_and_no_more(
+    plus: Planner,
+    db_session: AsyncSession,
+    worker: async_sessionmaker[AsyncSession],
+    time: Time,  # noqa: F811
+):
+    today = await plus.added(TODAY, FOUR)
+    later = await plus.added(TOMORROW, FOUR)
+    other = await plus.added(TODAY, first_page=13)
+    student = await db_session.scalar(select(PlanTask.student_id).limit(1))
+    attempt = BankAttempt(
+        student_id=student,
+        question_id="Q1",
+        question_version=1,
+        activity_id=f"{SUMS}/p004/bank1",
+        book_id=SUMS,
+        lesson_first_page=4,
+        asked_as="practice",
+        given_at=time.now,
+        touched_at=time.now,
+        tries=1,
+        first_option="a",
+        first_correct=False,
+        last_option="a",
+    )
+    db_session.add(attempt)
+    await db_session.flush()
+    await record_event(db_session, PRACTICE, "PracticeScored", record_id=attempt.id, record_version=1)
+    await db_session.commit()
+
+    for _ in range(2):
+        for ledger in LEDGERS:
+            assert (await dispatch_pending(worker, ledger, EVENT_HANDLERS)).failed == 0
+    states = {one["id"]: (one["state"], one["done_by"]) for one in (await plus.week())["tasks"]}
+    assert states == {today["id"]: ("started", None), later["id"]: ("planned", None), other["id"]: ("planned", None)}
 
 
 # --- what a plan opens --------------------------------------------------------------------------------------------
