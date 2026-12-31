@@ -105,9 +105,8 @@ port_holder() {
 # pick_port KEY SERVICE PORT...: the port this stack already uses, or the first free one of the list. Another program
 # on the usual port is not a reason to stop: the next port is taken and said. The choice is kept in .env.
 pick_port() {
-  local key="$1" service="$2" kept port holder first
+  local key="$1" service="$2" kept port holder busy="" busy_holder=""
   shift 2
-  first="$1"
   kept="$(env_value "${key}")"
   if [ -n "${kept}" ] && is_running "${service}"; then
     PICKED="${kept}"
@@ -117,10 +116,15 @@ pick_port() {
     holder="$(port_holder "${port}")"
     if [ -z "${holder}" ]; then
       PICKED="${port}"
-      if [ "${port}" != "${first}" ]; then
-        say "NOTE: port ${first} is busy on this Mac ($(port_holder "${first}")). Using port ${port} for ${service} instead."
+      # Said only when a port was really passed over in this run, with the program that was seen on it.
+      if [ -n "${busy}" ]; then
+        say "NOTE: port ${busy} is busy on this Mac (${busy_holder}). Using port ${port} for ${service} instead."
       fi
       return 0
+    fi
+    if [ -z "${busy}" ]; then
+      busy="${port}"
+      busy_holder="${holder}"
     fi
   done
   die "PROBLEM: no free port found for ${service}. Tried: ${kept} $*" \
@@ -129,6 +133,8 @@ pick_port() {
 
 # put KEY VALUE: writes the value into .env, over what was there.
 put() {
+  # The file holds the secrets: its new copy is private from the first byte.
+  umask 077
   KEY="$1" VALUE="$2" awk '
     BEGIN { key = ENVIRON["KEY"]; value = ENVIRON["VALUE"] }
     index($0, key "=") == 1 { if (!done) print key "=" value; done = 1; next }
@@ -137,6 +143,7 @@ put() {
   ' "${ENV_FILE}" >"${ENV_FILE}.new"
   mv "${ENV_FILE}.new" "${ENV_FILE}"
   chmod 600 "${ENV_FILE}"
+  umask 022
 }
 
 # The two addresses, from the ports kept in .env.
@@ -338,7 +345,8 @@ start() {
   fi
   welcome
   say "" "LOG IN with a ready student (development only):"
-  demo || true
+  # In a subshell: a failure here says so and leaves the start, which succeeded, as it is.
+  (demo) || say "NOTE: the demo students were not made (the reason is above). The site itself is running."
 }
 
 welcome() {
