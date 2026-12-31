@@ -12,16 +12,15 @@
 | `docs/api-auth.md` | عقد الدخول والتسجيل بين الواجهة والخلفية |
 | `docs/DESIGN.md` | نظام التصميم «سماء» |
 | `compose.yml` و`.env.example` | تشغيل الكل بـ Docker |
+| `scripts/run-local.sh` | تشغيل الكل على جهازك بأمر واحد |
 
-## التشغيل بـ Docker
+## التشغيل على جهازك بأمر واحد
 
 ```
-cp .env.example .env
-# اكتب قيمة لـ POSTGRES_PASSWORD و SECRET_KEY داخل .env  (openssl rand -hex 32)
-docker compose up --build
+bash scripts/run-local.sh
 ```
 
-الواجهة على http://localhost:8080 والخلفية على http://localhost:8000. ملفات Docker كُتبت وفُحص تركيبها، ولم تُبنَ صورها ولم تُشغَّل بعد.
+يحتاج Docker Desktop ومجلد الكتب `local-data` بجانب المشروع. الشرح في `docs/run-local.md`. الموقع على http://localhost:8080 والـAPI على http://localhost:8000/docs.
 
 ## التشغيل بدون Docker
 
