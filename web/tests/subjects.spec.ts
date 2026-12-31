@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-import {
-  begun,
-  expectPlayer,
-  screen as full,
-  leave,
-  positionOf,
-} from "./explain"
+import { begun, expectPlayer, leave, positionOf } from "./explain"
 import { call, makeAccount, subscribe } from "./student"
 
 // «موادي», a subject, the lesson's end, its summary and «اختبر نفسك», on the
@@ -446,7 +440,7 @@ test("«اختبر نفسك»: the blue key brings the next question, and a try 
 
   await page.locator('[data-pair$="p001/pr1.a"] [data-open=sheet]').click()
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
-  await screen(page).getByRole("button", { name: "أضف سطرًا بالكيبورد" }).click()
+  await screen(page).getByRole("button", { name: "إدخال رياضي" }).click()
   await expect(screen(page).locator("math-field")).toBeFocused()
   await page.keyboard.type("5")
   await expect(screen(page).locator("math-field")).toHaveJSProperty(
@@ -454,8 +448,10 @@ test("«اختبر نفسك»: the blue key brings the next question, and a try 
     "5",
   )
   await page.keyboard.press("Enter")
-  await expect(screen(page).locator("[data-save-note]")).toHaveText("محفوظ")
-  await screen(page).getByRole("button", { name: "إغلاق" }).last().click()
+  await expect(screen(page).locator("[data-save-note]")).toHaveText(
+    "كتابتك محفوظة",
+  )
+  await leave(page)
   await expect(screen(page)).toHaveCount(0)
   await expect(lead(page)).toContainText(/جرّبت 1 من \d+/)
   await expect(
@@ -509,7 +505,7 @@ async function atQuestion(page: Page) {
 const key = (page: Page, what: "video" | "sheet") =>
   page.locator(`[data-pair$="p003/pr1.q1"] [data-open=${what}]`)
 const press = (page: Page, name: string) =>
-  full(page).getByRole("button", { name, exact: true }).click()
+  screen(page).getByRole("button", { name, exact: true }).click()
 
 /** What the student left, and must find again. */
 async function left(page: Page) {
@@ -539,14 +535,14 @@ test("«اختبر نفسك»: from the explanation to MathLab, back to the same
   })
 
   await press(page, "بدي أكمّل لحالي")
-  await expect(full(page)).toHaveAttribute("data-full-screen", "sheet")
-  await expect(full(page).locator("[data-ink]")).toBeVisible()
-  await expect(full(page).locator("[data-hint]")).toHaveCount(1)
+  await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
+  await expect(screen(page).locator("[data-ink]")).toBeVisible()
+  await expect(screen(page).locator("[data-hint]")).toHaveCount(1)
   await page.screenshot({
     path: `.screenshots/subjects-test-sheet-${test.info().project.name}.png`,
   })
   await press(page, "كمّل فيديو الشرح")
-  await expect(full(page)).toHaveAttribute("data-full-screen", "video")
+  await expect(screen(page)).toHaveAttribute("data-full-screen", "video")
   await expectPlayer(page, "playing")
   // Never from the beginning again, nor from further on.
   const again = await positionOf(page)
@@ -555,7 +551,7 @@ test("«اختبر نفسك»: from the explanation to MathLab, back to the same
   await press(page, "أوقف")
 
   await leave(page)
-  await expect(full(page)).toHaveCount(0)
+  await expect(screen(page)).toHaveCount(0)
   expect(await left(page)).toEqual(before)
   await expect(key(page, "video")).toBeFocused()
 })
@@ -568,9 +564,9 @@ test("«اختبر نفسك»: the phone's back button closes the full screen, w
   const before = await left(page)
   for (const what of ["video", "sheet"] as const) {
     await key(page, what).click()
-    await expect(full(page)).toHaveAttribute("data-full-screen", what)
+    await expect(screen(page)).toHaveAttribute("data-full-screen", what)
     await page.goBack()
-    await expect(full(page)).toHaveCount(0)
+    await expect(screen(page)).toHaveCount(0)
     expect(await left(page)).toEqual(before)
     await expect(key(page, what)).toBeFocused()
   }
@@ -581,12 +577,12 @@ test("«اختبر نفسك»: the phone's back button closes the full screen, w
   await expect(page).toHaveURL(/video=pr1\.q1/)
   await expectPlayer(page, "playing")
   await page.goBack()
-  await expect(full(page)).toHaveCount(0)
+  await expect(screen(page)).toHaveCount(0)
   expect(await left(page)).toEqual(before)
 
   // Opened from the page again, it plays only when it is asked to.
   await key(page, "video").click()
-  await expect(full(page).locator("[data-player]")).toHaveAttribute(
+  await expect(screen(page).locator("[data-player]")).toHaveAttribute(
     "data-player",
     /^(before|paused)$/,
   )
