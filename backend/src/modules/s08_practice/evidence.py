@@ -1,4 +1,4 @@
-"""An opened hint or solution by its id, for the receiver of ``HelpOpened`` (D200). Reads only.
+"""An opened hint or solution, or an attempt at a question of the bank, by its id (D200). Reads only.
 
 The event names the opening and nobody else, so this answers whose it is. Opening help proves no weakness (D100).
 """
@@ -10,7 +10,9 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import HelpOpening
+from ..s07_quality import question_gate
+from ..s07_quality.question_rules import Use
+from .models import BankAttempt, HelpOpening
 
 
 @dataclass(frozen=True)
@@ -33,3 +35,42 @@ async def read_evidence(db: AsyncSession, opening_id: uuid.UUID) -> HelpEvidence
     row = found.one_or_none()
 
     return HelpEvidence(*row) if row is not None else None
+
+
+@dataclass(frozen=True)
+class PracticeEvidence:
+    """What an attempt at a question of the bank shows, for the receiver of ``PracticeScored``."""
+
+    attempt_id: uuid.UUID
+    version: int
+    student_id: uuid.UUID
+    activity_id: str
+    question_id: str
+    first_correct: bool
+    first_independent: bool
+    """No hint was open at the first answer."""
+    solved_at: datetime | None
+    solved_independent: bool | None
+    counts_toward_mastery: bool
+    """False for a question whose answer can be guessed or that is no longer in use. Its result is then no evidence."""
+
+
+async def read_practice(db: AsyncSession, attempt_id: uuid.UUID) -> PracticeEvidence | None:
+    """``None`` when there is no such attempt, or it has no answer."""
+    row = await db.get(BankAttempt, attempt_id, populate_existing=True)
+    if row is None or row.first_correct is None:
+        return None
+    counts = await question_gate.read_usable(db, Use.MASTERY, row.question_id, row.question_version) is not None
+
+    return PracticeEvidence(
+        attempt_id=row.id,
+        version=row.version,
+        student_id=row.student_id,
+        activity_id=row.activity_id,
+        question_id=row.question_id,
+        first_correct=row.first_correct,
+        first_independent=row.first_with_hints == 0,
+        solved_at=row.solved_at,
+        solved_independent=None if row.solved_with_hints is None else row.solved_with_hints == 0,
+        counts_toward_mastery=counts,
+    )

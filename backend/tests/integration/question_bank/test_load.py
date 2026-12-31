@@ -1,0 +1,467 @@
+"""The loader: what it stores, what it holds, what it refuses, and what a second load does."""
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.modules.s06_content_prep.ledger import LEDGER as CONTENT_LEDGER
+from src.modules.s06_content_prep.models import GeneratedQuestionVersion
+from src.modules.s07_quality import question_gate
+from src.modules.s07_quality.exceptions import QuestionLoadError
+from src.modules.s07_quality.ledger import LEDGER
+from src.modules.s07_quality.load_questions import load, main
+from src.modules.s07_quality.models import QuestionCheck, QuestionRelease
+from src.modules.s07_quality.question_rules import OptionsOnly, Reason, State, Stock, Use
+from src.modules.s07_quality.schemas import LoadReport
+from tests.integration.entitlements.helpers import events
+from tests.integration.library.conftest import BOOK, Shelf
+from tests.integration.question_bank.helpers import (
+    CONFIRMED,
+    FAILED,
+    FIRST_PAGE,
+    NEXT_FIRST_PAGE,
+    PASSED,
+    Sets,
+    fill_library,
+    question,
+    verdict,
+)
+
+
+@pytest.fixture(autouse=True)
+async def library(shelf: Shelf, db_session: AsyncSession) -> None:
+    await fill_library(shelf, db_session)
+
+
+async def usable(db: AsyncSession, use: Use, first_page: int = FIRST_PAGE) -> list[str]:
+    return [one.question_id for one in await question_gate.usable_in_lesson(db, use, BOOK, first_page)]
+
+
+async def reasons_of(db: AsyncSession, question_id: str) -> tuple[State, set[Reason]]:
+    newest = (await question_gate.read_history(db, question_id)).versions[0]
+    return newest.state, {one.reason for one in newest.reasons}
+
+
+def codes(report: LoadReport) -> dict[str, str]:
+    return {one.question_id: one.code for one in report.refused}
+
+
+# --- what is stored -----------------------------------------------------------------------------------------------
+
+
+async def test_a_confirmed_question_is_stored_with_its_place(sets: Sets, db_session: AsyncSession):
+    report = await sets.load(db_session, [question(1)])
+
+    assert (report.added, report.states, report.refused) == (1, {State.CONFIRMED: 1}, [])
+    kept = (await question_gate.read_history(db_session, "GM-001")).versions[0]
+    assert (kept.version, kept.run, kept.pages, kept.first_page) == (1, "set", [10, 11], FIRST_PAGE)
+    assert (kept.pattern_ids, kept.skill) == (["MATH-U1-2.1"], "مهارة 1")
+    assert kept.content is not None
+    assert (kept.content.answer, len(kept.content.hints), len(kept.content.solution)) == ("c", 2, 2)
+    assert [one.why_wrong for one in kept.content.options] == ["نسيان الواحد", "جمع اثنين", None, "جمع عشرة"]
+    assert await events(db_session, CONTENT_LEDGER) == [("CandidateReady", "GM-001", 1)]
+    assert await events(db_session, LEDGER) == [("ReleaseApproved", "GM-001", 1)]
+
+
+async def test_nothing_of_the_bank_or_the_proofs_is_stored(sets: Sets, db_session: AsyncSession):
+    await sets.load(db_session, [question(1)])
+
+    for table in ("s06_content_prep.generated_question_version", "s07_quality.question_check", "s07_quality.question_load"):
+        rows = (await db_session.execute(text(f"SELECT t::text FROM {table} t"))).scalars().all()
+        assert rows and "SECRET" not in "".join(rows)
+
+
+async def test_a_question_of_a_mixed_paper_stands_in_the_last_lesson_it_needs(sets: Sets, db_session: AsyncSession):
+    mixed = question(7, unit=None, lesson=None, model=1, book_page="8,11")
+    await sets.load(db_session, [question(9, lesson=3, book_page="11"), mixed])
+
+    assert await usable(db_session, Use.PRACTICE, NEXT_FIRST_PAGE) == ["GM-009", "GM-007"]
+
+
+async def test_a_lesson_named_in_words_is_found_by_its_pages(sets: Sets, db_session: AsyncSession):
+    named = [question(1, unit=None, lesson="الأول", book_page="8"), question(2, unit=None, lesson="الأول", book_page="9,1")]
+    report = await sets.load(db_session, named)
+
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001"]
+    assert codes(report) == {"GM-002": "page_not_in_library"}
+
+
+# --- the gate -----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("changed", "said", "state", "reason"),
+    [
+        ({}, verdict("GM-001", "محجوز: سبب"), State.HELD, Reason.CHECKER_HELD),
+        ({}, verdict("GM-001", "يبقى محجوزًا"), State.HELD, Reason.CHECKER_HELD),
+        ({}, verdict("GM-001", "مرفوض: سبب"), State.REJECTED, Reason.CHECKER_REJECTED),
+        ({}, verdict("GM-001", my_answer="a", agree=False), State.HELD, Reason.ANSWERS_DIFFER),
+        ({}, verdict("GM-001", my_answer="a"), State.HELD, Reason.ANSWERS_DIFFER),
+        ({}, verdict("GM-001", my_answer="a", generator_answer="a"), State.HELD, Reason.ANSWERS_DIFFER),
+        ({}, verdict("GM-001", student_without_specialist="لا"), State.HELD, Reason.SPECIALIST),
+        ({"status": "محجوز: سبب"}, verdict("GM-001"), State.HELD, Reason.GENERATOR_HELD),
+        ({"status": "فاشل: سبب"}, verdict("GM-001"), State.REJECTED, Reason.GENERATOR_FAILED),
+        ({"book_page": "8,11"}, verdict("GM-001"), State.HELD, Reason.LATER_LESSON),
+        ({"contains_verse_or_hadith": True}, verdict("GM-001"), State.HELD, Reason.VERSE_OR_HADITH),
+        ({"needs_verse_image": True}, verdict("GM-001"), State.HELD, Reason.VERSE_OR_HADITH),
+        ({}, verdict("GM-002"), State.GENERATED, Reason.NOT_CHECKED),
+    ],
+)
+async def test_whatever_stands_against_a_question_keeps_it_from_students(
+    sets: Sets, db_session: AsyncSession, changed: dict[str, Any], said: dict[str, Any], state: State, reason: Reason
+):
+    await sets.load(db_session, [question(1, **changed)], [said], **PASSED)
+
+    assert await reasons_of(db_session, "GM-001") == (state, {reason})
+    for use in Use:
+        assert await usable(db_session, use) == []
+        assert await question_gate.read_usable(db_session, use, "GM-001", 1) is None
+
+
+async def test_maths_that_can_be_guessed_is_for_practice_alone(sets: Sets, db_session: AsyncSession):
+    """The rule from the check of the first maths sets: 169 of 330 answers were found from the options."""
+    report = await sets.load(db_session, [question(1)], checked=330, guess={"program_seeing_options_only": 169})
+
+    assert (report.options_only, report.options_guessed, report.options_tried) == (OptionsOnly.FAILED, 169, 330)
+    assert report.uses == {Use.PRACTICE: 1, Use.SIMILAR: 1}
+    for use in (Use.EXAM, Use.MASTERY, Use.UNLOCK):
+        assert await usable(db_session, use) == []
+        assert await question_gate.read_usable(db_session, use, "GM-001", 1) is None
+
+    # A later version of the set that passes the gate counts, and still is no stock for exams (D131).
+    later = [verdict("GM-001", notes="second check")]
+    passed = await sets.load(db_session, [question(1, text="كم $1+1$؟")], later, name="next", **PASSED)
+    assert passed.uses == {Use.PRACTICE: 1, Use.SIMILAR: 1, Use.MASTERY: 1, Use.UNLOCK: 1}
+
+
+async def test_an_exam_takes_from_its_own_stock_and_only_past_the_gate(sets: Sets, db_session: AsyncSession):
+    guessed = await sets.load(db_session, [question(1)], stock=Stock.EXAM, name="guessed", **FAILED)
+    passed = await sets.load(db_session, [question(2)], stock=Stock.EXAM, name="passed", **PASSED)
+
+    assert (guessed.uses, passed.uses) == ({}, {Use.EXAM: 1, Use.MASTERY: 1, Use.UNLOCK: 1})
+    assert (await usable(db_session, Use.EXAM), await usable(db_session, Use.PRACTICE)) == (["GM-002"], [])
+
+
+async def test_a_set_nobody_measured_does_not_count(sets: Sets, db_session: AsyncSession):
+    report = await sets.load(db_session, [question(1)])
+
+    assert (report.options_only, set(report.uses)) == (OptionsOnly.NOT_MEASURED, {Use.PRACTICE, Use.SIMILAR})
+
+
+async def test_a_passing_mark_the_numbers_deny_stops_the_load(sets: Sets, db_session: AsyncSession):
+    with pytest.raises(QuestionLoadError, match="51 of 100"):
+        await sets.load(db_session, [question(1)], options_only_gate={"result": "passed", "guessed": 51, "tried": 100})
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "state = 'held'",
+        "needs_specialist = true",
+        "allow_exam = true",
+        "allow_mastery = true",
+        "allow_unlock = true",
+        "stock = 'exam'",
+        "state = 'withdrawn'",
+    ],
+)
+async def test_the_database_itself_refuses_a_row_that_breaks_the_gate(sets: Sets, db_session: AsyncSession, change: str):
+    await sets.load(db_session, [question(1)], **FAILED)
+
+    with pytest.raises(IntegrityError):
+        await db_session.execute(text(f"UPDATE s07_quality.question_release SET {change}"))
+    await db_session.rollback()
+
+
+# --- verses and hadiths -------------------------------------------------------------------------------------------
+
+PASSAGE = "كلمات مصنوعة للفحص وحده دون أصل"
+"""Made up, and marked in a made-up page record as a verse would be."""
+
+
+@pytest.fixture
+def page_records(tmp_path: Path) -> Path:
+    directory = tmp_path / "page-records"
+    directory.mkdir()
+    marked = {"elements": [{"text": PASSAGE, "unresolved": "[QURAN] ..."}, {"text": "نجمع العددين معًا", "unresolved": None}]}
+    (directory / f"{BOOK}-p010.json").write_text(json.dumps(marked, ensure_ascii=False))
+    return directory
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"text": "ما معنى «كلماتٌ مصنوعةٌ للفحص»؟"},
+        {"solution": ["وكلمات مصنوعة للفحص وحده"]},
+        {"hints": ["انظر إلى: مصنوعة للفحص وحده", "تلميح ثانٍ"]},
+    ],
+)
+async def test_the_words_of_a_verse_are_not_stored(
+    sets: Sets, db_session: AsyncSession, page_records: Path, changed: dict[str, Any]
+):
+    report = await sets.load(db_session, [question(1, **changed), question(2)], page_records=page_records)
+
+    assert report.protected_passages == 1
+    assert await reasons_of(db_session, "GM-001") == (State.HELD, {Reason.WORDING_REMOVED})
+    kept = (await question_gate.read_history(db_session, "GM-001")).versions[0]
+    assert kept.content is None
+    assert kept.protected_place is not None and kept.protected_place.page == 10
+    rows = (await db_session.execute(text("SELECT t::text FROM s06_content_prep.generated_question_version t"))).scalars()
+    assert "مصنوعة" not in "".join(rows)
+    assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
+
+
+async def test_words_the_checker_found_are_not_stored_either(sets: Sets, db_session: AsyncSession):
+    said = verdict("GM-001", "محجوز: خياران فيهما كلمتان متتاليتان من السورة")
+    await sets.load(db_session, [question(1)], [said])
+
+    assert (await question_gate.read_history(db_session, "GM-001")).versions[0].content is None
+
+
+async def test_words_found_after_the_question_was_stored_are_taken_out(sets: Sets, db_session: AsyncSession):
+    await load(db_session, generated=sets.generated([question(1)]))
+    await sets.load(db_session, [question(1)], [verdict("GM-001", "محجوز: فيه كلمتان متتاليتان من السورة")])
+
+    versions = (await question_gate.read_history(db_session, "GM-001")).versions
+    assert [(one.version, one.content, one.protected_place is not None) for one in versions] == [
+        (2, None, True),
+        (1, None, True),
+    ]
+
+
+async def test_the_pointer_to_the_picture_is_kept(sets: Sets, db_session: AsyncSession):
+    region = {"page": 11, "element": f"{BOOK}/p011/p1", "boxes": [[0.1, 0.2, 0.3, 0.4]], "box_source": "measured"}
+    await sets.load(db_session, [question(1, contains_verse_or_hadith=True, protected_region=region)])
+
+    place = (await question_gate.read_history(db_session, "GM-001")).versions[0].protected_place
+    assert place is not None
+    assert (place.page, place.element, place.boxes) == (11, f"{BOOK}/p011/p1", [(0.1, 0.2, 0.3, 0.4)])
+
+
+async def test_a_religious_subject_needs_the_checkers_word_on_a_specialist(sets: Sets, shelf: Shelf, db_session: AsyncSession):
+    await fill_library(shelf, db_session, title="التربية الإسلامية")
+    cleared = verdict("GM-002", student_without_specialist="الآن")
+    await sets.load(db_session, [question(1), question(2)], [verdict("GM-001"), cleared])
+
+    assert await reasons_of(db_session, "GM-001") == (State.HELD, {Reason.SPECIALIST})
+    assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
+
+
+# --- what is refused ----------------------------------------------------------------------------------------------
+
+
+def _without(key: str) -> dict[str, Any]:
+    return {name: value for name, value in question(1).items() if name != key}
+
+
+def _options(*correct: str) -> list[dict[str, Any]]:
+    return [
+        {"id": one["id"], "text": one["text"], "correct": one["id"] in correct}
+        | ({} if one["id"] in correct else {"misconception": "سبب"})
+        for one in question(1)["options"]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("entry", "code"),
+    [
+        (_without("text"), "shape"),
+        (question(1, text="  "), "shape"),
+        (question(1, text="كم $1+1؟"), "shape"),
+        (question(1, id="Q1"), "shape"),
+        (question(1, options=_options("c", "a")), "shape"),
+        (question(1, options=_options("a")), "shape"),
+        (question(1, options=_options()), "shape"),
+        (question(1, options=_options("c")[:3]), "shape"),
+        (question(1, options=[{**one, "misconception": None} for one in question(1)["options"]]), "shape"),
+        (question(1, options=[{**one, "text": "$1$"} for one in question(1)["options"]]), "shape"),
+        (question(1, hints=["واحد"]), "shape"),
+        (question(1, hints=["واحد", ""]), "shape"),
+        (question(1, hints=["واحد", "واحد"]), "shape"),
+        (question(1, solution=[]), "shape"),
+        (question(1, status="راجعه معلّم"), "shape"),
+        (question(1, parallels="نص السؤال في البنك"), "shape"),
+        (question(1, figure={"file": "figures/none.svg"}), "shape"),
+        (question(1, figure={"file": "../../../outside.svg"}), "shape"),
+        (question(1, book_page="ثمانية"), "shape"),
+        (question(1, book="OTHER_SE1"), "book_not_in_library"),
+        (question(1, book_page="8,30"), "page_not_in_library"),
+        (question(1, lesson=9), "lesson_not_in_library"),
+        (question(1, depends_on="GM-002"), "order"),
+    ],
+)
+async def test_a_broken_record_is_refused_alone(sets: Sets, db_session: AsyncSession, entry: dict[str, Any], code: str):
+    report = await sets.load(db_session, [entry, question(2)])
+
+    assert codes(report) == {entry["id"]: code}
+    assert "كم" not in "".join(one.detail for one in report.refused)
+    assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
+
+
+async def test_an_id_or_a_place_taken_twice_is_refused(sets: Sets, db_session: AsyncSession):
+    twice = await sets.load(db_session, [question(1), question(1, sequence=5), question(2)], [], name="twice")
+    same_place = await sets.load(db_session, [question(3), question(4, sequence=3)], [], name="place")
+
+    assert [(one.question_id, one.code) for one in twice.refused] == [("GM-001", "shape"), ("GM-001", "shape")]
+    assert codes(same_place) == {"GM-004": "order"}
+
+
+async def test_a_question_may_depend_on_one_before_it(sets: Sets, db_session: AsyncSession):
+    assert (await sets.load(db_session, [question(1), question(2, depends_on="GM-001")])).refused == []
+
+
+async def test_files_that_are_no_set_load_nothing(sets: Sets, db_session: AsyncSession):
+    for questions, verdicts in (
+        ([], []),
+        ([question(1)], [verdict("GM-001", "رأي آخر")]),
+        ([question(1)], [verdict("GM-001"), verdict("GM-001")]),
+    ):
+        with pytest.raises(QuestionLoadError):
+            await sets.load(db_session, questions, verdicts)
+    assert await db_session.scalar(select(func.count()).select_from(GeneratedQuestionVersion)) == 0
+
+
+async def test_a_drawing_is_stored_and_one_that_runs_is_refused(sets: Sets, db_session: AsyncSession):
+    good, bad = (question(number, figure={"file": f"{number}.svg", "png": "x", "spec": "y"}) for number in (1, 2))
+    directory = sets.generated([good, bad])
+    (directory / "1.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>')
+    (directory / "2.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>')
+    report = await sets.load(db_session, [good, bad])
+
+    assert codes(report) == {"GM-002": "shape"}
+    content = (await question_gate.read_history(db_session, "GM-001")).versions[0].content
+    assert content is not None and content.figure is not None
+
+
+# --- order inside a lesson (D66) ----------------------------------------------------------------------------------
+
+
+async def test_a_question_an_earlier_one_gives_away_is_held_whatever_the_verdict(sets: Sets, db_session: AsyncSession):
+    three = [question(1), question(2), question(3)]
+    await sets.load(db_session, three, leaks_earlier_to_later=[["001", "003", "النص"]], leaks_later_to_earlier=[])
+
+    assert await reasons_of(db_session, "GM-003") == (State.HELD, {Reason.REVEALED_EARLIER})
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001", "GM-002"]
+
+
+async def test_a_later_one_that_gives_an_earlier_away_is_kept_and_remembered(sets: Sets, db_session: AsyncSession):
+    await sets.load(
+        db_session,
+        [question(1), question(2), question(3)],
+        leaks_later_to_earlier=[["001", "002"]],
+        same_fact_pairs=[["001", "003"]],
+    )
+
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001", "GM-002", "GM-003"]
+    assert await question_gate.reveals_among(db_session, ["GM-001", "GM-002", "GM-003"]) == {
+        ("GM-002", "GM-001"),
+        ("GM-001", "GM-003"),
+        ("GM-003", "GM-001"),
+    }
+
+
+# --- loading again ------------------------------------------------------------------------------------------------
+
+
+async def _snapshot(db: AsyncSession) -> list[int]:
+    tables = (GeneratedQuestionVersion, QuestionCheck, QuestionRelease)
+    counts = [await db.scalar(select(func.count()).select_from(table)) or 0 for table in tables]
+    return [*counts, len(await events(db, LEDGER)), len(await events(db, CONTENT_LEDGER))]
+
+
+async def test_the_same_files_twice_change_nothing(sets: Sets, db_session: AsyncSession):
+    two = [question(1), question(2, book="OTHER_SE1")]
+    first = await sets.load(db_session, two)
+    before = await _snapshot(db_session)
+    again = await sets.load(db_session, two)
+
+    assert (again.repeated, again.operation_id, again.unchanged) == (True, first.operation_id, 1)
+    assert await _snapshot(db_session) == before == [1, 1, 1, 1, 1]
+
+
+async def test_a_refused_question_comes_in_once_its_book_is_there(sets: Sets, shelf: Shelf, db_session: AsyncSession):
+    beyond = [question(1, unit=1, lesson=3, book_page="13")]
+    assert codes(await sets.load(db_session, beyond)) == {"GM-001": "page_not_in_library"}
+    content = json.loads((shelf.records / f"{BOOK}-p014.json").read_text().replace("p014", "p015"))
+    content["page"] |= {"pdf_page_index": 15, "printed_page_number": "13"}
+    shelf.put(15, content)
+    await shelf.load(db_session)
+
+    assert (await sets.load(db_session, beyond)).added == 1
+
+
+async def test_a_repaired_question_is_another_version_and_the_first_stays(sets: Sets, db_session: AsyncSession):
+    old = [question(1), question(2)]
+    await sets.load(db_session, old, [verdict("GM-001", "محجوز: تلميح"), verdict("GM-002")])
+    repaired = [question(1, hints=["جديد", "وجديد"], repair={"what": "hints"}), question(2)]
+    report = await sets.load(db_session, repaired, [verdict("GM-001")], name="repair")
+
+    assert (report.new_versions, report.unchanged, report.states) == (1, 1, {State.CONFIRMED: 2})
+    versions = (await question_gate.read_history(db_session, "GM-001")).versions
+    assert [(one.version, one.is_current, one.state, one.run) for one in versions] == [
+        (2, True, State.CONFIRMED, "repair"),
+        (1, False, State.HELD, "set"),
+    ]
+    assert versions[1].content is not None and versions[1].content.hints[0] == "تلميح أول 1"
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001", "GM-002"]
+
+    # The first files again: what they say is version 1, and nothing goes back to it.
+    await sets.load(db_session, old, [verdict("GM-001", "محجوز: تلميح"), verdict("GM-002")])
+    assert [(one.version, one.is_current) for one in (await question_gate.read_history(db_session, "GM-001")).versions] == [
+        (2, True),
+        (1, False),
+    ]
+
+
+async def test_an_old_verdict_says_nothing_about_a_repair(sets: Sets, db_session: AsyncSession):
+    await sets.load(db_session, [question(1), question(2)])
+    # The same compare.json beside changed questions.
+    report = await sets.load(db_session, [question(1, text="كم $1+1$؟"), question(2)], name="repair")
+
+    assert report.waiting_versions == ["GM-001"]
+    kept = (await question_gate.read_history(db_session, "GM-001")).versions
+    assert [(one.version, one.is_current, one.state) for one in kept] == [
+        (2, False, State.GENERATED),
+        (1, True, State.CONFIRMED),
+    ]
+    assert [one.version for one in await question_gate.usable_in_lesson(db_session, Use.PRACTICE, BOOK, FIRST_PAGE)] == [1, 1]
+
+
+async def test_a_repair_older_verdicts_came_with_waits(sets: Sets, db_session: AsyncSession):
+    generated = sets.generated([question(1, repair="hints")])
+    checked = sets.checked([verdict("GM-001")])
+    written = (generated / "generated.json").stat().st_mtime
+    os.utime(checked / "compare.json", (written - 60, written - 60))
+    report = await load(db_session, generated=generated, checked=checked)
+
+    assert report.states == {State.GENERATED: 1}
+
+
+async def test_a_later_verdict_on_the_same_words_takes_a_question_back(sets: Sets, db_session: AsyncSession):
+    await sets.load(db_session, [question(1)])
+    await sets.load(db_session, [question(1)], [verdict("GM-001", "محجوز: خطأ")], name="again")
+
+    assert await usable(db_session, Use.PRACTICE) == []
+    assert await events(db_session, LEDGER) == [("ReleaseApproved", "GM-001", 1), ("ReleaseWithdrawn", "GM-001", 1)]
+    assert await db_session.scalar(select(func.count()).select_from(QuestionCheck)) == 2
+
+
+async def test_a_set_without_a_checker_waits(sets: Sets, db_session: AsyncSession):
+    report = await load(db_session, generated=sets.generated([question(1)]))
+
+    assert (report.states, report.uses) == ({State.GENERATED: 1}, {})
+    # And takes no verdict away from a question that has one.
+    await sets.load(db_session, [question(1)], [verdict("GM-001", CONFIRMED)])
+    await load(db_session, generated=sets.generated([question(1)]), name="unchecked")
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001"]
+
+
+def test_the_command_says_what_is_wrong(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    assert main(["--generated", str(tmp_path)]) == 1
+    assert "Nothing was loaded" in capsys.readouterr().err

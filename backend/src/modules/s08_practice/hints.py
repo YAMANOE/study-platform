@@ -85,7 +85,7 @@ async def _shown(db: AsyncSession, student_id: uuid.UUID, activity_id: str, prep
     )
 
 
-async def _record_opening(db: AsyncSession, student_id: uuid.UUID, activity_id: str, what: str, version: int) -> bool:
+async def record_opening(db: AsyncSession, student_id: uuid.UUID, activity_id: str, what: str, version: int) -> bool:
     """Whether it was the first time. Opening it again changes nothing."""
     opening_id = await db.scalar(
         insert(HelpOpening)
@@ -126,7 +126,7 @@ async def open_hint(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.
         if asked.level > len(before.opened) + 1:
             raise HintOutOfOrderError(f"hint {asked.level} of {activity_id} before the first")
 
-        await _record_opening(db, student_id, activity_id, f"hint_{asked.level}", prepared.version)
+        await record_opening(db, student_id, activity_id, f"hint_{asked.level}", prepared.version)
         return await _shown(db, student_id, activity_id, prepared)
 
     return await run_once(
@@ -154,7 +154,7 @@ async def record_solutions(
         versions = await solution_versions(db, asked.activity_ids)
         # Sorted, so two requests for the same questions take their rows in one order and never wait on each other.
         recorded = [
-            await _record_opening(db, student_id, await start_of_activity(db, question_id), "solution", version)
+            await record_opening(db, student_id, await start_of_activity(db, question_id), "solution", version)
             for question_id, version in sorted(versions.items())
         ]
         return SolutionsRecorded(recorded=sum(recorded))

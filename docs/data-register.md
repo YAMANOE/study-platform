@@ -17,13 +17,13 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 61 | 12 |
-| How long to keep it is open | 54 | 8 |
-| How to delete it is open | 54 | 4 |
+| With a card | 75 | 12 |
+| How long to keep it is open | 68 | 8 |
+| How to delete it is open | 68 | 4 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
-30 kinds of information that the documents name have no table yet. They are listed at the end.
+29 kinds of information that the documents name have no table yet. They are listed at the end.
 
 ## Production of content (إنتاج المحتوى)
 
@@ -91,6 +91,111 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided |
 | Deleted | **Open** (D210): a solution left out of the next load stays |
 | Withdrawn | **Open** (D210): taking content back from students is S07's decision, and no step is designed or built |
+
+#### `s06_content_prep.generated_question`
+
+| | |
+|---|---|
+| Purpose | A question of the platform's own bank by its id, and which version of it is the newest (D72, D172). |
+| Kind of purpose | published content (محتوى منشور) |
+| Owner | s06_content_prep |
+| Readers | S07, which decides who may see a question. |
+| Writers | S07's loader, through S06's own code. Run by hand. |
+| Source | The generator's file given to the loader. |
+| Relations | `s06_content_prep.generated_question_version` |
+| Original or copy | original (أصلية) |
+| Version | `latest_version` counts what is in the versions table |
+| When corrected | A changed question is another version. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | S07 takes a question back at once for every student. What it said stays here. |
+
+#### `s06_content_prep.generated_question_version`
+
+| | |
+|---|---|
+| Purpose | What a generated question said in one version: the question, its options with why each wrong one is wrong, the solution and two hints, and where it stands in its lesson. Its place in the reference bank is a pointer, with no word of the bank (D06). Words of a verse or a hadith are not kept: the page that shows them is named instead (D258). |
+| Kind of purpose | published content (محتوى منشور) |
+| Owner | s06_content_prep |
+| Readers | S07 alone. It gives a student a confirmed version, and staff with question_bank.read any. |
+| Writers | S07's loader, through S06's own code. A row is never changed, but for words of a verse or a hadith found later, which are taken out. |
+| Source | The generator's file given to the loader. The questions follow the depth of a teacher's bank and rest on pages of a book, so they fall under the rules for both (D243). |
+| Relations | `s06_content_prep.generated_question`, `s06_content_prep.generation_run`, `s05_library.book_page` |
+| Original or copy | original (أصلية) |
+| Version | `version`, with `content_hash` |
+| When corrected | A repair is the next version, and the versions before stay, without their words when a verse or a hadith is found in the question. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | S07 takes a question back at once for every student. What it said stays here. |
+
+#### `s06_content_prep.generation_run`
+
+| | |
+|---|---|
+| Purpose | Which file of generated questions each version came in with. |
+| Kind of purpose | source and production (مصدر وإنتاج) |
+| Owner | s06_content_prep |
+| Readers | Staff with question_bank.read see its name beside a version. |
+| Writers | S07's loader, through S06's own code. |
+| Source | The file given to the loader: its digest, and the name the operator gave it. |
+| Relations | `s06_content_prep.generated_question_version` |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one run, written once |
+| When corrected | Nothing to correct. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Nothing to withdraw: it names a file. |
+
+#### `s07_quality.question_release`
+
+| | |
+|---|---|
+| Purpose | The present decision about each version of a question, and what it may be used for: practice, a similar question, an exam, mastery, opening a lesson. The table refuses a row that breaks the gate. |
+| Kind of purpose | published content (محتوى منشور) |
+| Owner | s07_quality |
+| Readers | Every module that serves a question asks S07. Staff with question_bank.read. |
+| Writers | The loader, and staff with question_bank.withdraw. |
+| Source | The checker's verdict, the rules of the loader, and a person's decision to withdraw. |
+| Relations | `s07_quality.question_check`, `s06_content_prep.generated_question_version` |
+| Original or copy | original (أصلية) |
+| Version | `version` is the question's, `revision` goes up with every decision about it |
+| When corrected | Overwritten by the next decision. What each run found stays in s07_quality.question_check, and a withdrawal keeps its reason and time but not who made it: that is in s07_quality.operation. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | This is where a question is withdrawn. It stops at once, for those who have it open too. |
+
+#### `s07_quality.question_reveal`
+
+| | |
+|---|---|
+| Purpose | Pairs of questions of which the first gives the second one's answer away, so that no student is given the second after it (D66). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s07_quality |
+| Readers | S08, through S07, when it chooses a question. |
+| Writers | The loader. |
+| Source | The independent checker's summary. |
+| Relations | `s07_quality.question_load`, `s06_content_prep.generated_question` |
+| Original or copy | original (أصلية) |
+| Version | none |
+| When corrected | A checker's next reading of the same questions replaces the pairs among them. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: The checker's summary given to the loader, which the platform does not keep |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Nothing to withdraw. |
 
 #### `s08_practice.question_hints`
 
@@ -322,10 +427,31 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Readers | The student sees what they opened. S11 asks for it by its id. |
 | Writers | S08 adds a row. None is changed. |
 | Source | The student opening it. |
-| Relations | `s01_identity.student`, `s08_practice.question_hints`, `s05_library.question_solution` |
+| Relations | `s01_identity.student`, `s08_practice.question_hints`, `s05_library.question_solution`, `s06_content_prep.generated_question_version` |
 | Original or copy | original (أصلية) |
 | Version | `content_version` is that of the hints or the solution opened |
 | When corrected | Nothing to correct. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s08_practice.bank_attempt`
+
+| | |
+|---|---|
+| Purpose | Each time a student was given a question of the platform's bank: which version, the first answer, whether it was right, how many tries, and what help was open (D241). It decides what they are given next, and no question comes twice as new (D72). |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s08_practice |
+| Readers | The student sees their own. S11 asks for it by its id. |
+| Writers | The student, on the device they study on. |
+| Source | What the student chose. |
+| Relations | `s01_identity.student`, `s06_content_prep.generated_question_version`, `s08_practice.help_opening` |
+| Original or copy | original (أصلية) |
+| Version | `version` goes up with every answer. `question_version` is that of the question |
+| When corrected | The first answer is never changed. The last one takes the place of the one before, and those between are not kept. |
 | Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
 | If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
 | If it is down | blocks the task (يمنع المهمة) |
@@ -1198,11 +1324,179 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
 
+#### `s06_content_prep.operation`
+
+| | |
+|---|---|
+| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). No route of S06 changes anything yet, so the table is empty. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s06_content_prep |
+| Readers | Only the code that repeats an answer to the same actor with the same operation id. No screen shows it. |
+| Writers | The module's own code, in the transaction that makes the change. A row is never changed after its request ends. |
+| Source | The request itself: a keyed digest of what was asked, and the answer given. |
+| Relations | `s06_content_prep.generated_question` |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one operation id, written once |
+| When corrected | Nothing is corrected. A repeated request gets the first answer, also when the record behind it changed since. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided, and rows stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Nothing to withdraw: it holds nothing about a student. |
+
+#### `s06_content_prep.outbox_event`
+
+| | |
+|---|---|
+| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the version of a question that waits for S07. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s06_content_prep |
+| Readers | The scheduled delivery job. The receiving module gets the seven fields of the event and asks the owner for the rest. |
+| Writers | The module's own code adds a row. The delivery job marks it sent, failed or set aside. |
+| Source | The change made in the same transaction. |
+| Relations | `s06_content_prep.generated_question` |
+| Original or copy | original (أصلية) |
+| Version | `contract_version` is the version of the event's form, `record_version` that of the record it names |
+| When corrected | An event is not corrected: another change is another event. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and sent events stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Nothing to withdraw: it holds nothing about a student. |
+
+#### `s06_content_prep.processed_event`
+
+| | |
+|---|---|
+| Purpose | Marks which events this module has handled, so that a repeated delivery has no second effect (D200). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s06_content_prep |
+| Readers | The module's own event handlers. |
+| Writers | The module's own event handlers, in the transaction of the effect. |
+| Source | Events of other modules. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one event, written once |
+| When corrected | Nothing to correct. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and marks stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s07_quality.question_load`
+
+| | |
+|---|---|
+| Purpose | Each run of the loader: the digests of its files, what the checker measured on the whole set, and what became of every question. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s07_quality |
+| Readers | Staff with question_bank.read. |
+| Writers | The loader, run by hand. |
+| Source | The generator's and the checker's files given to the loader. |
+| Relations | `s06_content_prep.generation_run` |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one run, written once |
+| When corrected | Another run is another row. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Nothing to withdraw: it is the record of what was done. |
+
+#### `s07_quality.question_check`
+
+| | |
+|---|---|
+| Purpose | The evidence behind a decision: what one run found against one version of a question (D171, D258). The checker's own proofs quote the book, and stay outside. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s07_quality |
+| Readers | S07's own code. Nobody is shown this table yet. |
+| Writers | The loader adds a row. None is changed. |
+| Source | The independent checker's file, and the rules of the loader. |
+| Relations | `s07_quality.question_load`, `s06_content_prep.generated_question_version` |
+| Original or copy | original (أصلية) |
+| Version | `version` is the question's |
+| When corrected | A later finding is another row. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Nothing to withdraw: evidence stays. |
+
+#### `s07_quality.operation`
+
+| | |
+|---|---|
+| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer to withdrawing a question names it, and the staff account that asked is the actor. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s07_quality |
+| Readers | Only the code that repeats an answer to the same actor with the same operation id. No screen shows it. |
+| Writers | The module's own code, in the transaction that makes the change. A row is never changed after its request ends. |
+| Source | The request itself: a keyed digest of what was asked, and the answer given. |
+| Relations | `s07_quality.question_release`, `s01_identity.user` |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one operation id, written once |
+| When corrected | Nothing is corrected. A repeated request gets the first answer, also when the record behind it changed since. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided, and rows stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Nothing to withdraw: it holds nothing about a student. |
+
+#### `s07_quality.outbox_event`
+
+| | |
+|---|---|
+| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the question that may be given to students, or no longer may. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s07_quality |
+| Readers | The scheduled delivery job. The receiving module gets the seven fields of the event and asks the owner for the rest. |
+| Writers | The module's own code adds a row. The delivery job marks it sent, failed or set aside. |
+| Source | The change made in the same transaction. |
+| Relations | `s07_quality.question_release` |
+| Original or copy | original (أصلية) |
+| Version | `contract_version` is the version of the event's form, `record_version` that of the record it names |
+| When corrected | An event is not corrected: another change is another event. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and sent events stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Nothing to withdraw: it holds nothing about a student. |
+
+#### `s07_quality.processed_event`
+
+| | |
+|---|---|
+| Purpose | Marks which events this module has handled, so that a repeated delivery has no second effect (D200). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s07_quality |
+| Readers | The module's own event handlers. |
+| Writers | The module's own event handlers, in the transaction of the effect. |
+| Source | Events of other modules. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one event, written once |
+| When corrected | Nothing to correct. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and marks stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
 #### `s08_practice.operation`
 
 | | |
 |---|---|
-| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer to opening a hint holds the hint's text. The answer to saving a sheet holds no work. |
+| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer to opening a hint holds the hint's text. The answer to saving a sheet holds no work, and the answer to anything on a question of the bank names the attempt alone. |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s08_practice |
 | Readers | Only the code that repeats an answer to the same actor with the same operation id. No screen shows it. |
@@ -1223,7 +1517,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the sheet, the hints or the opening, by id. |
+| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the sheet, the hints, the opening or the attempt, by id. |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s08_practice |
 | Readers | The scheduled delivery job. The receiving module gets the seven fields of the event and asks the owner for the rest. |
@@ -1599,13 +1893,12 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | The student's notes and highlights in the book | `s05_library` | D51 |
 | The knowledge graph of the curriculum | `s06_content_prep` | D86, D183 |
 | The tracking card of every question and activity | `s06_content_prep` | D170 |
-| The bank of the platform's own questions, and what each student has seen | `s06_content_prep` | D72, D75, D172 |
 | The bank of common misconceptions | `s06_content_prep` | D83 |
 | Teachers' banks and their contracts | `s06_content_prep` | D06, D243 |
 | Subject characters, their voices and their versions | `s06_content_prep` | D182 |
 | Drawing and motion templates, and the timing of explanations | `s06_content_prep` | D184, D185 |
 | Approved recorded answers and explanations | `s06_content_prep` | D186 |
-| Review evidence, approvals, withdrawals and corrected keys | `s07_quality` | D43, D171, D244 |
+| A teacher's or a specialist's review, and corrected keys | `s07_quality` | D43, D171, D244 |
 | Photos of a student's solution, and its correction | `s08_practice` | D26, D111, D235 |
 | Conversations with the assistant | `s10_assistant` | D136, D213, D246 |
 | The study plan, its tasks and its reviews | `s11_progress` | D143, D144, D145 |

@@ -77,3 +77,43 @@ class SheetTooLargeError(ContentTooLargeError):
     def __init__(self) -> None:
         super().__init__(f"body over {SHEET_MAX_BYTES} bytes")
         self.extra = {"maximum_bytes": SHEET_MAX_BYTES}
+
+
+class NoBankQuestionsError(ResourceNotFoundError):
+    public_detail = "No checked questions are prepared for this lesson."
+    code = "no_bank_questions"
+
+
+class NoSimilarQuestionError(ResourceNotFoundError):
+    public_detail = "The bank has no other question like this one."
+    code = "no_similar_question"
+
+
+class NoBankAttemptError(ResourceNotFoundError):
+    """Also for another student's attempt."""
+
+    public_detail = "No such attempt."
+    code = "no_bank_attempt"
+
+
+class NoBankOptionError(ResourceNotFoundError):
+    public_detail = "This question has no such option."
+    code = "no_such_option"
+
+
+class BankAttemptFinishedError(ResourceExistsError):
+    """It was solved, or its solution is open: another answer would show nothing."""
+
+    public_detail = "This question is finished."
+    code = "attempt_finished"
+
+
+class QuestionWithdrawnError(ResourceExistsError):
+    """What the student did stays on record. They are given another question instead (D114)."""
+
+    public_detail = "This question was taken back for review."
+    code = "question_withdrawn"
+
+    def __init__(self, question: str) -> None:
+        super().__init__(f"{question} may not be given")
+        self.extra = {"message": "سحبنا هذا السؤال لمراجعته، ولن يُحسب عليك. انتقل إلى سؤال آخر."}
