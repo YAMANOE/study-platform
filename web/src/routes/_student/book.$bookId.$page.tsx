@@ -232,7 +232,6 @@ function BookRoute() {
     show({ video: mathlab, mathlab: undefined }, true)
   }
   const leave = () => {
-    setGoOn(false)
     if (entered.current) router.history.back()
     else show({ video: undefined, mathlab: undefined }, true)
   }
@@ -249,6 +248,8 @@ function BookRoute() {
     }
     if (!lastActive.current) return
     entered.current = false
+    // Closed by the back button too: opened again, it waits to be asked.
+    setGoOn(false)
     document
       .querySelector<HTMLElement>(lastActive.current)
       ?.focus({ preventScroll: true })

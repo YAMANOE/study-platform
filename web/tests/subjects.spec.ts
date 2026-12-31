@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
+import {
+  begun,
+  expectPlayer,
+  screen as full,
+  leave,
+  positionOf,
+} from "./explain"
 import { call, makeAccount, subscribe } from "./student"
 
 // «موادي», a subject, the lesson's end, its summary and «اختبر نفسك», on the
@@ -471,6 +478,121 @@ test("«اختبر نفسك»: the blue key brings the next question, and a try 
   await expect(spot).toBeInViewport()
   await page.locator('[data-spot$="p003/pr1.q1"]').click()
   await expect(panel(page).locator("[data-tried]")).toHaveText("محاولتك محفوظة")
+})
+
+/**
+ * «اختبر نفسك» at the first question of its second page, opened with a hint.
+ * The made-up book explains no question of a box, so the explanation of its
+ * first example, at half its speed, answers for this one.
+ */
+async function atQuestion(page: Page) {
+  await page.route("**/library/explanation?**", async (route) => {
+    const asked = new URL(route.request().url()).searchParams.get("activity")
+    const answer = await route.fetch({
+      url: route.request().url().replace(/=.+$/, "=TEST_SE1/p001/ex1"),
+    })
+    const json = await answer.json()
+    for (const step of json.steps) {
+      step.start_ms *= 2
+      step.end_ms *= 2
+    }
+    json.duration_ms *= 2
+    await route.fulfill({ json: { ...json, activity_id: asked } })
+  })
+  await open(page, `${TEST}?page=3`)
+  if (small(page))
+    await page.getByRole("button", { name: "كبّر السؤال 1" }).click()
+  await page.locator('[data-spot$="p003/pr1.q1"]').click()
+  await panel(page).getByRole("button", { name: "التلميح الأول" }).click()
+  await expect(panel(page).locator("[data-hint]")).toHaveCount(1)
+}
+const key = (page: Page, what: "video" | "sheet") =>
+  page.locator(`[data-pair$="p003/pr1.q1"] [data-open=${what}]`)
+const press = (page: Page, name: string) =>
+  full(page).getByRole("button", { name, exact: true }).click()
+
+/** What the student left, and must find again. */
+async function left(page: Page) {
+  await expect(panel(page).locator("[data-hint]")).toHaveCount(1)
+  return {
+    url: page.url(),
+    scroll: await page.evaluate(() => window.scrollY),
+  }
+}
+
+test("«اختبر نفسك»: from the explanation to MathLab, back to the same moment, and out to the same question", async ({
+  page,
+}) => {
+  await atQuestion(page)
+  await key(page, "video").scrollIntoViewIfNeeded()
+  const before = await left(page)
+  await key(page, "video").click()
+  await expect(page).toHaveURL(/video=pr1\.q1/)
+  await expectPlayer(page, "before")
+  await press(page, "شغّل الشرح")
+  await expect(begun(page)).toHaveCount(2)
+  await press(page, "أوقف")
+  await expectPlayer(page, "paused")
+  const at = await positionOf(page)
+  await page.screenshot({
+    path: `.screenshots/subjects-test-video-${test.info().project.name}.png`,
+  })
+
+  await press(page, "بدي أكمّل لحالي")
+  await expect(full(page)).toHaveAttribute("data-full-screen", "sheet")
+  await expect(full(page).locator("[data-ink]")).toBeVisible()
+  await expect(full(page).locator("[data-hint]")).toHaveCount(1)
+  await page.screenshot({
+    path: `.screenshots/subjects-test-sheet-${test.info().project.name}.png`,
+  })
+  await press(page, "كمّل فيديو الشرح")
+  await expect(full(page)).toHaveAttribute("data-full-screen", "video")
+  await expectPlayer(page, "playing")
+  // Never from the beginning again, nor from further on.
+  const again = await positionOf(page)
+  expect(again).toBeGreaterThanOrEqual(at)
+  expect(again).toBeLessThan(at + 2500)
+  await press(page, "أوقف")
+
+  await leave(page)
+  await expect(full(page)).toHaveCount(0)
+  expect(await left(page)).toEqual(before)
+  await expect(key(page, "video")).toBeFocused()
+})
+
+test("«اختبر نفسك»: the phone's back button closes the full screen, whichever of the two is on it", async ({
+  page,
+}) => {
+  await atQuestion(page)
+  await key(page, "sheet").scrollIntoViewIfNeeded()
+  const before = await left(page)
+  for (const what of ["video", "sheet"] as const) {
+    await key(page, what).click()
+    await expect(full(page)).toHaveAttribute("data-full-screen", what)
+    await page.goBack()
+    await expect(full(page)).toHaveCount(0)
+    expect(await left(page)).toEqual(before)
+    await expect(key(page, what)).toBeFocused()
+  }
+
+  // The explanation took the place of the sheet: one step back closes both.
+  await key(page, "sheet").click()
+  await press(page, "فيديو الشرح")
+  await expect(page).toHaveURL(/video=pr1\.q1/)
+  await expectPlayer(page, "playing")
+  await page.goBack()
+  await expect(full(page)).toHaveCount(0)
+  expect(await left(page)).toEqual(before)
+
+  // Opened from the page again, it plays only when it is asked to.
+  await key(page, "video").click()
+  await expect(full(page).locator("[data-player]")).toHaveAttribute(
+    "data-player",
+    /^(before|paused)$/,
+  )
+  const stopped = await positionOf(page)
+  await page.waitForTimeout(400)
+  expect(await positionOf(page)).toBe(stopped)
 })
 
 test("by keyboard: back, the tool, the blue key, then what is in the sheet", async ({

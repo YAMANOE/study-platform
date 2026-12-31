@@ -417,6 +417,16 @@ test("MathLab from the page is a clean sheet", async ({ page }) => {
   await expect(page).toHaveURL("/book/TEST_SE1/1")
   await expect(video(page, "مثال 1، الفرع 1")).toBeFocused()
 
+  // Closed by the phone's back button instead, it does not play by itself next time.
+  await whole(page, "mathlab")
+  await press(page, "فيديو الشرح")
+  await expectPlayer(page, "playing")
+  await page.goBack()
+  await expect(screen(page)).toHaveCount(0)
+  await whole(page, "video")
+  await expectPlayer(page, "paused")
+  await leave(page)
+
   // On the page after, the same example is the same sheet.
   await page.goto("/book/TEST_SE1/2")
   await mathLab(page, "مثال 2").click()
