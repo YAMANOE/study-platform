@@ -377,7 +377,9 @@ welcome() {
     "       bash scripts/run-local.sh plan USERNAME" \
     "" \
     "To stop:" \
-    "       bash scripts/run-local.sh stop"
+    "       bash scripts/run-local.sh stop" \
+    "" \
+    "What changed in this version, and what to look at: docs/CHANGES-AR.md"
 }
 
 # The other commands ---------------------------------------------------------------------------------------------------
@@ -481,10 +483,45 @@ reset() {
   say "" "Deleted. To begin again:" "  bash scripts/run-local.sh"
 }
 
+# follow: keeps this computer on the newest version without anyone typing again. It starts the platform, then asks GitHub
+# every two minutes; when the branch has new commits it takes them, starts this script again (the new one) and says what
+# changed. Only commits that continue this folder's own history are taken. Ctrl-C stops the following, not the platform.
+follow() {
+  local branch before after
+  command -v git >/dev/null 2>&1 || die "PROBLEM: git is not installed." "FIX: install the Xcode command line tools: xcode-select --install"
+  branch="$(git -C "${ROOT}" rev-parse --abbrev-ref HEAD)"
+  start
+  say "" \
+    "FOLLOWING the branch ${branch}: this window now updates the platform by itself when a new version is pushed." \
+    "Leave it open. Ctrl-C stops the following (the platform keeps running)." \
+    "What changed in each version: docs/CHANGES-AR.md"
+  while :; do
+    sleep 120
+    if ! git -C "${ROOT}" fetch -q origin "${branch}" 2>/dev/null; then
+      say "NOTE: GitHub could not be reached. Trying again in two minutes."
+      continue
+    fi
+    before="$(git -C "${ROOT}" rev-parse HEAD)"
+    after="$(git -C "${ROOT}" rev-parse "origin/${branch}")"
+    # New only when GitHub has commits this folder lacks. A folder that is ahead has nothing to take.
+    if [ "$(git -C "${ROOT}" rev-list --count "${before}..${after}")" = "0" ]; then continue; fi
+    if ! git -C "${ROOT}" merge -q --ff-only "origin/${branch}" 2>/dev/null; then
+      die "PROBLEM: this folder was changed by hand, so it cannot update by itself." \
+        "FIX: tell Claude. Nothing was changed, and the platform is still running the version it had."
+    fi
+    say "" "NEW VERSION. What came in:"
+    git -C "${ROOT}" log --format='  - %s' "${before}..${after}" | head -20
+    # The new version of this script takes over from here.
+    # shellcheck disable=SC2093
+    exec bash "${ROOT}/scripts/run-local.sh" follow
+  done
+}
+
 usage() {
   say "Commands:" \
     "  bash scripts/run-local.sh                      start the platform" \
     "  bash scripts/run-local.sh --data FOLDER        start, with the books folder in another place" \
+    "  bash scripts/run-local.sh follow               start, then update by itself whenever a new version is pushed" \
     "  bash scripts/run-local.sh demo                 ready students to log in with (username and password are printed)" \
     "  bash scripts/run-local.sh code                 the last code for making an account" \
     "  bash scripts/run-local.sh plan USERNAME        open all pages for an account" \
@@ -536,6 +573,7 @@ case "${COMMAND}" in
     set_addresses
     "${COMMAND}"
     ;;
+  follow) follow ;;
   *)
     usage >&2
     exit 2
