@@ -9,11 +9,11 @@ from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.pagination import MAX_INTEGER_ID
 from ..s01_identity.student.routes import get_current_student
 from ..s01_identity.study.access import StudyUse, require_study_device
-from ..s04_entitlements.access import require_feature
+from ..s04_entitlements.access import ENDED_LONG_AGO, require_feature
 from ..s09_exams.access import RunningExamDep, no_exam_running
-from . import explanation, service, trial, versions
+from . import explanation, lesson_parts, service, trial, versions
 from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
-from .schemas import BookContents, BookList, ExplanationRead, LessonList, PageRead, PreparedPageList
+from .schemas import BookContents, BookList, ExplanationRead, LessonList, LessonParts, PageRead, PreparedPageList
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 NO_BOOK: dict[int | str, dict[str, Any]] = {404: {"description": "No such book"}}
@@ -49,6 +49,10 @@ async def _trial_activity(activity_id: ActivityIdQuery, db: AsyncSessionDep) -> 
     return await trial.are_trial_activities(db, [activity_id])
 
 
+async def _trial_lesson(book_id: BookIdDep, first_page: PageDep, db: AsyncSessionDep) -> bool:
+    return await trial.is_trial_lesson(db, book_id, first_page)
+
+
 FULL_PAGE = require_feature("book.full_page", trial_lesson=_trial_page)
 
 
@@ -63,6 +67,24 @@ async def list_books(db: AsyncSessionDep) -> BookList:
 async def list_lessons(book_id: BookIdDep, db: AsyncSessionDep) -> LessonList:
     """The lessons the prepared pages name."""
     return await service.list_lessons(db, book_id)
+
+
+@router.get(
+    "/books/{book_id}/lessons/{first_page}",
+    summary="Read what a lesson's end is made of",
+    responses={404: {"description": "No such book, or no lesson that starts on this page"}, **LOCKED},
+    dependencies=[require_feature("book.lesson_end", trial_lesson=_trial_lesson, after_end=ENDED_LONG_AGO)],
+)
+async def read_lesson_parts(book_id: BookIdDep, first_page: PageDep, request: Request, db: AsyncSessionDep) -> LessonParts:
+    """Its pages as pictures, the rules it prints, and its boxes to check oneself (D120, D255).
+
+    Places and printed names alone. The pictures have the guards of a page.
+    """
+
+    def image_url_of(page: int) -> str:
+        return str(request.app.url_path_for("read_page_image", book_id=book_id, page=page))
+
+    return await lesson_parts.read_lesson_parts(db, book_id, first_page, image_url_of)
 
 
 @router.get("/books/{book_id}/contents", summary="Read a book's own contents pages", responses=NO_BOOK)

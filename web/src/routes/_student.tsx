@@ -50,6 +50,15 @@ function Home() {
   )
 }
 
+/** «موادي» and what it leads to, in the calm frame like the book. */
+const SUBJECTS = [
+  "/_student/subjects",
+  "/_student/subjects_/$grade/$title",
+  "/_student/book/$bookId/lesson/$first",
+  "/_student/book/$bookId/lesson/$first_/summary",
+  "/_student/book/$bookId/lesson/$first_/test",
+]
+
 const ACCOUNT = [
   { to: "/plan", label: "باقتي" },
   { to: "/devices", label: "أجهزتي" },
@@ -70,6 +79,9 @@ function StudentShell() {
     shouldThrow: false,
   })
   const place = calmPlace(useMatches().at(-1)?.routeId)
+  const subjects = useMatches({
+    select: (all) => all.some(({ routeId }) => SUBJECTS.includes(routeId)),
+  })
   const logoutMutation = useMutation({
     mutationFn: logout,
     onSuccess: () => forgetStudent(queryClient),
@@ -96,7 +108,7 @@ function StudentShell() {
     logoutMutation.isError &&
     `ما زلت داخل حسابك. ${apiErrorMessage(logoutMutation.error)}`
 
-  if (page || index || place)
+  if (page || index || place || subjects)
     return (
       <AppFrame
         name={me.name}

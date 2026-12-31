@@ -326,6 +326,21 @@ async def solution_versions(db: AsyncSession, question_ids: Collection[str]) -> 
     return versions
 
 
+async def require_lesson(db: AsyncSession, book_id: str, first_page: int) -> LessonRead:
+    """The lesson that starts on ``first_page``.
+
+    Raises:
+        BookNotFoundError: No such book.
+        LessonNotFoundError: No lesson known here starts on that page.
+    """
+    lessons = (await list_lessons(db, book_id)).lessons
+    lesson = next((lesson for lesson in lessons if lesson.first_page == first_page), None)
+    if lesson is None:
+        raise LessonNotFoundError(f"no lesson of {book_id} starts on {first_page}")
+
+    return lesson
+
+
 async def list_activities(db: AsyncSession, book_id: str, first_page: int) -> list[LessonActivity]:
     """The examples and the unsolved questions on the prepared pages of the lesson that starts on ``first_page``.
 
@@ -336,10 +351,7 @@ async def list_activities(db: AsyncSession, book_id: str, first_page: int) -> li
         BookNotFoundError: No such book.
         LessonNotFoundError: No lesson known here starts on that page.
     """
-    lessons = (await list_lessons(db, book_id)).lessons
-    lesson = next((lesson for lesson in lessons if lesson.first_page == first_page), None)
-    if lesson is None:
-        raise LessonNotFoundError(f"no lesson of {book_id} starts on {first_page}")
+    lesson = await require_lesson(db, book_id, first_page)
 
     # The page before too: something can start there and end on the lesson's first page.
     found = await db.execute(
@@ -402,6 +414,7 @@ def _activities_of_page(pdf_page: int, elements: list[dict[str, Any]]) -> list[L
                 kind=kind,
                 label=label or (heading if kind == "question" else None),
                 number=element.get("number"),
+                box=element["bbox"],
             )
         )
 

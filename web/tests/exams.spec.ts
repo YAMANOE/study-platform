@@ -853,7 +853,7 @@ test("the exam of a lesson opens from the lesson's end", async ({ page }) => {
   test.skip(REAL, "the made-up book is only in the stub")
   await signUp(page)
   await page.goto("/book/TEST_SE1/lesson/6")
-  await page.getByRole("link", { name: "افتح الامتحان" }).click()
+  await page.getByRole("link", { name: /^امتحان الدرس/ }).click()
   await expect(
     page.getByRole("heading", { level: 1, name: "امتحان الدرس الأول" }),
   ).toBeVisible()

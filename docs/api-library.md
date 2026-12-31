@@ -79,6 +79,31 @@ Only lessons the records know about are listed, in page order. `prepared` is tru
 
 The web calls the page at a lesson's end by the lesson's `first_page` (`docs/api-practice.md`, section 7). Two lessons that start on the same page could not be told apart there; no loaded book has that.
 
+## `GET /library/books/{book_id}/lessons/{first_page}`
+
+What the page at a lesson's end is made of (D120, D255): the lesson's pages as pictures, the rules it prints, and its boxes to check oneself. `first_page` is the sheet the lesson starts on.
+
+```json
+{
+  "book_id": "MT12_SE1", "first_page": 103, "last_page": 120,
+  "pages": [{"page": 103, "printed_page_number": "103", "width": 1241, "height": 1654, "image_url": "…", "image_widths": [240, 828, 1241]}],
+  "laws": [{
+    "id": "MT12_SE1/p104/law1", "page": 104, "label": "نظرية", "name": "قاعدة السلسلة", "box": [0.09441, 0.11958, 0.73228, 0.32624],
+    "example": {"activity_id": "MT12_SE1/p104/ex1", "page": 104, "label": "مثال 1"}
+  }],
+  "checks": [{
+    "id": "MT12_SE1/p105/pr1", "page": 105, "label": "أتحقَّق من فهمي", "box": [0.07145, 0.43789, 0.69052, 0.5328],
+    "questions": ["MT12_SE1/p105/pr1.a", "MT12_SE1/p105/pr1.b", "MT12_SE1/p105/pr1.c"]
+  }]
+}
+```
+
+- Nothing in it is written by us or by a model: every name is the book's, and a box is a place on its page. It is no summary: the words of one are not made yet (D127).
+- `laws` are the `definition_law` elements, in reading order. `name` can be null, and can have formulas between dollar signs. `example` is the first labelled example that begins after it in the lesson, or null.
+- `checks` are «اختبر نفسك» (D255): the boxes printed «أتحقَّق من فهمي», and «أتحقّق من تعلّمي» in the history book, whatever vowel signs they are written with. `questions` are the ids of `lesson-work` (`docs/api-practice.md`, section 7), so the words over branches are not one. A box with no question is left out.
+- The guard is that of `lesson-work`: `book.lesson_end`, open in the trial lesson, and still open after a plan ends. The pictures keep the guards of a page.
+- 404 `book_not_found`, or `lesson_not_found` when no lesson known here starts on that page.
+
 ## `GET /library/books/{book_id}/contents`
 
 The book's own contents pages, line by line, so that each printed line can be pressed on the picture.

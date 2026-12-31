@@ -64,7 +64,7 @@ export function PageRegion({
   onLoad,
   children,
 }: {
-  page: BookPage
+  page: Picture & Pick<BookPage, "width" | "height">
   box: Box
   alt: string
   className?: string

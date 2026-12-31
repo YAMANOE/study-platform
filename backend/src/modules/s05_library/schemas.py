@@ -93,6 +93,8 @@ class LessonActivity(BaseModel):
     """The words printed over it, or else the heading it stands under."""
     number: str | None
     """As printed: a question's, or that of a numbered part of an example."""
+    box: tuple[float, float, float, float]
+    """Where it is on its page, in fractions of it."""
 
 
 Printed = Annotated[str, Field(min_length=1)]
@@ -295,6 +297,58 @@ class ContentsPage(PreparedPage):
 class BookContents(BaseModel):
     pages: list[ContentsPage]
     """Empty when the book has none that is prepared and could be read line by line."""
+
+
+class LessonPicture(PreparedPage):
+    """A page of a lesson as a picture, to be shown small or cut."""
+
+    width: int
+    height: int
+    image_url: str
+    image_widths: list[int]
+
+
+class LawExample(BaseModel):
+    activity_id: str
+    page: int
+    label: str
+    """As printed: «مثال 1»."""
+
+
+class LessonLaw(BaseModel):
+    """A rule, a theorem or a definition the lesson prints in a box of its own."""
+
+    id: str
+    page: int
+    label: str
+    """The word printed over it: «نظرية»."""
+    name: str | None
+    """Its printed name, with formulas between dollar signs."""
+    box: tuple[float, float, float, float]
+    example: LawExample | None
+    """The first example that begins after it in the lesson."""
+
+
+class LessonCheck(BaseModel):
+    """A box of the lesson the book prints for the student to check themselves: «اختبر نفسك» (D255)."""
+
+    id: str
+    page: int
+    label: str
+    """As this book prints it: «أتحقَّق من فهمي»."""
+    box: tuple[float, float, float, float]
+    questions: list[str]
+    """The ids of the questions to solve in it, in reading order."""
+
+
+class LessonParts(BaseModel):
+    book_id: str
+    first_page: int
+    last_page: int
+    pages: list[LessonPicture]
+    """The prepared ones."""
+    laws: list[LessonLaw]
+    checks: list[LessonCheck]
 
 
 class PageRead(BaseModel):

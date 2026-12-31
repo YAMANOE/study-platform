@@ -1,18 +1,26 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useId, useState } from "react"
+import { useId } from "react"
 
-import { Arrow } from "@/components/book/arrow"
-import { Books } from "@/components/book/book-tile"
-import { EmptyPage } from "@/components/empty-page"
+import { AppSheet } from "@/components/app/frame"
+import { Icon } from "@/components/app/icon"
 import { LockIcon } from "@/components/locked"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import type { Book, Lesson, OtherPart, PreparedPage } from "@/lib/api"
+import { RichText } from "@/components/rich-text"
+import { DRAWN, Drawn } from "@/components/subjects/drawn"
+import { Begin, GoOn } from "@/components/subjects/lead"
+import { useStop } from "@/components/subjects/place"
+import { Search, Title } from "@/components/subjects/title"
+import type {
+  Book,
+  Lesson,
+  OtherPart,
+  PreparedPage,
+  StoredPlace,
+} from "@/lib/api"
 import {
   BOOK_KIND,
   booksQuery,
-  GRADES,
+  lessonAt,
   lessonsQuery,
   lessonTitle,
   otherPartsQuery,
@@ -20,14 +28,16 @@ import {
   pagesQuery,
   printedNumber,
   SEMESTERS,
+  subjectStyle,
   subjectsOf,
 } from "@/lib/library"
 import { booksLocked, myPlanQuery } from "@/lib/plan"
 import { placesQuery } from "@/lib/practice"
+import { pageOf, searchOf } from "@/lib/subjects"
 import { usePageTitle } from "@/lib/use-page-title"
-import { westernDigits } from "@/lib/validation"
+import { cn } from "@/lib/utils"
 
-/** An open subject: its books side by side, and the index of each (D14, D54). */
+/** A subject: its two books, each with the place and the index of its own (D14, D54). */
 export const Route = createFileRoute("/_student/subjects_/$grade/$title")({
   loader: async ({ context: { queryClient }, params }) => {
     const [books] = await Promise.all([
@@ -51,6 +61,12 @@ const subjectOf = (
   { grade, title }: { grade: string; title: string },
 ) => subjectsOf(books, Number(grade)).find((one) => one.title === title)
 
+const back = (
+  <Link to="/subjects" aria-label="ارجع إلى موادي" className="app-square">
+    <Icon name="back" size={24} />
+  </Link>
+)
+
 function SubjectPage() {
   const params = Route.useParams()
   const { data: books } = useSuspenseQuery(booksQuery)
@@ -62,334 +78,288 @@ function SubjectPage() {
   if (!subject)
     return (
       <>
-        <EmptyPage title="هذه المادة غير موجودة" text="اختر مادة من موادك." />
-        <Button asChild variant="quiet">
-          <Link to="/subjects">افتح موادي</Link>
-        </Button>
+        <Title back={back}>هذه المادة غير موجودة</Title>
+        <AppSheet className="app-sheet-plain">
+          <p>اختر مادة من موادك.</p>
+        </AppSheet>
       </>
     )
 
-  const several = subject.books.some(
-    ({ semester }) => semester !== subject.books[0].semester,
+  const own = subject.books
+  const placeOf = ({ id }: Book) => places.find(({ book_id }) => book_id === id)
+  const last = places.find((place) =>
+    own.some(({ id }) => id === place.book_id),
   )
+  const lastBook = own.find(({ id }) => id === last?.book_id)
+  const several = own.some(({ semester }) => semester !== own[0].semester)
   return (
     <>
-      <div className="flex items-center gap-1">
-        <Link
-          to="/subjects"
-          aria-label="رجوع"
-          className="-ms-2.5 grid size-11 flex-none place-items-center rounded-chip"
+      <Title
+        back={back}
+        tool={
+          <Search>
+            {own.length > 1 ? "ابحث في الكتابين" : "ابحث في الكتاب"}
+          </Search>
+        }
+      >
+        {subject.title}
+      </Title>
+      <AppSheet
+        style={subjectStyle(subject.title) as React.CSSProperties}
+        className="sj-subject-page"
+      >
+        <section aria-label="التالي" className="app-panel">
+          {last && lastBook ? (
+            <GoOn state="آخر ما فتحته" book={lastBook} place={last} />
+          ) : (
+            <FirstLesson books={own} locked={locked} />
+          )}
+          <div className="app-part sj-whole">
+            <div className="app-act sj-waits">
+              <Drawn d={DRAWN.exam} />
+              <span>
+                أسئلة السنوات
+                <small>غير جاهزة بعد.</small>
+              </span>
+            </div>
+            <Link to="/progress" className="app-act">
+              <Icon name="progress" />
+              <span>
+                أين وصلت؟
+                <small>ما سُجّل من عملك في موادك.</small>
+              </span>
+              <Icon name="next" />
+            </Link>
+          </div>
+        </section>
+        <div
+          className={cn("app-canvas sj-pair", own.length === 1 && "sj-solo")}
         >
-          <Arrow d="M4 12h16M14 6l6 6-6 6" />
-        </Link>
-        <h1 className="text-title">{subject.title}</h1>
-      </div>
-      <div className="mt-1.5">
-        <Books subject={subject} places={places} locked={locked}>
-          <p className="text-section">{GRADES[subject.grade]}</p>
-        </Books>
-      </div>
-      <div className="mt-5 grid items-start gap-x-5 gap-y-9 lg:grid-cols-2">
-        {subject.books.map((book) => (
-          <BookIndex
-            key={book.id}
-            book={book}
-            locked={locked}
-            name={[
-              `فهرس ${BOOK_KIND[book.kind]}`,
-              several && SEMESTERS[book.semester],
-            ]
-              .filter(Boolean)
-              .join("، ")}
-          />
-        ))}
-      </div>
+          {own.map((book) => (
+            <BookCard
+              key={book.id}
+              book={book}
+              name={[BOOK_KIND[book.kind], several && SEMESTERS[book.semester]]
+                .filter(Boolean)
+                .join("، ")}
+              place={placeOf(book)}
+              // The other book's place says which unit the student is in.
+              beside={last}
+              locked={locked}
+            />
+          ))}
+        </div>
+      </AppSheet>
     </>
   )
 }
 
-/** Before the first unit and after the last one. */
-const OUTSIDE = { before: "أول الكتاب", after: "آخر الكتاب" }
+function FirstLesson({ books, locked }: { books: Book[]; locked: boolean }) {
+  const tried = locked && books.find(({ trial_lesson }) => trial_lesson)
+  const book = tried || books[0]
+  const { data: lessons } = useSuspenseQuery(lessonsQuery(book.id))
+  const { data: pages } = useSuspenseQuery(pagesQuery(book.id))
+  const first = (tried ? tried.trial_lesson : undefined) || lessons[0]
+  const page = first && pagesOf(first, pages)[0]
+  return (
+    <Begin
+      title="ابدأ من أي درس"
+      book={book}
+      first={page?.page}
+      number={page && printedNumber(page)}
+      trial={!!tried}
+    />
+  )
+}
 
-/**
- * The lessons known so far and what stands between them, a unit's test for
- * one, under their units, in the order of the pages.
- */
-function BookIndex({
+type Row = Lesson | OtherPart
+const nameOfRow = (row: Row) =>
+  "title" in row ? (row.title ?? "") : lessonTitle(row)
+
+/** One book: where the student stopped in it, and the unit of that place. */
+function BookCard({
   book,
   name,
+  place,
+  beside,
   locked,
 }: {
   book: Book
   name: string
+  place?: StoredPlace
+  beside?: StoredPlace
   locked: boolean
 }) {
+  const heading = useId()
   const { data: lessons } = useSuspenseQuery(lessonsQuery(book.id))
   const { data: parts } = useSuspenseQuery(otherPartsQuery(book.id))
   const { data: pages } = useSuspenseQuery(pagesQuery(book.id))
-  const heading = useId()
-  const units: { name: string; rows: (Lesson | OtherPart)[] }[] = []
-  const rows = [
-    ...lessons,
-    // The cover is on the book's own tile.
-    ...parts.filter((one) => one.unit_number || one.first_page > 1),
+  const { data: besideLessons } = useQuery({
+    ...lessonsQuery(beside?.book_id ?? ""),
+    enabled: !!beside,
+  })
+  const stop = useStop(place)
+  const here =
+    place && (lessonAt(lessons, place.page) ?? lessonAt(parts, place.page))
+  const near = !place && beside && lessonAt(besideLessons ?? [], beside.page)
+  const start = pages.find(({ page }) => page === lessons[0]?.first_page)
+
+  const units = [...new Set(lessons.map(({ unit_number }) => unit_number))]
+  const wanted = (here ?? (near || undefined))?.unit_number
+  const unit = units.find((one) => one !== null && one === wanted) ?? units[0]
+  const inside = (row: Row) => row.unit_number === unit
+  const rows: Row[] = [
+    ...lessons.filter(inside),
+    // The unit's opening prints no name but the unit's own, which is over the list.
+    ...parts.filter((row) => inside(row) && row.title && unit !== null),
   ].sort((a, b) => a.first_page - b.first_page)
-  for (const row of rows) {
-    const unit =
-      [row.unit_number && `الوحدة ${row.unit_number}`, row.unit_name]
-        .filter(Boolean)
-        .join(" · ") ||
-      ("title" in row
-        ? OUTSIDE[
-            units.some(({ name }) => name !== OUTSIDE.before)
-              ? "after"
-              : "before"
-          ]
-        : "")
-    const last = units.at(-1)
-    if (last?.name === unit) last.rows.push(row)
-    else units.push({ name: unit, rows: [row] })
-  }
+  const unitName = lessons.find(inside)?.unit_name
+
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-3">
-      <h2 id={heading} className="text-section">
+    <section aria-labelledby={heading} data-book={book.id} className="sj-card">
+      <h2 id={heading} className={cn("sj-head", !place && "sj-head-new")}>
         {name}
       </h2>
-      <GoToPage book={book} name={name} pages={pages} />
-      <Button asChild variant="quiet" className="self-start">
-        <Link to="/book/$bookId" params={{ bookId: book.id }}>
-          افتح الفهرس كما في الكتاب
-        </Link>
-      </Button>
+      <div className="sj-stop">
+        {place ? (
+          <>
+            <p className="app-t14 app-soft">توقفت في صفحة {pageOf(place)}</p>
+            <p className="sj-t20">{place.lesson_name ?? name}</p>
+            <p className="app-t14 app-soft">{stop}</p>
+            <Link
+              to="/book/$bookId/$page"
+              params={{ bookId: book.id, page: String(place.page) }}
+              search={searchOf(place)}
+              className="app-key"
+            >
+              افتح صفحة {pageOf(place)}
+            </Link>
+          </>
+        ) : (
+          <>
+            <p className="app-t14 app-soft">لم تفتحه بعد</p>
+            <p className="sj-t20">ابدأ من أي درس</p>
+            <p className="app-t14 app-soft">
+              {start && `أول درس في صفحة ${printedNumber(start)}`}
+            </p>
+            {start && (
+              <Link
+                to="/book/$bookId/$page"
+                params={{ bookId: book.id, page: String(start.page) }}
+                className="app-key"
+              >
+                ابدأ من أوله
+              </Link>
+            )}
+          </>
+        )}
+      </div>
+      {(unit || unitName) && (
+        <h3 className="sj-unit app-t14 app-soft">
+          {[unit && `الوحدة ${unit}`, unitName].filter(Boolean).join("، ")}
+        </h3>
+      )}
+      <ul>
+        {rows.map((row) => (
+          <LessonRow
+            key={row.first_page}
+            bookId={book.id}
+            row={row}
+            pages={pagesOf(row, pages)}
+            here={!!place && row === here}
+            open={
+              !locked ||
+              (!("title" in row) &&
+                row.first_page === book.trial_lesson?.first_page)
+            }
+            trial={locked}
+          />
+        ))}
+      </ul>
       {book.pages_prepared < book.page_count && (
-        <p className="text-meta text-ink-secondary">
-          لم يُجهَّز الكتاب كله بعد. هنا الدروس التي جُهِّزت صفحات منها فقط.
+        <p className="sj-partly app-t14 app-soft">
+          المجهّز منه {book.pages_prepared} من {book.page_count} صفحة
         </p>
       )}
-      {units.map((unit) => (
-        <div key={`${unit.name}/${unit.rows[0].first_page}`}>
-          <h3 className="text-meta font-bold text-ink-secondary">
-            {unit.name}
-          </h3>
-          <ul>
-            {unit.rows.map((row) =>
-              "title" in row ? (
-                <PartRow
-                  key={`part/${row.first_page}`}
-                  bookId={book.id}
-                  part={row}
-                  pages={pagesOf(row, pages)}
-                  locked={locked}
-                />
-              ) : (
-                <LessonRow
-                  key={`${row.lesson_number}/${row.first_page}`}
-                  bookId={book.id}
-                  lesson={row}
-                  pages={pagesOf(row, pages)}
-                  trial={row.first_page === book.trial_lesson?.first_page}
-                  locked={locked}
-                />
-              ),
-            )}
-          </ul>
-        </div>
-      ))}
+      <div className="sj-all">
+        <Link
+          to="/book/$bookId"
+          params={{ bookId: book.id }}
+          aria-label={`فهرس ${name}`}
+          className="sj-link"
+        >
+          <span className="sj-wide">فهرس {name}</span>
+          <span className="sj-small">الفهرس كاملًا</span>
+        </Link>
+      </div>
     </section>
   )
 }
 
-/** «من صفحة 8 إلى صفحة 20», once both ends can be opened. */
-function rangeOf(
-  { first_page, last_page }: Pick<Lesson, "first_page" | "last_page">,
-  pages: PreparedPage[],
-) {
-  const first = pages.find(({ page }) => page === first_page)
-  const last = pages.find(({ page }) => page === last_page)
-  if (!first || !last) return undefined
-  return first === last
-    ? `صفحة ${printedNumber(first)}`
-    : `من صفحة ${printedNumber(first)} إلى صفحة ${printedNumber(last)}`
-}
-
-function LockedMark() {
-  return (
-    <span className="flex items-center gap-1 text-meta font-bold text-ink-secondary">
-      <LockIcon className="size-4.5" />
-      مقفل
-    </span>
-  )
-}
-
-/** Not a lesson, so it has no end page of its own. */
-function PartRow({
-  bookId,
-  part,
-  pages,
-  locked,
-}: {
-  bookId: string
-  part: OtherPart
-  pages: PreparedPage[]
-  locked: boolean
-}) {
-  return (
-    <li data-other-part className="border-b border-border">
-      <Link
-        to="/book/$bookId/$page"
-        params={{ bookId, page: String(part.first_page) }}
-        className="flex min-h-14 flex-col justify-center rounded-chip py-2 active:bg-brand-tint"
-      >
-        <span className="text-body">{part.title ?? "بداية الوحدة"}</span>
-        <span className="text-meta text-ink-secondary">
-          {rangeOf(part, pages)}
-        </span>
-        {locked && <LockedMark />}
-      </Link>
-    </li>
-  )
-}
-
+/** A lesson, or what stands between two, by its name and its printed page. */
 function LessonRow({
   bookId,
-  lesson,
+  row,
   pages,
+  here,
+  open,
   trial,
-  locked,
 }: {
   bookId: string
-  lesson: Lesson
-  /** The subject's trial lesson, open to everyone (D238). */
-  trial: boolean
-  /** Whether only that one opens for this student. */
-  locked: boolean
-  /** The ones of this lesson that can be opened. */
+  row: Row
+  /** The ones of it that can be opened. */
   pages: PreparedPage[]
+  here: boolean
+  /** Whether it opens for this student. */
+  open: boolean
+  /** Whether only the trial lesson does. */
+  trial: boolean
 }) {
-  const title = lessonTitle(lesson)
-  const count = lesson.last_page - lesson.first_page + 1
-  const about = [
-    lesson.lesson_name &&
-      lesson.lesson_number &&
-      `الدرس ${lesson.lesson_number}`,
-    rangeOf(lesson, pages),
-  ]
-    .filter(Boolean)
-    .join(" · ")
+  const title = nameOfRow(row)
+  const count = row.last_page - row.first_page + 1
+  const about = !pages.length
+    ? "غير مجهّز بعد"
+    : pages.length < count
+      ? `المجهّز منه ${pages.length} من ${count}`
+      : trial && open
+        ? "الدرس التجريبي، مفتوح لك"
+        : undefined
   const text = (
     <>
-      <span className="text-subject">{title}</span>
-      {about && <span className="text-meta text-ink-secondary">{about}</span>}
-      {trial && locked && (
-        <span className="text-meta font-bold text-correct">
-          الدرس التجريبي، مفتوح لك
-        </span>
-      )}
-      {!trial && locked && <LockedMark />}
-      {!lesson.prepared && (
-        <span className="text-meta text-warning">
-          {pages.length > 0
-            ? `الدرس ناقص. الصفحات المجهّزة منه: ${pages.length} من ${count}`
-            : "لم يُجهَّز هذا الدرس بعد."}
-        </span>
-      )}
+      <div className="min-w-0">
+        <RichText text={title} fallback={title.replaceAll("$", "")} />
+        {about && <small className="app-t14">{about}</small>}
+      </div>
+      <span className="sj-page-number">
+        {!open && (
+          <>
+            <LockIcon className="size-4" />
+            <span className="sr-only">مقفل</span>
+          </>
+        )}
+        {pages.length > 0 && (
+          <>
+            <span className="sr-only">صفحة </span>
+            {printedNumber(pages[0])}
+          </>
+        )}
+      </span>
     </>
   )
   return (
-    <li className="flex items-center gap-3 border-b border-border">
+    <li>
       {pages.length > 0 ? (
         <Link
           to="/book/$bookId/$page"
           params={{ bookId, page: String(pages[0].page) }}
-          className="flex min-h-14 min-w-0 flex-1 flex-col justify-center rounded-chip py-2 active:bg-brand-tint"
+          data-here={here || undefined}
+          className="sj-line"
         >
           {text}
         </Link>
       ) : (
-        <div className="flex min-h-14 min-w-0 flex-1 flex-col justify-center py-2">
-          {text}
-        </div>
-      )}
-      {pages.length > 0 && (
-        <Link
-          to="/book/$bookId/lesson/$first"
-          params={{ bookId, first: String(lesson.first_page) }}
-          aria-label={`ختام الدرس، ${title}`}
-          className="flex min-h-11 flex-none items-center rounded-chip px-2.5 text-meta font-bold text-brand-link active:text-brand-pressed"
-        >
-          ختام الدرس
-        </Link>
+        <div className="sj-line sj-line-missing">{text}</div>
       )}
     </li>
-  )
-}
-
-/** D121: the student knows a page by the number printed on it. */
-function GoToPage({
-  book,
-  name,
-  pages,
-}: {
-  book: Book
-  name: string
-  pages: PreparedPage[]
-}) {
-  const navigate = Route.useNavigate()
-  const id = useId()
-  const [error, setError] = useState("")
-  return (
-    <form
-      aria-label={name}
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        const field = event.currentTarget.elements.namedItem("page")
-        const typed = (field as HTMLInputElement).value
-        const wanted = westernDigits(typed).trim()
-        const found = pages.find(
-          ({ printed_page_number }) => printed_page_number === wanted,
-        )
-        if (found)
-          navigate({
-            to: "/book/$bookId/$page",
-            params: { bookId: book.id, page: String(found.page) },
-          })
-        else
-          setError(
-            wanted
-              ? `صفحة ${wanted} ليست بين الصفحات المجهّزة من هذا الكتاب.`
-              : "اكتب رقم الصفحة المطبوع في الكتاب.",
-          )
-      }}
-    >
-      <label htmlFor={id} className="text-meta">
-        رقم الصفحة المطبوع في الكتاب
-      </label>
-      <div className="mt-1 flex items-center gap-2">
-        <Input
-          id={id}
-          name="page"
-          inputMode="numeric"
-          autoComplete="off"
-          aria-invalid={!!error}
-          aria-describedby={`${id}-error`}
-          onChange={() => setError("")}
-          className="w-28"
-        />
-        <button
-          type="submit"
-          className="min-h-14 rounded-button bg-brand-tint px-5 text-section text-brand-link active:text-brand-pressed"
-        >
-          افتح الصفحة
-        </button>
-      </div>
-      <p
-        id={`${id}-error`}
-        role="alert"
-        className="text-meta text-wrong not-empty:pt-1"
-      >
-        {error}
-      </p>
-    </form>
   )
 }

@@ -923,6 +923,7 @@ export function lessonActivities(bookId, firstPage) {
             around(one).find((each) => each.printed_label)?.printed_label ??
             null,
           number: one.type === "question" ? one.number : null,
+          box: one.bbox,
         }))
     )
   })
@@ -1037,4 +1038,64 @@ export function pageImage(bookId, page) {
     chunk("IDAT", deflateSync(rows)),
     chunk("IEND", Buffer.alloc(0)),
   ])
+}
+
+/** docs/api-library.md, what a lesson's end is made of. Two boxes and two rules. */
+const CHECKS = ["TEST_SE1/p001/pr1", "TEST_SE1/p003/pr1"]
+export function lessonParts(bookId, firstPage) {
+  const lesson = lessons[bookId]?.find((one) => one.first_page === firstPage)
+  const activities = lessonActivities(bookId, firstPage)
+  if (!lesson || !activities) return undefined
+  const pages = preparedPages(bookId)
+    .filter(({ page }) => page >= firstPage && page <= lesson.last_page)
+    .map(({ page }) => bookPage(bookId, page))
+  const law = (key, page, label, name, box, example) => ({
+    id: `${bookId}/p00${page}/${key}`,
+    page,
+    label,
+    name,
+    box,
+    example,
+  })
+  const example = {
+    activity_id: "TEST_SE1/p001/ex2",
+    page: 1,
+    label: "مثال 2",
+  }
+  const wide = [0.1, 0.05, 0.9, 0.2]
+  return {
+    book_id: bookId,
+    first_page: firstPage,
+    last_page: lesson.last_page,
+    pages: pages.map(
+      ({ page, printed_page_number, width, height, image_url }) => ({
+        page,
+        printed_page_number,
+        width,
+        height,
+        image_url,
+        image_widths: [240, 1000],
+      }),
+    ),
+    laws:
+      bookId === "TEST_SE1" && firstPage === 1
+        ? [
+            law("law1", 1, "نظرية", "قاعدة تجريبية $x^2$", wide, example),
+            law("law2", 2, "مفهوم أساسي", null, wide, null),
+          ]
+        : [],
+    checks: pages.flatMap(({ page, elements }) =>
+      elements
+        .filter(({ id }) => CHECKS.includes(id))
+        .map(({ id, bbox }) => ({
+          id,
+          page,
+          label: "أتحقَّق من فهمي",
+          box: bbox,
+          questions: activities
+            .map(({ activity_id }) => activity_id)
+            .filter((one) => one.startsWith(`${id}.`)),
+        })),
+    ),
+  }
 }

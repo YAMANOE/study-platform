@@ -391,10 +391,45 @@ export type ActivityWork = {
   kind: "example" | "question"
   label: string | null
   number: string | null
+  /** Where it is on its page. */
+  box: Box
   explanation: "opened" | "finished" | null
   hints_opened: number
   solution_opened: boolean
   sheet_written: boolean
+}
+
+/** A page of a lesson as a picture, to be shown small or cut. */
+export type LessonPicture = PreparedPage & {
+  width: number
+  height: number
+  image_url: string
+  image_widths?: number[]
+}
+
+/** What a lesson's end is made of. Every name in it is the book's own. */
+export type LessonParts = {
+  first_page: number
+  last_page: number
+  pages: LessonPicture[]
+  /** The rules, theorems and definitions printed in a box. */
+  laws: {
+    id: string
+    page: number
+    label: string
+    name: string | null
+    box: Box
+    /** The first example printed after it. */
+    example: { activity_id: string; page: number; label: string } | null
+  }[]
+  /** The boxes to check oneself, which are «اختبر نفسك» (D255). */
+  checks: {
+    id: string
+    page: number
+    label: string
+    box: Box
+    questions: string[]
+  }[]
 }
 
 export type PlanKey = "basic" | "plus" | "pro"
@@ -735,6 +770,18 @@ export async function getBooks() {
 export function getBookIndex(bookId: string) {
   const path = `/library/books/${encodeURIComponent(bookId)}/lessons`
   return request<{ lessons: Lesson[]; other_parts: OtherPart[] }>(path)
+}
+
+export async function getLessonParts(bookId: string, firstPage: number) {
+  const path = `/library/books/${encodeURIComponent(bookId)}/lessons/${firstPage}`
+  const parts = await request<LessonParts>(path)
+  return {
+    ...parts,
+    pages: parts.pages.map((page) => ({
+      ...page,
+      image_url: `${API_URL}${page.image_url}`,
+    })),
+  }
 }
 
 /** The pages of the book that list its lessons, line by line. */
