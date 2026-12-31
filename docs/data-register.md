@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 90 | 14 |
-| How long to keep it is open | 80 | 9 |
-| How to delete it is open | 79 | 5 |
+| With a card | 90 | 15 |
+| How long to keep it is open | 80 | 10 |
+| How to delete it is open | 79 | 6 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
@@ -286,6 +286,28 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Deleted | May be deleted at any time and made again. |
 | Withdrawn | **Open** (D210): taking content back from students is S07's decision, and no step is designed or built |
 
+#### `library.covers`
+
+| | |
+|---|---|
+| Purpose | The official cover of each book, for «موادي» and the home. A book whose pages are not loaded may have one. |
+| Kind of purpose | published content (محتوى منشور) |
+| Where | LIBRARY_STORAGE_DIR/covers, one WebP named by the id of the book |
+| Owner | s05_library |
+| Readers | Every signed-in student, through S05's route. No other address serves the folder. |
+| Writers | Only the command src.modules.s05_library.covers, run by hand. |
+| Source | The folder of covers the owner gives. |
+| Relations | `s05_library.book_edition` |
+| Original or copy | original (أصلية) |
+| Version | none: the last one stored takes the place of the one before, and its ETag is the hash of its bytes |
+| When corrected | The command, with another file for the same book. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: The owner's folder of covers, stored again with the same command |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no end is named |
+| Deleted | **Open** (D210, D243): what to delete when a licence ends is not decided |
+| Withdrawn | **Open** (D210): taking content back from students is S07's decision, and no step is designed or built. Removing the file takes the cover away at once |
+
 #### `library.books`
 
 | | |
@@ -464,10 +486,10 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Each time a student was given a question of the platform's bank: which version, the first answer, whether it was right, how many tries, and what help was open (D241). It decides what they are given next, and no question comes twice as new (D72). |
+| Purpose | Each time a student was given a question of the platform's bank: which version, the first answer, when it was given and whether it was right, how many tries, and what help was open (D241). It decides what they are given next, and no question comes twice as new (D72). Other uses: Counted by day, subject and lesson on the student's own home and practice page. |
 | Kind of purpose | learning and assessment (تعلّم وتقييم) |
 | Owner | s08_practice |
-| Readers | The student sees their own. S11 asks for it by its id. |
+| Readers | The student sees their own. S11 asks for it by its id, and for the student's counts by day and lesson. |
 | Writers | The student, on the device they study on. |
 | Source | What the student chose. |
 | Relations | `s01_identity.student`, `s06_content_prep.generated_question_version`, `s08_practice.help_opening` |

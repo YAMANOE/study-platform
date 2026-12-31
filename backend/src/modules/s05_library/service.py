@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from anyio import to_thread
-from sqlalchemy import cast, func, select, tuple_
-from sqlalchemy.dialects.postgresql import JSONPATH
+from sqlalchemy import ColumnElement, cast, func, literal_column, select, tuple_
+from sqlalchemy.dialects.postgresql import JSONPATH, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infrastructure.config.settings import settings
@@ -361,7 +361,61 @@ async def list_activities(db: AsyncSession, book_id: str, first_page: int) -> li
         .where(BookPage.book_id == book_id, BookPage.pdf_page.between(first_page - 1, lesson.last_page))
         .order_by(BookPage.pdf_page)
     )
+    return _activities_of_lesson(found.all(), first_page)
+
+
+@dataclass(frozen=True)
+class LessonActivities:
+    lesson: LessonRead
+    activities: Sequence[LessonActivity]
+
+
+_BOOKS_READ: dict[str, tuple[str, tuple[LessonActivities, ...]]] = {}
+"""What ``list_book_activities`` last answered of each book, with the digest of the records it was read from."""
+
+
+async def list_book_activities(db: AsyncSession, book_id: str) -> tuple[LessonActivities, ...]:
+    """Every lesson of a book with what ``list_activities`` lists of it. For counting: not to be changed by the caller.
+
+    A book's elements are megabytes and change only with a load, so the answer is kept until a record of the book is another.
+
+    Raises:
+        BookNotFoundError: No such book.
+    """
+    in_order: ColumnElement[str] = aggregate_order_by(literal_column("''"), BookPage.pdf_page)
+    digest = await db.scalar(
+        select(func.md5(func.string_agg(BookPage.record_hash, in_order))).where(BookPage.book_id == book_id)
+    )
+    kept = _BOOKS_READ.get(book_id)
+    if digest is not None and kept is not None and kept[0] == digest:
+        return kept[1]
+
+    lessons = (await list_lessons(db, book_id)).lessons
+    found = await db.execute(
+        select(
+            BookPage.pdf_page, BookPage.record["elements"].label("elements"), BookPage.record["relations"].label("relations")
+        )
+        .where(BookPage.book_id == book_id)
+        .order_by(BookPage.pdf_page)
+    )
     pages = found.all()
+    listed = tuple(
+        LessonActivities(
+            lesson,
+            _activities_of_lesson(
+                [page for page in pages if lesson.first_page - 1 <= page.pdf_page <= lesson.last_page], lesson.first_page
+            ),
+        )
+        for lesson in lessons
+    )
+    if digest is not None:
+        _BOOKS_READ[book_id] = (digest, listed)
+
+    return listed
+
+
+def _activities_of_lesson(pages: Sequence[Any], first_page: int) -> list[LessonActivity]:
+    """``pages`` are the lesson's and the one before it, in order."""
     loaded = {element["id"] for page in pages for element in page.elements}
     tails = {
         relation["target"]

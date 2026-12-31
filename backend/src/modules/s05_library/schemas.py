@@ -31,10 +31,21 @@ class BookRead(BaseModel):
     review_status: ReviewStatus
     trial_lesson: TrialLesson | None
     """Null when the subject's trial lesson is in another book, or none is chosen yet."""
+    cover_url: str | None = None
+    """Null when the library has no cover of it."""
 
 
 class BookList(BaseModel):
     books: list[BookRead]
+
+
+class CoverRead(BaseModel):
+    book_id: str
+    cover_url: str
+
+
+class CoverList(BaseModel):
+    covers: list[CoverRead]
 
 
 class PageLesson(BaseModel):

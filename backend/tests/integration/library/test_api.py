@@ -76,6 +76,7 @@ async def test_the_books(student: AsyncClient, db_session: AsyncSession):
         "pages_prepared": 3,
         "review_status": "unreviewed",
         "trial_lesson": None,
+        "cover_url": None,
     }
     assert (await student.get(f"{LIBRARY}/books")).json() == {"books": [expected]}
 

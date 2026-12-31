@@ -1,19 +1,31 @@
 from functools import partial
+from pathlib import Path as FilePath
 from typing import Annotated, Any
 
 from anyio import to_thread
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 
+from ...infrastructure.config.settings import settings
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.pagination import MAX_INTEGER_ID
 from ..s01_identity.student.routes import get_current_student
 from ..s01_identity.study.access import StudyUse, require_study_device
 from ..s04_entitlements.access import ENDED_LONG_AGO, require_feature
 from ..s09_exams.access import RunningExamDep, no_exam_running
-from . import explanation, lesson_parts, service, trial, versions
+from . import covers, explanation, lesson_parts, service, trial, versions
 from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
-from .schemas import BookContents, BookList, ExplanationRead, LessonList, LessonParts, PageRead, PreparedPageList
+from .schemas import (
+    BookContents,
+    BookList,
+    CoverList,
+    CoverRead,
+    ExplanationRead,
+    LessonList,
+    LessonParts,
+    PageRead,
+    PreparedPageList,
+)
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 NO_BOOK: dict[int | str, dict[str, Any]] = {404: {"description": "No such book"}}
@@ -58,9 +70,52 @@ FULL_PAGE = require_feature("book.full_page", trial_lesson=_trial_page)
 
 # The lists stay open to every student: a student without a plan finds the trial lesson in them (D238).
 @router.get("/books", summary="List the books")
-async def list_books(db: AsyncSessionDep) -> BookList:
+async def list_books(request: Request, db: AsyncSessionDep) -> BookList:
     """The books with at least one prepared page."""
-    return await service.list_books(db)
+    listed = await service.list_books(db)
+    urls = await covers.cover_urls(request)
+    for book in listed.books:
+        book.cover_url = urls.get(book.id)
+
+    return listed
+
+
+# Open to every signed-in student, the books that are not loaded too: «موادي» shows them as not ready.
+@router.get("/covers", summary="List the covers")
+async def list_covers(request: Request) -> CoverList:
+    """Every cover there is, also of a book whose pages are not loaded yet."""
+    return CoverList(
+        covers=[CoverRead(book_id=book, cover_url=url) for book, url in (await covers.cover_urls(request)).items()]
+    )
+
+
+@router.get(
+    "/books/{book_id}/cover",
+    summary="Read a book's cover",
+    response_class=FileResponse,
+    responses={
+        404: {"description": "No cover of this book"},
+        200: {"content": {"image/webp": {}}},
+        304: {"description": "The browser's copy is current"},
+    },
+)
+async def read_cover(book_id: BookIdDep, request: Request) -> Response:
+    """The official cover, as it was given."""
+    file, etag = await to_thread.run_sync(covers.find_cover, settings.LIBRARY_STORAGE_DIR, book_id)
+
+    return image_response(request, file, "image/webp", etag)
+
+
+def image_response(request: Request, file: FilePath, media_type: str, etag: str, **more: str) -> Response:
+    # no-cache: the browser may keep the image, and asks here before each use, so it is not shown after signing out.
+    headers = {"Cache-Control": "private, no-cache", "ETag": etag, **more}
+    if etag in request.headers.get("If-None-Match", ""):
+        return Response(status_code=304, headers=headers)
+
+    # An image is already compressed. Naming an encoding is what keeps GZipMiddleware from doing it again.
+    headers["Content-Encoding"] = "identity"
+
+    return FileResponse(file, media_type=media_type, headers=headers)
 
 
 @router.get("/books/{book_id}/lessons", summary="List a book's lessons", responses=NO_BOOK)
@@ -148,15 +203,7 @@ async def read_page_image(
             width=width,
         )
     )
-    # no-cache: the browser may keep the image, and asks here before each use, so it is not shown after signing out.
-    headers = {"Cache-Control": "private, no-cache", "ETag": image.etag, "Vary": "Accept"}
-    if image.etag in request.headers.get("If-None-Match", ""):
-        return Response(status_code=304, headers=headers)
-
-    # An image is already compressed. Naming an encoding is what keeps GZipMiddleware from doing it again.
-    headers["Content-Encoding"] = "identity"
-
-    return FileResponse(image.file, media_type=image.media_type, headers=headers)
+    return image_response(request, image.file, image.media_type, image.etag, Vary="Accept")
 
 
 @router.get(

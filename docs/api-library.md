@@ -43,7 +43,8 @@ Decisions behind it: D45 (the original page is kept untouched; the student reads
   "pages_available": [103, 120],
   "pages_prepared": 18,
   "review_status": "unreviewed",
-  "trial_lesson": {"first_page": 103, "last_page": 120}
+  "trial_lesson": {"first_page": 103, "last_page": 120},
+  "cover_url": "/api/v1/library/books/MT12_SE1/cover"
 }]}
 ```
 
@@ -54,11 +55,27 @@ Decisions behind it: D45 (the original page is kept untouched; the student reads
 - `review_status`: `unreviewed` (read by one reader, no teacher yet), `reviewed` (every prepared page of the book is reviewed). Everything is `unreviewed` today. The web shows a visible note on unreviewed content.
 - `trial_lesson`: the lesson of the subject that opens without a plan or consent (D238, D246), or null when it is in another book or not chosen yet.
 
+- `cover_url`: where the book's cover is, or null when there is none. See «Covers» below.
+
 ### Choosing the trial lesson
 
 In the loader's book list, `"trial_lesson": 103` on a book names the sheet the lesson starts on. The loader works out where it ends. Left out, the book keeps the one it has; `null` takes the mark away. A page no loaded lesson starts on is refused, and so is a second one in the same subject (same title and grade).
 
 **The plan names no lesson: the owners must choose one for each subject.** In the local database only, the chain rule lesson is marked as a stand-in. Its list is `/home/claude/work/run/trial/book-meta-trial.json`.
+
+## Covers
+
+`GET /library/covers` lists every cover there is, also of books whose pages are not loaded: `{"covers": [{"book_id": "MT12_SE1", "cover_url": "/api/v1/library/books/MT12_SE1/cover"}]}`. An empty list when there are none.
+
+`GET /library/books/{book_id}/cover` is the picture, `image/webp`, as it was given: one size, about 20 to 35 kB for the official ones. 404 `no_cover` for a book without one, whether the book is loaded or not. It is cached like a page's image: `Cache-Control: private, no-cache` with an `ETag`, so a changed cover shows at once.
+
+Both are open to every signed-in student, without consent or a plan. Store or change covers (from `backend/`) from a folder of `BOOK_ID.webp` files, which stays outside the repository:
+
+```
+uv run python -m src.modules.s05_library.covers /home/claude/work/books/covers
+```
+
+They go to `LIBRARY_STORAGE_DIR/covers`. One file that is not a whole WebP picture, is over 2 MB, or is not named by a book id, and nothing is stored. A cover the folder does not name stays; to take one away, delete its file. No table knows of them.
 
 ## `GET /library/books/{book_id}/lessons`
 

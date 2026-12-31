@@ -28,5 +28,10 @@ class NoSolutionError(ResourceNotFoundError):
     code = "no_solution"
 
 
+class NoCoverError(ResourceNotFoundError):
+    public_detail = "This book has no cover here."
+    code = "no_cover"
+
+
 class LoadError(DomainError):
     """Something in the files given to the loader is wrong. Nothing was written to the database."""

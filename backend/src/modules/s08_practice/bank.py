@@ -93,6 +93,23 @@ async def _met(db: AsyncSession, student_id: uuid.UUID) -> dict[str, Met]:
     return {question_id: Met(last_at, solved_at) for question_id, last_at, solved_at in found.tuples()}
 
 
+async def can_give(db: AsyncSession, student_id: uuid.UUID, book_id: str, first_page: int) -> bool:
+    """Whether ``give_next`` would have a question of this lesson for the student. It records nothing."""
+    left_open = await db.scalars(
+        select(BankAttempt).where(
+            BankAttempt.student_id == student_id,
+            BankAttempt.book_id == book_id,
+            BankAttempt.lesson_first_page == first_page,
+            BankAttempt.finished_at.is_(None),
+        )
+    )
+    for attempt in left_open.all():
+        if await _said(db, attempt) is not None:
+            return True
+
+    return bool(await pick(db, student_id, Use.PRACTICE, lesson=(book_id, first_page)))
+
+
 async def _lock_student(db: AsyncSession, student_id: uuid.UUID) -> None:
     """One request of a student at a time: two would each be given a question."""
     await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"s08_practice.bank:{student_id}", 0))))
@@ -416,6 +433,7 @@ async def answer(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUI
         hints = len(await _hints(db, attempt, stored.content))
         if attempt.tries == 0:
             attempt.first_option, attempt.first_correct, attempt.first_with_hints = asked.option, correct, hints
+            attempt.first_answered_at = now
         attempt.last_option = asked.option
         attempt.tries += 1
         attempt.touched_at = now
