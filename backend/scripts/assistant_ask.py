@@ -127,7 +127,7 @@ def _sent(prompt: Prompt) -> list[str]:
 def _call(call: ModelCall) -> str:
     waited = f"{(call.first_text_at - call.started_at).total_seconds():.1f}s to the first word" if call.first_text_at else ""
     cost = "cost not told" if call.cost_micros is None else f"${call.cost_micros / 1_000_000:.6f}"
-    tokens = f"{call.input_tokens} tokens in, {call.output_tokens} out"
+    tokens = "" if call.input_tokens is None else f"{call.input_tokens} tokens in, {call.output_tokens} out"
 
     return "CALL: " + ", ".join(one for one in (call.model, call.state, call.error or "", tokens, cost, waited) if one)
 
