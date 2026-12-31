@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
-
+import { smallTargets } from "./keys"
 import { call, makeAccount, subscribe } from "./student"
 
 // «تقدّمي» and «دفتر أخطائي» (D140, D141, D142) against the stub, from exams
@@ -35,13 +35,6 @@ async function check(page: Page, name: string) {
     const root = document.documentElement
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
-    for (const node of document.querySelectorAll(
-      "a, button, textarea, select, summary",
-    )) {
-      const { width, height } = node.getBoundingClientRect()
-      if (width > 0 && (height < 44 || width < 44))
-        found.push(`small target ${width}x${height}: ${node.outerHTML}`)
-    }
     for (const node of document.querySelectorAll("body *"))
       if (
         !node.closest(".katex") &&
@@ -56,6 +49,9 @@ async function check(page: Page, name: string) {
       found.push("a percentage")
     return found
   })
+  problems.push(
+    ...(await smallTargets(page, "a, button, textarea, select, summary")),
+  )
   expect(problems).toEqual([])
   await page.screenshot({
     path: `.screenshots/progress-${name}-${test.info().project.name}.png`,

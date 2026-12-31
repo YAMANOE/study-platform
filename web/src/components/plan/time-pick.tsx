@@ -225,12 +225,13 @@ export function Mover({
               : `من ${timeWords(from, today)} إلى ${timeWords(to, today)}`))}
       </p>
       <Refused error={error} />
-      <div className="pl-keys">
+      <div className="app-keys">
         <button
           type="button"
           aria-disabled={stopped || busy}
+          aria-busy={busy}
           onClick={() => !stopped && run()}
-          className="app-key app-key-main app-key-low"
+          className="app-key app-key-main"
         >
           انقلها
         </button>

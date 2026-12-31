@@ -122,7 +122,7 @@ function LessonEnd() {
         to="/book/$bookId/$page"
         params={{ bookId, page: String(after.page) }}
         className={
-          main ? "app-key app-key-main sj-key-long" : "app-key sj-key-long"
+          main ? "app-key app-key-main app-key-long" : "app-key app-key-long"
         }
       >
         {next

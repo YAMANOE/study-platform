@@ -347,7 +347,7 @@ function Review({
             <h3 className="app-strong">إلى دفتر أخطائي</h3>
             <p className="app-soft">تُحفظ إجابتك كما هي، وسببها غير معروف.</p>
           </div>
-          <Link to="/progress/mistakes" className="xm-link">
+          <Link to="/progress/mistakes" className="app-quiet">
             افتح الدفتر
           </Link>
         </div>

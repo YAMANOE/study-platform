@@ -148,7 +148,7 @@ function Side({ card }: { card: OpenMistake }) {
         type="button"
         aria-disabled="true"
         aria-describedby={id}
-        className="app-key mt-3 w-full"
+        className="app-key mt-3"
       >
         تدرّب عليها
       </button>
@@ -310,6 +310,7 @@ function Note({ card }: { card: OpenMistake }) {
         <button
           type="button"
           aria-disabled={busy}
+          aria-busy={busy}
           onClick={run}
           className="app-key"
         >

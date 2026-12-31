@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
-
+import { smallTargets } from "./keys"
 import { call, makeAccount, subscribe } from "./student"
 
 // «خطتي» against the stub, before there is a plan. The plan itself is in
@@ -43,16 +43,12 @@ async function check(page: Page, name: string) {
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
     if (document.querySelectorAll(".app-key-main").length !== 1)
       found.push("not one main key")
-    for (const node of document.querySelectorAll("a, button, summary")) {
-      const { width, height } = node.getBoundingClientRect()
-      if (width > 0 && (height < 44 || width < 44))
-        found.push(`small target ${width}x${height}: ${node.outerHTML}`)
-    }
     // Nothing on the screen may pass for a task or an hour of one.
     const words = document.querySelector("main")?.textContent ?? ""
     if (/\d\d:\d\d|دقيقة/.test(words)) found.push("an invented time")
     return found
   })
+  problems.push(...(await smallTargets(page, "a, button, summary")))
   expect(problems).toEqual([])
   await page.screenshot({
     path: `.screenshots/plan-${name}-${test.info().project.name}.png`,

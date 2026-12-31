@@ -218,7 +218,7 @@ function Times() {
               type="button"
               aria-disabled={stopped}
               onClick={() => !stopped && apply.run()}
-              className="app-key app-key-main w-full"
+              className="app-key app-key-main"
             >
               اعتمد الخطة
             </button>
@@ -266,7 +266,7 @@ function SaveKey({
       type="button"
       aria-disabled={!ready}
       onClick={() => ready && onPress()}
-      className={main ? "app-key app-key-main w-full" : "app-key w-full"}
+      className={main ? "app-key app-key-main" : "app-key"}
     >
       {main ? "احفظ أوقاتي" : "احفظ أوقاتي فقط"}
     </button>
@@ -506,7 +506,7 @@ function Free({ settings: { free }, onChange }: Part) {
                             }
                       put([...free, { ...hours, weekday }])
                     }}
-                    className="pl-go"
+                    className="app-quiet"
                   >
                     {own.length ? "أضف وقتًا آخر" : "أضف وقتًا"}
                   </button>
@@ -726,7 +726,7 @@ function Protected({
               },
             ])
           }
-          className="pl-go"
+          className="app-quiet"
         >
           أضف وقتًا محميًّا
         </button>
@@ -787,7 +787,7 @@ function Exams({
               exams: [...exams, { subject: first.subject, day: today }],
             })
           }
-          className="pl-go"
+          className="app-quiet"
         >
           أضف امتحانًا
         </button>

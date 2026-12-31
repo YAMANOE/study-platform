@@ -82,7 +82,7 @@ function Summary() {
   )
 
   const views = (
-    <nav aria-label="العرض" className="sj-switch">
+    <nav aria-label="العرض" className="app-two sj-switch">
       {(["summary", "map"] as const).map((one) => (
         <Link
           key={one}
@@ -141,7 +141,7 @@ function Summary() {
             type="button"
             aria-disabled="true"
             aria-describedby="review-waits"
-            className="app-key app-key-main sj-key-waits"
+            className="app-key app-key-main"
           >
             راجع معي
           </button>
@@ -242,7 +242,7 @@ function Law({
             to="/book/$bookId/$page"
             params={{ bookId, page: String(example.page) }}
             search={{ open: elementKey(example.activity_id) }}
-            className="sj-link"
+            className="app-quiet"
           >
             {example.label}، صفحة {printedNumber(other)}
           </Link>

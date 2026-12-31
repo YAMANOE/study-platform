@@ -125,7 +125,7 @@ export function QuestionPanel({
                   <button
                     type="button"
                     onClick={() => refetch()}
-                    className="app-key app-key-white"
+                    className="app-key"
                   >
                     حاول مرة ثانية
                   </button>
@@ -139,10 +139,11 @@ export function QuestionPanel({
                     type="button"
                     data-more
                     aria-disabled={opening.isPending}
+                    aria-busy={opening.isPending}
                     onClick={() => {
                       if (!opening.isPending) opening.mutate(next + 1)
                     }}
-                    className="app-key app-key-main app-key-low"
+                    className="app-key"
                   >
                     {HINTS[next]}
                   </button>
@@ -151,7 +152,7 @@ export function QuestionPanel({
                   type="button"
                   data-show
                   onClick={() => ask(id, "solution")}
-                  className="app-key app-key-white"
+                  className="app-key"
                 >
                   إظهار الحل
                 </button>

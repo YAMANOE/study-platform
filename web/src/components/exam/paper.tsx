@@ -341,11 +341,7 @@ function Paper({
           }}
         >
           {numbers}
-          <button
-            type="button"
-            className="app-key mt-4 w-full"
-            onClick={review}
-          >
+          <button type="button" className="app-key mt-4" onClick={review}>
             راجع وسلّم
           </button>
         </List>
@@ -436,7 +432,7 @@ function NearTheEnd({ keeper, open }: { keeper: ExamKeeper; open: Open }) {
           {blank > 0 && !(blank === 1 && first === keeper.current) && (
             <button
               type="button"
-              className="xm-link"
+              className="app-quiet"
               onClick={() => open(first)}
             >
               أول سؤال فارغ
@@ -800,7 +796,7 @@ function Elsewhere({
             ],
           ]}
         />
-        <Link to="/exams" className="xm-link">
+        <Link to="/exams" className="app-quiet">
           ارجع إلى امتحاناتي
         </Link>
       </div>

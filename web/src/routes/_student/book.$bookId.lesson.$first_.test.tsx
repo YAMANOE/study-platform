@@ -358,7 +358,7 @@ function Boxes({
                   setTurn((count) => count + 1)
                   requestAnimationFrame(() => bringUp(next))
                 }}
-                className="app-key app-key-main w-full"
+                className="app-key app-key-main"
               >
                 {attempts ? "كمّل" : "ابدأ"} من صفحة {printed(pageOfId(next))}
               </button>

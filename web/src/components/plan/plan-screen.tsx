@@ -155,7 +155,7 @@ export function PlanScreen({
         )
       }
       tool={
-        <nav aria-label="العرض" className="pl-two">
+        <nav aria-label="العرض" className="app-two">
           <Link
             to="/"
             search={{}}
@@ -262,7 +262,11 @@ function TaskLead({
               ? "كمّل مهمة اليوم"
               : "ابدأ مهمة اليوم"}
       </Link>
-      <Link to="/task/$taskId" params={{ taskId: task.id }} className="pl-go">
+      <Link
+        to="/task/$taskId"
+        params={{ taskId: task.id }}
+        className="app-quiet"
+      >
         تفاصيل المهمة
       </Link>
     </>
@@ -293,7 +297,7 @@ function LeadPart({ task, now, stopped }: Shared & { task?: PlanTask }) {
           <Link
             to="/left/$bookId"
             params={{ bookId: first.book.id }}
-            className="pl-go"
+            className="app-quiet"
           >
             تفاصيل ما تركته
           </Link>
@@ -523,7 +527,7 @@ function EmptyPlan({
               <LockNote lock={lock} />
             </div>
           ) : (
-            <div className="pl-pair">
+            <div className="app-keys mt-6">
               <Link to="/arrange" className="app-key">
                 أنشئ خطتي
               </Link>
@@ -538,7 +542,7 @@ function EmptyPlan({
           )}
           {/* Without a place, the blue key already leads there. */}
           {stopped.length > 0 && (
-            <Link to="/subjects" className="pl-go">
+            <Link to="/subjects" className="app-quiet">
               افتح موادي
             </Link>
           )}

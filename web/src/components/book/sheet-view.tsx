@@ -208,7 +208,7 @@ function OpenedSheet({
   const again = (
     <button
       type="button"
-      className="xm-link"
+      className="app-quiet"
       disabled={state === "saving"}
       onClick={() => outbox.retry()}
     >
@@ -229,7 +229,7 @@ function OpenedSheet({
             </p>
             <button
               type="button"
-              className="xm-link"
+              className="app-quiet"
               onClick={async () => {
                 if (asked.busy) return
                 setAsked({ busy: true })
@@ -245,7 +245,7 @@ function OpenedSheet({
             </button>
             <button
               type="button"
-              className="xm-link"
+              className="app-quiet"
               onClick={() => replace(() => keeper.takeStored())}
             >
               افتح النسخة الثانية

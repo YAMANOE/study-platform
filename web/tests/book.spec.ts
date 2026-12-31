@@ -9,6 +9,7 @@ import {
   stopAt,
 } from "./explain"
 
+import { smallTargets } from "./keys"
 import { drawn, layer, leaf, small } from "./leaf"
 import { makeAccount, pressAccount, subscribe } from "./student"
 
@@ -100,8 +101,8 @@ for (const [book, number, ids] of [
       outside: 0,
       sideways: 0,
     })
-    // As measured on the design: words 32 high, and icons of 28 on a phone.
-    expect(least).toBeGreaterThanOrEqual(small(page) ? 28 : 32)
+    // Family 1 of the keys: 28 to the eye. For the thumb see keys.spec.ts.
+    expect(least).toBeGreaterThanOrEqual(28)
     for (const [index, distance] of away.entries()) {
       expect(distance, ids[index]).toBeGreaterThanOrEqual(0)
       expect(distance, ids[index]).toBeLessThan(40)
@@ -325,10 +326,7 @@ test("a phone: the whole page first, then larger at what was pressed", async ({
   })
   const { y } = (await part.boundingBox()) ?? { y: -1 }
   expect(y).toBeGreaterThanOrEqual(55)
-  for (const key of await part.getByRole("button").all()) {
-    const box = await key.boundingBox()
-    expect(box?.height).toBeGreaterThanOrEqual(48)
-  }
+  expect(await smallTargets(page, "[data-part-of-page] button")).toEqual([])
   await picture(page, "larger")
   expect(await sideways(page)).toBeLessThanOrEqual(0)
 

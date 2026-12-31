@@ -55,7 +55,7 @@ export function Draft({
             </p>
             <button
               type="button"
-              className="xm-link"
+              className="app-quiet"
               aria-disabled={strokes.length === 0}
               onClick={() => keeper.draft(question, [])}
             >

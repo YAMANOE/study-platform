@@ -256,7 +256,7 @@ export function TaskForm({
             <button
               type="submit"
               aria-disabled={stopped}
-              className="app-key app-key-main app-key-low"
+              className="app-key app-key-main"
             >
               {task ? "احفظ التعديل" : "أضف المهمة"}
             </button>

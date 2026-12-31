@@ -142,7 +142,7 @@ function StudentShell() {
     )
 
   return (
-    <Sky>
+    <Sky className="app-inside">
       <header className="flex items-center gap-5 px-5 pt-3.5 pb-1.5 lg:px-9">
         <TopNavigation />
         <p className="min-w-0 flex-1 truncate text-section lg:text-end">

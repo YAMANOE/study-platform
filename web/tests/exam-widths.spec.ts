@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
 import { expectPlayer, screen } from "./explain"
+import { smallTargets } from "./keys"
 import { call, makeAccount, subscribe } from "./student"
 
 // The exam screens, the explanation and MathLab from the smallest phone to a
@@ -36,13 +37,19 @@ async function fits(page: Page, inside = "body") {
       for (const node of root.querySelectorAll("button, a, input, select")) {
         const box = node.getBoundingClientRect()
         if (box.width === 0 || node.closest("[data-leaf], .katex")) continue
-        if (box.width < 44 || box.height < 44)
-          found.push(`small ${box.width}x${box.height}: ${node.outerHTML}`)
         if (box.left < -1 || box.right > wide.clientWidth + 1)
           found.push(`off the screen: ${node.outerHTML}`)
       }
       return found
     })
+    const keys = ["button", "a", "input", "select"]
+    wrong.push(
+      ...(await smallTargets(
+        page,
+        keys.map((one) => `${inside} ${one}`).join(),
+        "[data-leaf], .katex",
+      )),
+    )
     expect(wrong, `at ${width}x${height}`).toEqual([])
   }
 }

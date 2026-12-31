@@ -491,12 +491,13 @@ export function AskMove({
         </p>
       </div>
       <Refused error={error} />
-      <div className="pl-keys">
+      <div className="app-keys">
         <button
           type="button"
           aria-disabled={busy}
+          aria-busy={busy}
           onClick={run}
-          className="app-key app-key-main app-key-low"
+          className="app-key app-key-main"
         >
           انقلها
         </button>
@@ -713,11 +714,11 @@ function TaskSheet({
         />
       ) : (
         <>
-          <div className="pl-keys">
+          <div className="app-keys">
             <Link
               to="/task/$taskId"
               params={{ taskId: task.id }}
-              className="app-key app-key-main app-key-low"
+              className="app-key app-key-main"
             >
               افتح المهمة
             </Link>
@@ -731,7 +732,7 @@ function TaskSheet({
               </button>
             )}
           </div>
-          <button type="button" onClick={onClose} className="pl-go">
+          <button type="button" onClick={onClose} className="app-quiet">
             إغلاق
           </button>
         </>

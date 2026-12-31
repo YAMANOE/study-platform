@@ -200,12 +200,8 @@ function Confirm({
           لا يمكنك تغيير إجاباتك بعد التسليم.
         </p>
       </div>
-      <div className="xm-pair">
-        <button
-          type="button"
-          className="app-key app-key-main app-key-low"
-          onClick={onYes}
-        >
+      <div className="app-keys">
+        <button type="button" className="app-key app-key-main" onClick={onYes}>
           سلّم الآن
         </button>
         <button ref={no} type="button" className="app-key" onClick={onNo}>

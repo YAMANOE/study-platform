@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
-
+import { smallTargets } from "./keys"
 import { makeAccount, pressAccount } from "./student"
 
 const PASSWORD = "sunflower"
@@ -46,11 +46,6 @@ async function checkScreen(page: Page, name: string) {
     const loaded = [...document.fonts].filter((f) => f.status === "loaded")
     if (!loaded.some((f) => f.family.includes("IBM Plex Sans Arabic")))
       found.push("font not loaded")
-    for (const node of document.querySelectorAll("a, button, input")) {
-      const { width, height } = node.getBoundingClientRect()
-      if (width > 0 && (height < 44 || width < 44))
-        found.push(`small target ${width}x${height}: ${node.outerHTML}`)
-    }
     for (const node of document.querySelectorAll("body *")) {
       // The exponents of a drawn page, which nobody has to read.
       if (node.closest("[aria-hidden=true]")) continue
@@ -59,6 +54,7 @@ async function checkScreen(page: Page, name: string) {
     }
     return found
   })
+  problems.push(...(await smallTargets(page, "a, button, input")))
   expect(problems).toEqual([])
   await page.screenshot({
     path: `.screenshots/${name}-${test.info().project.name}.png`,

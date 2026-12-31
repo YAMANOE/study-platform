@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
 import { begun, expectPlayer, leave, positionOf } from "./explain"
+import { smallTargets } from "./keys"
 import { call, makeAccount, subscribe } from "./student"
 
 // «موادي», a subject, the lesson's end, its summary and «اختبر نفسك», on the
@@ -65,13 +66,6 @@ async function check(page: Page, name: string) {
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
     if (document.querySelectorAll("main").length !== 1)
       found.push("not one main")
-    for (const node of document.querySelectorAll("a, button, input, summary")) {
-      // On the page itself the sizes are those the design measured (D257).
-      if (node.closest("[data-leaf=wide], [data-leaf=whole]")) continue
-      const { width, height } = node.getBoundingClientRect()
-      if (width > 0 && (height < 44 || width < 44))
-        found.push(`small target ${width}x${height}: ${node.outerHTML}`)
-    }
     const sizes = new Set<string>()
     for (const node of document.querySelectorAll("main *, .sj-title *")) {
       if (node.closest(".katex, [data-watermark], svg")) continue
@@ -80,7 +74,9 @@ async function check(page: Page, name: string) {
       if (style.animationIterationCount === "infinite") found.push("a loop")
       if (
         (node.matches(".app-key, .app-title h1") &&
-          node.scrollWidth > node.clientWidth + 1) ||
+          node.scrollWidth >
+            // A chip is wider to the thumb by two at each side.
+            node.clientWidth + (node.matches(".bk-key") ? 2 : 1)) ||
         style.backgroundImage !== "none"
       )
         found.push(`cut, or a picture behind: ${node.outerHTML}`)
@@ -88,10 +84,17 @@ async function check(page: Page, name: string) {
     for (const size of sizes)
       if (!["14px", "16px", "20px", "28px", "40px"].includes(size))
         found.push(`text of ${size}`)
-    if (document.querySelectorAll(".app-key-main").length > 2)
+    if (document.querySelectorAll(".app-key-main").length > 1)
       found.push("too many blue keys")
     return found
   })
+  problems.push(
+    ...(await smallTargets(
+      page,
+      "a, button, input, summary",
+      "[data-leaf=wide], [data-leaf=whole]",
+    )),
+  )
   expect(problems).toEqual([])
   await page.screenshot({
     path: `.screenshots/subjects-${name}-${test.info().project.name}.png`,

@@ -98,7 +98,7 @@ function Gone({ error }: ErrorComponentProps) {
       <Title back={<BackToPlan />}>تفاصيل المهمة</Title>
       <AppSheet className="app-sheet-plain">
         <p role="alert">{planErrorMessage(error)}</p>
-        <Link to="/" className="pl-go">
+        <Link to="/" className="app-quiet">
           افتح خطتي
         </Link>
       </AppSheet>

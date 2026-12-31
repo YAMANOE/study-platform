@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-
+import { smallTargets } from "./keys"
 import { call, makeAccount, subscribe } from "./student"
 
 // The plan (docs/api-planner.md) against the stub and its made-up book.
@@ -97,18 +97,20 @@ async function check(page: Page, name: string) {
     const root = document.documentElement
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
-    const keys = document.querySelectorAll(".app-key-main:not(.app-key-low)")
+    // What was asked for over the screen has a key of its own.
+    const keys = [...document.querySelectorAll(".app-key-main")].filter(
+      (one) => !one.closest("dialog, .pl-answer, .pl-mover"),
+    )
     if (keys.length !== 1) found.push("not one main key")
-    const pressed = "a, button, select, input:not([type=checkbox]), label"
-    for (const node of document.querySelectorAll(pressed)) {
-      // A block of the hours is as high as its task is long.
-      if (node.closest("[data-grid]")) continue
-      const { width, height } = node.getBoundingClientRect()
-      if (width > 0 && (height < 44 || width < 44))
-        found.push(`small target ${width}x${height}: ${node.outerHTML}`)
-    }
     return found
   })
+  problems.push(
+    ...(await smallTargets(
+      page,
+      "a, button, select, input:not([type=checkbox]), label",
+      "[data-grid]",
+    )),
+  )
   expect(problems).toEqual([])
   await page.screenshot({
     path: `.screenshots/planner-${name}-${test.info().project.name}.png`,

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { type Browser, expect, type Page, test } from "@playwright/test"
 import { leave } from "./explain"
-
+import { smallTargets } from "./keys"
 import { call, makeAccount, pressAccount, subscribe } from "./student"
 
 const PASSWORD = "sunflower"
@@ -56,13 +56,6 @@ async function checkScreen(page: Page, name: string) {
     const root = document.documentElement
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
-    for (const node of document.querySelectorAll("a, button, input")) {
-      // On the page itself the sizes are those the design measured (D257).
-      if (node.closest("[data-leaf=wide], [data-leaf=whole]")) continue
-      const { width, height } = node.getBoundingClientRect()
-      if (width > 0 && (height < 44 || width < 44))
-        found.push(`small target ${width}x${height}: ${node.outerHTML}`)
-    }
     for (const node of document.querySelectorAll("body *"))
       if (
         !node.closest("[data-watermark]") &&
@@ -71,6 +64,13 @@ async function checkScreen(page: Page, name: string) {
         found.push(`text under 14px: ${node.outerHTML}`)
     return found
   })
+  problems.push(
+    ...(await smallTargets(
+      page,
+      "a, button, input",
+      "[data-leaf=wide], [data-leaf=whole]",
+    )),
+  )
   expect(problems).toEqual([])
   await page.screenshot({
     path: `.screenshots/account-${name}-${test.info().project.name}.png`,
