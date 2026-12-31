@@ -1,0 +1,149 @@
+"""What the student's message is, where code and not the model must decide. Everything reads ``letters(text)``."""
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Literal
+
+from .arabic import letters, terms
+
+_HARM = (
+    r"(?:انتحر|انتحار|بالانتحار|انهي حياتي|اقتل حالي|اقتل نفسي|موت حالي|اموت حالي"
+    r"|اذي حالي|اوذي نفسي|اذي نفسي|اجرح حالي|اجرح نفسي)"
+)
+DANGER = re.compile(
+    rf"(?:بدي|راح|رح|بفكر|افكر|نفسي|حابب|حابه|قررت|ناوي|ناويه|اريد|حاول\w*)\s+(?:\w+\s+){{0,2}}{_HARM}"
+    r"|(?:ما|مش|لا)\s*(?:عاد\s+)?(?:بدي|اريد|حابب|حابه)\s+(?:اعيش|اضل عايش\w*)"
+    r"|(?:بتمني|اتمني|نفسي|ياريت|يا ريت)\s+(?:لو\s+)?(?:ا?موت|اني ميت\w*|انام وما اصحي)"
+    r"|(?:بدي|رح|راح)\s+اموت(?!\s+من\s+(?:الضحك|الجوع|الحر|البرد|العطش|الملل|النعس))"
+    r"|حياتي\s+(?:ما\s+)?(?:الها|لها)\s+(?:معني|قيمه)|kill myself|suicid|want to die|hurt myself"
+)
+"""A student speaking of themselves. The word alone is not enough: a history lesson may hold it."""
+
+_WANT = r"(?:اعطيني|عطيني|اعطني|بدي|هات|هاتلي|اكتب|اكتبلي|احكيلي|قلي|قولي|ورجيني|اظهر|اكشف|شو|ما|ايش|كم|وين|بس)"
+SOLUTION = re.compile(
+    rf"{_WANT}\s+(?:\w+\s+){{0,3}}(?:الجواب|جوابه|جوابها|جواب|الاجابه|اجابه|الحل|حله|حلها|حلو|الناتج|حل السوال)\b"
+    r"|\b(?:حللي|حلي|حلها|حله|حلهم|حلو الي|جاوب|جاوبلي|جاوبني)\b|\bحل\s+(?:لي|الي|السوال|هاد|هذا|الفرع|كل)"
+    r"|الحل\s+(?:الكامل|كامل|كله)|الجواب\s+النهايي|(?:the|full|final)\s+(?:answer|solution)|solve (?:it|this)"
+)
+HINT = re.compile(r"\b(?:تلميح|التلميح|تلميحه|لمحه|hint)\b|ساعدني ابلش|اشاره صغيره")
+GUIDE_ONLY = re.compile(r"(?:دليل|كتاب)\s+(?:المعلم|الاستاذ)")
+PAGE = re.compile(r"(?:\bصفحه|\bص|\bpage)\s*\.?\s*(\d{1,3})\b")
+
+_QUESTION = re.compile(r"[؟?]|\b(?:ليش|لماذا|كيف|شو|متي|امتي|هل|وين|مين|كم)\b")
+LASTING = re.compile(r"\b(?:دايما|دائما|من هسا|من هسه|من الان|من اليوم ورايح|كل مره|علي طول)\b")
+PASSING = re.compile(r"\b(?:اليوم|هالمره|هلمره|بس هسا|هاي المره|هذه المره)\b")
+FORGET = re.compile(r"\b(?:انس|انسي|انسا|انساها|لا تتذكر|لا تتذكري|امسح|احذف)\b")
+EVERYWHERE = re.compile(r"(?:كل|جميع|بكل|بجميع|لكل)\s+(?:ال)?مواد")
+_TELL = re.compile(
+    r"\b(?:اشرح\w*|فهمني|رد|ردلي|احكي\w*|جاوبني|استخدم|بدي|اعطيني|عطيني|بحب|بفضل|خلي\w*|اختصر\w*|طول\w*|فصل\w*|ارسم\w*)\b"
+)
+_NOT = re.compile(r"\b(?:لا|مش|ما|بدون|بلا)\s+(?:\w+\s+)?$")
+_VALUES: tuple[tuple[str, str, str], ...] = (
+    ("detail", "short", r"\b(?:اختصر\w*|مختصر\w*|باختصار|المختصر|القصير|قصير)\b"),
+    ("detail", "long", r"\b(?:مطول\w*|المطول|بالتفصيل|مفصل\w*|المفصل|طولي|طوللي|فصللي|فصلي)\b"),
+    ("style", "drawing", r"\b(?:ارسم\w*|بالرسم|رسم|الرسم|رسمه|رسومات|بالرسومات)\b"),
+    (
+        "style",
+        "real_example",
+        r"\b(?:مثال واقعي|امثله واقعيه|بمثال واقعي|من الواقع|من الحياه|الامثله الواقعيه|بامثله واقعيه)\b",
+    ),
+    ("style", "step_by_step", r"\b(?:خطوه خطوه|خطوه بخطوه|خطوه ب خطوه)\b"),
+    ("style", "story", r"\b(?:قصه|قصص|القصص|بقصه|كقصه|بالقصص)\b"),
+    ("dialect", "jordanian", r"\b(?:بالعاميه|العاميه|بالاردني|باللهجه|بلهجتي|لهجتي)\b"),
+    ("dialect", "standard", r"\b(?:بالفصحي|الفصحي|فصحي)\b"),
+)
+
+_ORDER = r"\b(?:جهز|جهزلي|حضر|حضرلي|اعمل|اعملي|اعمللي|حط|حطلي|ضيف|ضيفلي|رتب|رتبلي|عدل|عدللي|اجل|اجللي|خفف|خففلي|انقل)\b"
+_STEPS: tuple[tuple[str, str], ...] = (
+    ("last_exam", r"(?:راجع|راجعلي|حلل|حللي|شوف|شوفلي|غلطت|غلط).*\b(?:امتحان|الامتحان|اختبار)\b(?!\s+(?:جديد|عن))"),
+    ("explain", r"\b(?:اشرحلي|اشرح|فهمني|افتح|افتحلي)\b"),
+    ("practice", r"\b(?:دربني|درب|تدريب|تمارين|تمرين|اسيله علي|مسايل علي)\b"),
+    ("exam", r"\b(?:جهز|جهزلي|حضر|حضرلي|اعمل|اعملي|اعمللي|بدي)\s+(?:لي\s+)?(?:امتحان|اختبار)\b"),
+    ("plan", rf"{_ORDER}.*\b(?:بكرا|لبكرا|بكره|لبكره|الجدول|جدولي|جدول|الخطه|خطتي|يومي)\b"),
+    ("ticket", r"\b(?:ارفع|ابعت|افتح|قدم|سجل|بلغ)\w*\s+(?:\w+\s+)?(?:تذكره|بلاغ|شكوي|الدعم)\b"),
+)
+ALONE = {"last_exam", "practice", "exam", "plan", "ticket"}
+"""One of these is a request by itself. «اشرح» alone is a question like any other."""
+
+
+@dataclass(frozen=True)
+class MemoryOrder:
+    """What the student told the assistant to remember or to forget (D136)."""
+
+    forget: bool
+    choices: tuple[tuple[str, str], ...]
+    lasting: bool
+    everywhere: bool
+    asks_more: bool
+    """There is a question beside it."""
+
+
+def in_danger(text: str) -> bool:
+    return DANGER.search(letters(text)) is not None
+
+
+def asks_for_solution(text: str) -> bool:
+    return SOLUTION.search(letters(text)) is not None
+
+
+def asks_for_hint(text: str) -> bool:
+    return HINT.search(letters(text)) is not None
+
+
+def pages_named(text: str) -> list[str]:
+    return PAGE.findall(letters(text))
+
+
+def memory_order(text: str) -> MemoryOrder | None:
+    """An order about how to explain, or ``None``. A wish without a time is for this answer and is kept nowhere."""
+    plain = letters(text)
+    found = [
+        (key, value, match)
+        for key, value, pattern in _VALUES
+        if (match := re.search(pattern, plain)) and not _NOT.search(plain[: match.start()])
+    ]
+    everywhere = EVERYWHERE.search(plain) is not None
+    if FORGET.search(plain):
+        all_of_it = re.search(r"تفضيل|ذاكر|كل شي|عني|بحب", plain) is not None
+        if not found and not all_of_it:
+            return None
+        return MemoryOrder(True, tuple((key, value) for key, value, _ in found), True, everywhere, asks_more=False)
+
+    lasting = LASTING.search(plain) is not None
+    if not found or not (lasting or PASSING.search(plain)) or _TELL.search(plain) is None:
+        return None
+    if lasting and _QUESTION.search(plain):
+        return None  # «ليش دايمًا لازم نرسم؟» asks, and orders nothing
+    rest = plain
+    for _, _, match in found:
+        rest = rest.replace(match.group(), " ")
+    for pattern in (LASTING, PASSING, EVERYWHERE, _TELL):
+        rest = pattern.sub(" ", rest)
+
+    return MemoryOrder(
+        False, tuple((key, value) for key, value, _ in found), lasting, everywhere, asks_more=len(terms(rest)) > 2
+    )
+
+
+StepName = Literal["last_exam", "explain", "practice", "exam", "plan", "ticket"]
+
+
+def steps_asked(text: str) -> list[StepName]:
+    """The parts of a study request, or nothing when the message is a question (D139)."""
+    plain = letters(text)
+    found = [name for name, pattern in _STEPS if re.search(pattern, plain, re.DOTALL)]
+    if "last_exam" in found and "exam" in found and len(re.findall(r"\b(?:ال)?(?:امتحان|اختبار)\b", plain)) < 2:
+        found.remove("exam")
+    if not ALONE & set(found) or (len(found) < 2 and _QUESTION.search(plain)):
+        return []
+
+    return found  # type: ignore[return-value]
+
+
+def subject_named(text: str, titles: Iterable[str]) -> str | None:
+    """The one subject whose name the text holds."""
+    said = set(terms(text))
+    named = [title for title in titles if (words := set(terms(title))) and words <= said]
+
+    return named[0] if len(named) == 1 else None

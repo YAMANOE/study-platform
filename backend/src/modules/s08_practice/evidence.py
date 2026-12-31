@@ -4,6 +4,7 @@ The event names the opening and nobody else, so this answers whose it is. Openin
 """
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -33,3 +34,14 @@ async def read_evidence(db: AsyncSession, opening_id: uuid.UUID) -> HelpEvidence
     row = found.one_or_none()
 
     return HelpEvidence(*row) if row is not None else None
+
+
+async def solutions_opened(db: AsyncSession, student_id: uuid.UUID, activity_ids: Collection[str]) -> set[str]:
+    """Which of these questions' solutions the student had shown. For the assistant, which gives no other (D96, D137)."""
+    found = await db.scalars(
+        select(HelpOpening.activity_id).where(
+            HelpOpening.student_id == student_id, HelpOpening.help == "solution", HelpOpening.activity_id.in_(activity_ids)
+        )
+    )
+
+    return set(found)

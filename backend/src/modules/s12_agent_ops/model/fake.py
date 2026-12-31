@@ -1,0 +1,62 @@
+"""A model that is no model: the same words for the same question. For tests, and for building screens without a key."""
+
+import asyncio
+import json
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass, field
+
+from .port import ModelError, Piece, Prompt, Usage
+
+PIECE = 12
+"""Characters at a time, so a formula and a source number arrive in parts as they do from a real one."""
+
+Script = str | ModelError | Callable[[Prompt], str]
+
+
+def first_source(prompt: Prompt) -> str:
+    """Says it is a stand-in, and points at the first thing it was given."""
+    asked = json.loads(prompt.turns[-1].text)
+    if not asked["sources"]:
+        return "NO_SOURCE"
+    words = asked["sources"][0]["text"].replace("\n", " ").split()
+
+    return f"(ردّ تجريبي، لا نموذج خلفه.) الموضع المناسب في كتابك يبدأ هكذا: {' '.join(words[:14])} [[1]]"
+
+
+@dataclass
+class FakeModel:
+    """Answers with the next of ``script``, and with ``first_source`` once it is used up."""
+
+    script: list[Script] = field(default_factory=list)
+    wait_before: float = 0
+    wait_between: float = 0
+    breaks_after: int | None = None
+    """Characters after which the connection is lost."""
+    asked: list[Prompt] = field(default_factory=list)
+    adapter: str = "fake"
+    name: str = "fake"
+    input_usd_per_million: float = 1.0
+    output_usd_per_million: float = 1.0
+
+    def will_say(self, *script: Script) -> None:
+        self.script.extend(script)
+
+    async def answer(self, prompt: Prompt) -> AsyncIterator[Piece]:
+        self.asked.append(prompt)
+        line: Script = self.script.pop(0) if self.script else first_source
+        await asyncio.sleep(self.wait_before)
+        if isinstance(line, ModelError):
+            raise line
+        text = line(prompt) if callable(line) else line
+        limit = prompt.max_output_tokens * 4
+        for start in range(0, min(len(text), limit), PIECE):
+            if self.breaks_after is not None and start >= self.breaks_after:
+                raise ModelError("connection_lost", temporary=True)
+            yield Piece(text[start : min(start + PIECE, limit)])
+            await asyncio.sleep(self.wait_between)
+        used = Usage(prompt.characters // 3, min(len(text), limit) // 3 + 1)
+        yield Piece(ended="too_long" if len(text) > limit else "complete", usage=used)
+
+    @property
+    def last_asked(self) -> Prompt:
+        return self.asked[-1]
