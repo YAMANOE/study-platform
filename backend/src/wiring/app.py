@@ -29,6 +29,8 @@ from ..modules.s01_identity.study.routes import router as study_router
 from ..modules.s01_identity.user.routes import router as users_router
 from ..modules.s04_entitlements.routes import router as entitlements_router
 from ..modules.s05_library.routes import router as library_router
+from ..modules.s07_quality.routes import router as question_bank_router
+from ..modules.s08_practice.bank_routes import router as bank_practice_router
 from ..modules.s08_practice.routes import router as practice_router
 from ..modules.s09_exams.access import has_running_exam
 from ..modules.s09_exams.routes import router as exams_router
@@ -56,6 +58,8 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(practice_router, "/practice", throttled=True),
     RouterMount(exams_router, "/exams", throttled=True),
     RouterMount(progress_router, "/progress", throttled=True),
+    RouterMount(question_bank_router, "/question-bank", throttled=True),
+    RouterMount(bank_practice_router, "/practice/bank", throttled=True),
 )
 ROOT_ROUTERS: tuple[APIRouter, ...] = accounts_root_routers
 API_THROTTLE: tuple[Any, ...] = (Depends(api_rate_limit_dependency),)

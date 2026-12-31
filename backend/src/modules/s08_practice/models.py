@@ -2,13 +2,14 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, Uuid
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...infrastructure.database.models import TimestampMixin
 from ...infrastructure.database.session import Base
 from ..s05_library.constants import ACTIVITY_ID_MAX_LENGTH, BOOK_ID_MAX_LENGTH
+from ..s06_content_prep.question_content import QUESTION_ID_MAX_LENGTH
 from . import SCHEMA
 
 # ``student_id`` is S01's and ``activity_id`` is S05's. Neither is a foreign key: a module's tables stand alone (D250).
@@ -142,3 +143,49 @@ class BookPlace(Base):
     """The question that was open on the page, or whose explanation or sheet filled the screen (D121)."""
     view: Mapped[str | None] = mapped_column(String(20))
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BankAttempt(Base):
+    """One time a student was given a question of the platform's own bank, and what came of it.
+
+    It names the version they were given, so what they answered stays readable after a repair (D114). The first answer is
+    kept apart from the later ones, and help apart from both (D241).
+    """
+
+    __tablename__ = "bank_attempt"
+    __table_args__ = (
+        CheckConstraint("asked_as IN ('practice', 'similar')", name="asked_as"),
+        CheckConstraint("tries >= 0 AND (tries = 0) = (first_option IS NULL)", name="tries"),
+        CheckConstraint("(first_option IS NULL) = (first_correct IS NULL)", name="first"),
+        CheckConstraint("(first_option IS NULL) = (last_option IS NULL)", name="last"),
+        CheckConstraint("solved_at IS NULL OR tries > 0", name="solved"),
+        CheckConstraint("finished_at IS NOT NULL OR (solved_at IS NULL AND solution_opened_at IS NULL)", name="finished"),
+        # Giving the same question again while it is open is giving the same attempt.
+        Index("uq_bank_attempt_open", "student_id", "question_id", unique=True, postgresql_where=text("finished_at IS NULL")),
+        Index("ix_bank_attempt_question", "student_id", "question_id"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default_factory=uuid.uuid4, init=False)
+    student_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    question_id: Mapped[str] = mapped_column(String(QUESTION_ID_MAX_LENGTH))
+    question_version: Mapped[int]
+    activity_id: Mapped[str] = mapped_column(String(ACTIVITY_ID_MAX_LENGTH))
+    """The question named like an activity of its page. The help the student opens is kept under it, in ``help_opening``."""
+    book_id: Mapped[str] = mapped_column(String(BOOK_ID_MAX_LENGTH))
+    lesson_first_page: Mapped[int]
+    asked_as: Mapped[str] = mapped_column(String(10))
+    given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    touched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    tries: Mapped[int] = mapped_column(default=0)
+    first_option: Mapped[str | None] = mapped_column(String(1), default=None)
+    first_correct: Mapped[bool | None] = mapped_column(default=None)
+    first_with_hints: Mapped[int] = mapped_column(default=0)
+    """How many hints were open at the first answer."""
+    last_option: Mapped[str | None] = mapped_column(String(1), default=None)
+    solved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    solved_with_hints: Mapped[int | None] = mapped_column(default=None)
+    solution_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    """Solved, its solution opened, or taken from the student because the question was withdrawn."""
+    version: Mapped[int] = mapped_column(default=1)

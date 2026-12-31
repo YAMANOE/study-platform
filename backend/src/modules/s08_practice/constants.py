@@ -1,5 +1,7 @@
 """Constants for practice and MathLab."""
 
+from datetime import timedelta
+
 SHEET_CREATED = "SheetCreated"
 SHEET_CLEARED = "SheetCleared"
 """The sheet became a clean one. The work that was on it is archived."""
@@ -29,3 +31,12 @@ MAX_STEP_INDEX = 10_000
 MAX_VERSION = 2**31 - 1
 MAX_CLIENT_SEQUENCE = 2**53 - 1
 """The largest whole number JavaScript keeps exact."""
+
+PRACTICE_SCORED = "PracticeScored"
+"""A question of the bank was answered (D200). Names the attempt; ``evidence.read_practice`` says what it shows."""
+
+SOLVED_RECENTLY = timedelta(days=30)
+"""How long a question the student got right stays away. The documents forbid giving it again as new practice (D72, D75)
+and give no number for when it may come back in a review."""
+PLATFORM_SOLUTION = "حلّ المنصة"
+"""What a solution written by the platform is called (D256)."""

@@ -1,0 +1,523 @@
+"""Load a set of generated questions with the independent checker's verdicts.
+
+    uv run python -m src.modules.s07_quality.load_questions --generated DIR [--checked DIR] [--name NAME]
+        [--page-records DIR] [--stock practice|exam] [--report FILE]
+
+``--generated`` holds the generator's ``generated.json`` and its figures, ``--checked`` the checker's ``compare.json`` and
+``summary.json``. Both are outside the repository, and stay there. Without ``--checked`` every new question waits.
+``--page-records`` holds the books' page records: the verses and hadiths marked in them are compared with the questions
+and not stored.
+
+A record that breaks a rule is refused alone, with the reason. The rest goes in one transaction. The operation id is a
+digest of what the run decided, so the same files loaded again change nothing. A question that says something new gets
+another version, and the versions before stay.
+
+S06 keeps what the questions say (D200) and writes it itself, in this transaction.
+"""
+
+import argparse
+import asyncio
+import hashlib
+import json
+import re
+import sys
+import uuid
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...infrastructure.database.session import dispose_engine, local_session
+from ..s05_library.schemas import LessonRead
+from ..s05_library.service import list_books, list_lessons, list_pages
+from ..s06_content_prep import question_bank
+from ..s06_content_prep.question_content import QUESTION_ID_PATTERN, RUN_NAME_MAX_LENGTH, Candidate, ProtectedPlace
+from .exceptions import QuestionLoadError
+from .models import QuestionLoad, QuestionRelease
+from .protected_wording import ProtectedWording
+from .question_files import CheckedSet, GeneratedRecord, GeneratedSet, problem_in, read_checked, read_generated
+from .question_gate import judged_with, record_decision, replace_reveals
+from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, Why, decide
+from .schemas import CheckEvidence, LoadReport, NotAsChecked, ReasonRead, Refused, as_reasons
+
+NAMESPACE = uuid.UUID("5c0f5d0e-6d0b-5f0e-9d52-6f7a1c8a2b10")
+SPECIALIST_SUBJECTS = {"التربية الإسلامية"}
+"""Subjects whose checker has to say that a student may see a question without a specialist (D258)."""
+
+
+class RefusedError(Exception):
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code, self.detail = code, detail
+
+
+@dataclass(frozen=True)
+class _Book:
+    title: str
+    lessons: list[LessonRead]
+    sheet_of: dict[int, int]
+    """The sheet each printed page number is on."""
+
+    def lesson_of(self, sheet: int) -> LessonRead | None:
+        return next((one for one in self.lessons if one.first_page <= sheet <= one.last_page), None)
+
+    def sheets(self, record: GeneratedRecord) -> list[int]:
+        missing = [page for page in record.printed_pages if page not in self.sheet_of]
+        if missing:
+            raise RefusedError("page_not_in_library", f"{record.book}: {', '.join(map(str, missing))}")
+
+        return [self.sheet_of[page] for page in record.printed_pages]
+
+
+@dataclass(frozen=True)
+class _Judged:
+    candidate: Candidate
+    decision: Decision
+    evidence: CheckEvidence
+    from_checker: bool
+
+
+async def _read_book(db: AsyncSession, book_id: str, title: str) -> _Book:
+    pages = (await list_pages(db, book_id)).pages
+    numbers = ((one.printed_page_number or "", one.page) for one in reversed(pages))
+    printed = {int(number): page for number, page in numbers if number.isdecimal()}
+
+    return _Book(title, (await list_lessons(db, book_id)).lessons, printed)
+
+
+def _lessons_by_label(records: Sequence[GeneratedRecord], book: _Book) -> dict[int | str, LessonRead]:
+    """The library's lesson for each lesson the generator names without a unit: the one most of its pages are in."""
+    votes: dict[int | str, Counter[int]] = {}
+    for record in records:
+        if record.unit is None and record.lesson is not None:
+            for page in record.printed_pages:
+                lesson = book.lesson_of(book.sheet_of.get(page, 0))
+                if lesson is not None:
+                    votes.setdefault(record.lesson, Counter())[lesson.first_page] += 1
+    starting = {lesson.first_page: lesson for lesson in book.lessons}
+
+    return {label: starting[found.most_common(1)[0][0]] for label, found in votes.items()}
+
+
+def _lesson_for(record: GeneratedRecord, book: _Book, sheets: list[int], labels: dict[int | str, LessonRead]) -> LessonRead:
+    if record.lesson is not None and record.unit is not None:
+        named = (str(record.unit), str(record.lesson))
+        lesson = next((one for one in book.lessons if (one.unit_number, one.lesson_number) == named), None)
+    elif record.lesson is not None:
+        lesson = labels.get(record.lesson)
+    else:
+        # A question of a mixed paper belongs where the last thing it needs is taught (D86).
+        lesson = next((found for sheet in reversed(sheets) if (found := book.lesson_of(sheet))), None)
+    if lesson is None:
+        raise RefusedError("lesson_not_in_library", f"{record.book}: unit {record.unit}, lesson {record.lesson}")
+
+    return lesson
+
+
+class _Sieve:
+    """Everything one set is judged by."""
+
+    def __init__(
+        self, generated: GeneratedSet, checked: CheckedSet | None, books: dict[str, _Book], wording: ProtectedWording
+    ) -> None:
+        self._set, self._checked, self._books, self._wording = generated, checked, books, wording
+        self._labels = {
+            book_id: _lessons_by_label([one for one in generated.records if one.book == book_id and _has_pages(one)], book)
+            for book_id, book in books.items()
+        }
+        self._order: dict[str, tuple[str, int, int, int]] = {}
+        """Where each question of the set stands: its book, its lesson, its path and its place there."""
+        self._stale: set[str] = set()
+
+    def place(self, record: GeneratedRecord) -> tuple[list[int], LessonRead]:
+        """
+        Raises:
+            RefusedError: The library has no such book, page or lesson, or another question stands there.
+        """
+        book = self._books.get(record.book)
+        if book is None:
+            raise RefusedError("book_not_in_library", record.book)
+        try:
+            sheets = book.sheets(record)
+        except ValueError as error:
+            raise RefusedError("shape", f"book_page: {error}") from error
+        lesson = _lesson_for(record, book, sheets, self._labels[record.book])
+        place = (record.book, lesson.first_page, record.path, record.sequence)
+        taken = next((other for other, one in self._order.items() if one == place), None)
+        if taken is not None:
+            raise RefusedError("order", f"it has the place of {taken} in the lesson (D66)")
+        if record.depends_on is not None and not self._comes_before(record.depends_on, place):
+            raise RefusedError("order", f"it depends on {record.depends_on}, which is not before it in the lesson (D66)")
+        self._order[record.id] = place
+
+        return sheets, lesson
+
+    def give_up_place(self, question_id: str) -> None:
+        self._order.pop(question_id, None)
+
+    def _comes_before(self, question_id: str, place: tuple[str, int, int, int]) -> bool:
+        other = self._order.get(question_id)
+
+        return other is not None and other[:2] == place[:2] and other < place
+
+    def forget_verdicts_of(self, question_ids: set[str]) -> None:
+        """The checker's file was read for another version of these."""
+        self._stale = question_ids
+
+    def candidate(self, record: GeneratedRecord, sheets: list[int], lesson: LessonRead) -> Candidate:
+        """
+        Raises:
+            RefusedError: It is not a question of the shape the bank holds.
+        """
+        verdict = self._checked and self._checked.verdicts.get(record.id)
+        wording = self._wording.in_any(record.texts()) or bool(verdict and verdict.wording_found)
+        try:
+            record.generator_reasons()
+            content = record.content(self._set.directory)
+        except ValueError as error:
+            raise RefusedError("shape", problem_in(error)) from error
+        # Its page stands in for words that may not be kept, or that only the picture may show.
+        protected = record.protected_place
+        if protected is None and (wording or record.needs_verse_image or record.contains_verse_or_hadith):
+            protected = ProtectedPlace(page=sheets[0])
+        in_lesson = [sheet for sheet in sheets if lesson.first_page <= sheet <= lesson.last_page]
+
+        return Candidate(
+            question_id=record.id,
+            book_id=record.book,
+            lesson_first_page=lesson.first_page,
+            pages=sheets,
+            elements=record.elements,
+            path=record.path,
+            position=record.sequence,
+            pattern_ids=record.pattern_ids,
+            skill=record.skill,
+            difficulty=record.difficulty,
+            needs_diacritics=record.depends_on_diacritics,
+            content=None if wording else content,
+            protected_place=protected,
+            activity_page=(in_lesson or [lesson.first_page])[0],
+            repair=None if wording else record.repair or None,
+        )
+
+    def judge(self, record: GeneratedRecord, candidate: Candidate, lesson: LessonRead) -> _Judged:
+        """Everything that stands against it, from the generator, the checker and the rules here."""
+        book = self._books[record.book]
+        verdict = None if self._checked is None else self._checked.verdicts.get(record.id)
+        if verdict is not None and self._is_stale(record):
+            verdict = None
+
+        reasons = record.generator_reasons()
+        if verdict is None:
+            reasons.append(Why(Reason.NOT_CHECKED))
+        else:
+            reasons += verdict.reasons
+            if verdict.confirmed and verdict.generator_answer != record.answer:
+                reasons.append(Why(Reason.ANSWERS_DIFFER, "the checker compared with another answer than this file has"))
+            if verdict.confirmed and book.title in SPECIALIST_SUBJECTS and not verdict.specialist_asked:
+                reasons.append(Why(Reason.SPECIALIST, "the checker did not say whether a specialist is needed"))
+        if candidate.content is None:
+            reasons.append(Why(Reason.WORDING_REMOVED))
+        elif candidate.protected_place is not None:
+            reasons.append(Why(Reason.VERSE_OR_HADITH))
+        beyond = [
+            sheet for sheet in candidate.pages if (later := book.lesson_of(sheet)) and later.first_page > lesson.last_page
+        ]
+        if beyond:
+            reasons.append(Why(Reason.LATER_LESSON, f"sheets {', '.join(map(str, beyond))}"))
+        by = self._revealed_by(record.id)
+        if by:
+            reasons.append(Why(Reason.REVEALED_EARLIER, ", ".join(by)))
+
+        return _Judged(
+            candidate, decide(reasons), verdict.evidence if verdict else CheckEvidence(), from_checker=verdict is not None
+        )
+
+    def _is_stale(self, record: GeneratedRecord) -> bool:
+        """Whether the verdict is about an earlier text: a repaired question needs a checker who saw the repair."""
+        assert self._checked is not None
+
+        return record.id in self._stale or (bool(record.repair) and not self._checked.newer_than_set)
+
+    def _revealed_by(self, question_id: str) -> list[str]:
+        """The questions of its lesson before it that give its answer away (D66)."""
+        leaks = self._checked.leaks if self._checked is not None else set()
+        place = self._order[question_id]
+
+        return sorted(a for a, b in leaks if b == question_id and self._comes_before(a, place))
+
+
+def _has_pages(record: GeneratedRecord) -> bool:
+    try:
+        return bool(record.printed_pages)
+    except ValueError:
+        return False
+
+
+def _digest(name: str, stock: Stock, checked: CheckedSet | None, judged: list[_Judged], refused: list[Refused]) -> uuid.UUID:
+    said = {
+        "name": name,
+        "stock": stock.value,
+        "options": checked and [checked.options_only.value, checked.options_guessed, checked.options_tried],
+        "checked": checked and checked.file_hash,
+        "reveals": sorted((checked and checked.reveals) or []),
+        "refused": [one.model_dump() for one in refused],
+        "judged": [
+            [
+                one.candidate.question_id,
+                question_bank.hash_of(one.candidate),
+                one.from_checker,
+                [[why.reason.value, why.detail] for why in one.decision.reasons],
+                one.evidence.model_dump(),
+            ]
+            for one in judged
+        ],
+    }
+
+    return uuid.uuid5(NAMESPACE, hashlib.sha256(json.dumps(said, sort_keys=True, ensure_ascii=False).encode()).hexdigest())
+
+
+async def load(
+    db: AsyncSession,
+    *,
+    generated: Path,
+    checked: Path | None = None,
+    name: str | None = None,
+    page_records: Path | None = None,
+    stock: Stock = Stock.PRACTICE,
+) -> LoadReport:
+    """Read the files, store what may be stored, decide on each question, and commit.
+
+    Raises:
+        QuestionLoadError: The files as a whole cannot be read. Nothing was loaded.
+    """
+    name = name or generated.resolve().name
+    if not 0 < len(name) <= RUN_NAME_MAX_LENGTH:
+        raise QuestionLoadError(f"a set is named in 1 to {RUN_NAME_MAX_LENGTH} characters")
+    given = read_generated(generated)
+    verdicts = read_checked(checked, given) if checked is not None else None
+    book_ids = {record.book for record in given.records}
+    try:
+        wording = ProtectedWording.from_records(page_records, book_ids)
+    except (OSError, ValueError, KeyError) as error:
+        raise QuestionLoadError(f"{page_records}: {error!r}") from error
+
+    try:
+        # One load at a time: two would each find a question missing.
+        await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("s07_quality.load_questions"))))
+        titles = {book.id: book.title for book in (await list_books(db)).books}
+        books = {book_id: await _read_book(db, book_id, titles[book_id]) for book_id in sorted(book_ids & set(titles))}
+        report = await _load(db, given, verdicts, books, wording, name, stock)
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+
+    return report
+
+
+async def _load(
+    db: AsyncSession,
+    given: GeneratedSet,
+    checked: CheckedSet | None,
+    books: dict[str, _Book],
+    wording: ProtectedWording,
+    name: str,
+    stock: Stock,
+) -> LoadReport:
+    sieve = _Sieve(given, checked, books, wording)
+    refused = [Refused(question_id=one, code="shape", detail=why) for one, why in given.broken]
+    placed: list[tuple[GeneratedRecord, Candidate, LessonRead]] = []
+    # In the order of the teacher's sequence, so that what a question depends on is known before it.
+    for record in sorted(given.records, key=lambda one: (one.path, one.sequence)):
+        try:
+            if record.id in given.repeated:
+                raise RefusedError("shape", "the id is in the file more than once")
+            if not _is_question_id(record.id):
+                raise RefusedError("shape", "the id is not one of the generator's")
+            sheets, lesson = sieve.place(record)
+            placed.append((record, sieve.candidate(record, sheets, lesson), lesson))
+        except RefusedError as error:
+            sieve.give_up_place(record.id)
+            refused.append(Refused(question_id=record.id, code=error.code, detail=error.detail))
+    refused.sort(key=lambda one: one.question_id)
+
+    if checked is not None:
+        sieve.forget_verdicts_of(await _judged_before(db, checked.file_hash, [candidate for _, candidate, _ in placed]))
+    judged = [sieve.judge(record, candidate, lesson) for record, candidate, lesson in placed]
+
+    load_id = _digest(name, stock, checked, judged, refused)
+    ids = [one.candidate.question_id for one in judged]
+    before = await db.get(QuestionLoad, load_id)
+    if before is not None:
+        done: Counter[str] = Counter(unchanged=len(ids))
+        report = await _report(db, before, given, checked, books, wording, refused, ids, done, [])
+        return report.model_copy(update={"repeated": True})
+
+    row = QuestionLoad(
+        id=load_id,
+        name=name,
+        generated_hash=given.file_hash,
+        checked_hash=checked.file_hash if checked else None,
+        stock=stock.value,
+        options_only=(checked.options_only if checked else OptionsOnly.NOT_MEASURED).value,
+        options_guessed=checked.options_guessed if checked else None,
+        options_tried=checked.options_tried if checked else None,
+        report={},
+    )
+    db.add(row)
+    await db.flush()
+    await question_bank.open_run(db, load_id, name, given.file_hash)
+    done = Counter()
+    waiting = []
+    for one in judged:
+        version, how = await question_bank.store_candidate(db, load_id, one.candidate)
+        done[how] += 1
+        if how == "new_version" and not one.from_checker:
+            waiting.append(one.candidate.question_id)
+        key = (one.candidate.question_id, version)
+        done["decided"] += await record_decision(db, row, key, one.decision, one.evidence, from_checker=one.from_checker)
+    if checked is not None and checked.reveals is not None:
+        stored = set(ids)
+        await replace_reveals(db, load_id, stored, {pair for pair in checked.reveals if stored.issuperset(pair)})
+
+    report = await _report(db, row, given, checked, books, wording, refused, ids, done, waiting)
+    row.report = report.model_dump(mode="json")
+
+    return report
+
+
+def _is_question_id(name: str) -> bool:
+    return re.fullmatch(QUESTION_ID_PATTERN, name) is not None
+
+
+async def _judged_before(db: AsyncSession, checked_hash: str, candidates: list[Candidate]) -> set[str]:
+    """The questions this file of verdicts was already read for, when they said something else."""
+    judged = await judged_with(db, checked_hash, [one.question_id for one in candidates])
+    versions = await question_bank.versions_saying(db, [one for one in candidates if one.question_id in judged])
+
+    return {question_id for question_id, version in judged.items() if versions.get(question_id) != version}
+
+
+async def _report(
+    db: AsyncSession,
+    row: QuestionLoad,
+    given: GeneratedSet,
+    checked: CheckedSet | None,
+    books: dict[str, _Book],
+    wording: ProtectedWording,
+    refused: list[Refused],
+    ids: list[str],
+    done: Counter[str],
+    waiting: list[str],
+) -> LoadReport:
+    found = await db.scalars(
+        select(QuestionRelease)
+        .where(QuestionRelease.is_current, QuestionRelease.question_id.in_(ids))
+        .order_by(QuestionRelease.question_id)
+        .execution_options(populate_existing=True)
+    )
+    rows = found.all()
+    confirmed = {one for one, verdict in checked.verdicts.items() if verdict.confirmed} if checked else set()
+
+    return LoadReport(
+        operation_id=row.id,
+        name=row.name,
+        subject=[book.title for book in books.values()],
+        read=len(given.records) + len(given.broken),
+        refused=refused,
+        states=dict(Counter(State(one.state) for one in rows)),
+        reasons=dict(Counter(reason.reason for one in rows for reason in as_reasons(one.reasons))),
+        uses=dict(Counter(use for one in rows for use in Use if getattr(one, f"allow_{use.value}"))),
+        added=done["added"],
+        new_versions=done["new_version"],
+        unchanged=done["unchanged"],
+        decided=done["decided"],
+        waiting_versions=waiting,
+        checker_confirmed=len(confirmed),
+        confirmed_and_not_released=[
+            NotAsChecked(
+                question_id=one.question_id,
+                state=State(one.state),
+                reasons=[ReasonRead(reason=why.reason, detail=why.detail) for why in as_reasons(one.reasons)],
+            )
+            for one in rows
+            if one.question_id in confirmed and one.state != State.CONFIRMED
+        ],
+        options_only=OptionsOnly(row.options_only),
+        options_guessed=row.options_guessed,
+        options_tried=row.options_tried,
+        protected_passages=wording.passages,
+    )
+
+
+def describe(report: LoadReport) -> str:
+    def counted(counts: dict) -> str:
+        return ", ".join(f"{count} {name.value}" for name, count in counts.items()) or "none"
+
+    lines = [
+        f"{report.name} ({', '.join(report.subject) or 'no book of it is in the library'}): operation {report.operation_id}",
+        "Loaded before: nothing changed." if report.repeated else "",
+        f"Read {report.read}. Added {report.added}, new versions {report.new_versions}, unchanged {report.unchanged}, "
+        f"refused {len(report.refused)}. Decisions made or changed: {report.decided}.",
+        f"They stand now: {counted(report.states)}. Reasons against: {counted(report.reasons)}.",
+        f"May be used for: {counted(report.uses)}.",
+        f"Options-only gate: {report.options_only.value}"
+        + (f", {report.options_guessed} of {report.options_tried} guessed." if report.options_tried else "."),
+        f"Compared with {report.protected_passages} marked verses and hadiths of the page records.",
+        f"The checker confirmed {report.checker_confirmed}. Of those not released here: "
+        f"{len(report.confirmed_and_not_released)}.",
+        *(
+            f"  {one.question_id}: {one.state.value}, {', '.join(why.reason.value for why in one.reasons)}"
+            for one in report.confirmed_and_not_released
+        ),
+        f"Changed and waiting for a checker: {', '.join(report.waiting_versions)}." if report.waiting_versions else "",
+        *(f"  Refused {one.question_id}: {one.code}: {one.detail}" for one in report.refused),
+    ]
+
+    return "\n".join(line for line in lines if line)
+
+
+async def _run(asked: argparse.Namespace) -> LoadReport:
+    try:
+        async with local_session() as db:
+            return await load(
+                db,
+                generated=asked.generated,
+                checked=asked.checked,
+                name=asked.name,
+                page_records=asked.page_records,
+                stock=Stock(asked.stock),
+            )
+    finally:
+        await dispose_engine()
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Load generated questions with an independent checker's verdicts.")
+    parser.add_argument("--generated", type=Path, required=True, help="the generator's folder, with generated.json")
+    parser.add_argument("--checked", type=Path, help="the checker's folder, with compare.json and summary.json")
+    parser.add_argument("--name", help="what to call the set; left out, the generator's folder's name")
+    parser.add_argument("--page-records", type=Path, help="page records whose marked verses and hadiths may not appear")
+    parser.add_argument("--stock", choices=[one.value for one in Stock], default=Stock.PRACTICE.value)
+    parser.add_argument("--report", type=Path, help="write the whole report here as JSON")
+    asked = parser.parse_args(argv)
+
+    try:
+        report = asyncio.run(_run(asked))
+    except QuestionLoadError as error:
+        print(f"Nothing was loaded. {error}", file=sys.stderr)
+        return 1
+
+    print(describe(report))
+    if asked.report is not None:
+        asked.report.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
