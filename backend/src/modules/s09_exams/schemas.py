@@ -40,6 +40,11 @@ class PaperQuestion(BaseModel):
     marks: int
 
 
+class LessonRef(BaseModel):
+    book_id: str
+    first_page: int
+
+
 class QuestionKey(BaseModel):
     """What the student sees of a question after submitting."""
 
@@ -49,6 +54,7 @@ class QuestionKey(BaseModel):
     solution: list[str]
     why_wrong: dict[str, str]
     idea: str | None
+    lesson: LessonRef | None = None
 
 
 class Receipt(BaseModel):
@@ -67,9 +73,17 @@ class RunningExam(BaseModel):
     message: str = HELP_CLOSED
 
 
-class LessonRef(BaseModel):
-    book_id: str
-    first_page: int
+class RunningSummary(BaseModel):
+    """Where a running attempt stands for whoever looks at the list. Nothing of the paper."""
+
+    remaining_ms: int
+    """Of the time that would be left when this device went on with it now."""
+    ends_at: datetime
+    """When it ends if nothing stops the clock from now on."""
+    stopped_by_fault: bool
+    answered: int
+    other_device: bool
+    """This device may not go on with it before the attempt is moved here (D160)."""
 
 
 class AttemptSummary(BaseModel):
@@ -79,6 +93,7 @@ class AttemptSummary(BaseModel):
     submitted_at: datetime | None
     score: int | None
     percentage: int | None
+    running: RunningSummary | None = None
 
 
 class ExamRead(BaseModel):
@@ -91,6 +106,8 @@ class ExamRead(BaseModel):
     kind: Literal["lesson", "unit"]
     scope: str
     lesson: LessonRef | None
+    lessons: list[LessonRef]
+    """What it covers, in the order of the book. Empty when the release did not say."""
     curriculum_version: str | None
     duration_minutes: int
     question_count: int
@@ -107,6 +124,8 @@ class ExamList(BaseModel):
 
 class ClockRead(BaseModel):
     remaining_ms: int
+    ends_at: datetime
+    """When the time ends if nothing stops the clock from now on."""
     allowance_left_ms: int
     stopped_by_fault: bool
     """The clock stands still for a fault of the platform."""
@@ -193,6 +212,8 @@ class ReviewedQuestion(PaperQuestion):
     why_wrong: str | None
     """Of the option the student chose."""
     idea: str | None
+    lesson: LessonRef | None
+    """The lesson it is from, when the release said (never on the paper: D131)."""
     spent_seconds: int
     changes: list[Change]
     """Every confirmed choice, the first one first."""
@@ -204,6 +225,7 @@ class ResultRead(BaseModel):
     subject: str
     kind: Literal["lesson", "unit"]
     review_status: Literal["unreviewed", "reviewed"]
+    started_at: datetime
     receipt: Receipt
     score: int
     total_marks: int

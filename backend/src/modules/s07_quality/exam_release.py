@@ -77,6 +77,12 @@ class ReleasedOption(_Part):
     """Shown after submission, when there is one (D125)."""
 
 
+class LessonOfExam(_Part):
+    book_id: Annotated[str, Field(min_length=1, max_length=40)]
+    first_page: Annotated[int, Field(ge=1)]
+    """The PDF sheet it starts on, as the library names a lesson."""
+
+
 class ReleasedQuestion(_Part):
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
     text: Text
@@ -86,6 +92,8 @@ class ReleasedQuestion(_Part):
     solution: Annotated[list[Text], Field(min_length=1)]
     idea: ShortText | None = None
     """What it asks about. Never on the paper: the student is to see alone which way fits (D131)."""
+    lesson: LessonOfExam | None = None
+    """The lesson it is from, one of the exam's. Told after the submission only (D131)."""
     marks: Annotated[int, Field(ge=1, le=100)] = 1
     approved_by: ShortText | None = None
     """The teacher who approved it. Every question of an exam needs one (D115, D244)."""
@@ -103,12 +111,6 @@ class ReleasedQuestion(_Part):
         return self
 
 
-class LessonOfExam(_Part):
-    book_id: Annotated[str, Field(min_length=1, max_length=40)]
-    first_page: Annotated[int, Field(ge=1)]
-    """The PDF sheet it starts on, as the library names a lesson."""
-
-
 class ExamRelease(_Part):
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
     title: ShortText
@@ -119,6 +121,8 @@ class ExamRelease(_Part):
     scope: ShortText
     """What it covers, in words the student reads before starting."""
     lesson: LessonOfExam | None = None
+    lessons: Annotated[list[LessonOfExam], Field(max_length=60)] = []
+    """Of a unit exam: the lessons it covers, in the order of the book."""
     curriculum_version: ShortText | None = None
     """D248. Null until the books carry it too."""
     duration_minutes: Annotated[int, Field(ge=1, le=MAX_DURATION_MINUTES)]
@@ -133,8 +137,19 @@ class ExamRelease(_Part):
             raise ValueError("a question is there twice")
         if (self.kind == "lesson") != (self.lesson is not None):
             raise ValueError("a lesson exam names its lesson, and no other does")
+        if self.lesson is not None and self.lessons:
+            raise ValueError("a lesson exam covers its own lesson alone")
+        if len({(one.book_id, one.first_page) for one in self.lessons}) != len(self.lessons):
+            raise ValueError("a lesson is there twice")
+        if any(one.lesson is not None and one.lesson not in self.covers for one in self.questions):
+            raise ValueError("a question is from a lesson the exam does not cover")
 
         return self
+
+    @property
+    def covers(self) -> list[LessonOfExam]:
+        """The lessons, whichever kind of exam it is."""
+        return [self.lesson] if self.lesson is not None else self.lessons
 
     @property
     def approved(self) -> bool:
