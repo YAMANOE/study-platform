@@ -189,6 +189,9 @@ need_data() {
   fi
 }
 
+# Prints the parts whose content is not what it should be, and fails if there are any.
+wrong_sums() { (cd "${DATA}" && shasum -a 256 -c SHA256SUMS 2>/dev/null | awk '!/: OK$/ { print; bad = 1 } END { exit bad }'); }
+
 check_data() {
   local sum name missing=""
   step "أفحص ملفات الكتب في: ${DATA}"
@@ -196,8 +199,8 @@ check_data() {
     if [ -n "${sum}" ] && [ ! -f "${DATA}/${name}" ]; then missing="${missing} ${name}"; fi
   done <"${DATA}/SHA256SUMS"
   if [ -n "${missing}" ]; then die "المشكلة: ملفات ناقصة في مجلد الكتب:" " ${missing}" "الحل: انسخ المجلد كاملًا، ثم أعد نفس الأمر."; fi
-  if ! (cd "${DATA}" && shasum -a 256 -c SHA256SUMS >/dev/null); then
-    die "المشكلة: الملفات المذكورة فوق تلفت أثناء النسخ." "الحل: انسخها من جديد، ثم أعد نفس الأمر."
+  if ! wrong_sums; then
+    die "المشكلة: الملفات التي عندها كلمة FAILED فوق تلفت أثناء النسخ." "الحل: انسخها من جديد، ثم أعد نفس الأمر."
   fi
   say "الملفات كاملة وسليمة."
 }
