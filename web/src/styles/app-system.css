@@ -35,6 +35,35 @@
     line-height: 24px;
     -webkit-tap-highlight-color: transparent;
   }
+
+  /*
+   * The keys, family 1 «صافٍ»: flat colour, as wide as their words, no edge and
+   * no shadow. The second key and the chip are a veil of blue, so they work on
+   * white, on sky and on the paper of a page.
+   */
+  .app-root,
+  .app-inside {
+    --key-h: 40px;
+    --key-x: 20px;
+    --key-x2: 16px;
+    --key-r: 8px;
+    --key-chip-h: 28px;
+    --key-chip-x: 10px;
+    --key-chip-r: 6px;
+    --key-main: #146ee2;
+    --key-main-hover: #105dc2;
+    --key-main-press: #0c4a9c;
+    --key-main-text: #ffffff;
+    --key-second: rgb(12 74 156 / 0.1);
+    --key-second-hover: rgb(12 74 156 / 0.16);
+    --key-second-press: rgb(12 74 156 / 0.22);
+    --key-second-text: #1f1e24;
+    --key-chip: rgb(12 74 156 / 0.08);
+    --key-quiet-text: #0f57b8;
+    --key-quiet-text-hover: #0c4a9c;
+    --key-off: rgb(31 30 36 / 0.06);
+    --key-off-text: #5c5c66;
+  }
   .app-root :focus-visible:not(dialog *) {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
@@ -196,18 +225,24 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 8px;
+    width: var(--key-h);
+    height: var(--key-h);
+    border-radius: var(--key-r);
     transition: background-color var(--fast);
     &:hover {
-      background: var(--tint);
+      background: var(--key-second);
     }
     &:active {
-      background: var(--edge);
+      background: var(--key-second-press);
     }
+    &[aria-disabled="true"] {
+      background: none;
+      color: var(--key-off-text);
+      cursor: default;
+    }
+    /* Its icon of 24 stands on the edge of the sheet. */
     .app-title > & {
-      margin-inline-start: -12px;
+      margin-inline-start: calc((24px - var(--key-h)) / 2);
     }
   }
   .app-sheet {
@@ -266,100 +301,171 @@
     border-top: 1px solid var(--line);
   }
 
-  /* keys. The lower edge is the depth, and pressing takes it away */
+  /* keys: main, second, quiet. The chip of the book is `bk-key` */
   .app-key {
+    position: relative;
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    height: 48px;
-    padding-inline: 16px;
-    border: 0 solid var(--edge);
-    border-bottom-width: 4px;
-    border-radius: 8px;
-    background: var(--tint);
-    color: var(--ink);
+    width: fit-content;
+    max-width: 100%;
+    height: var(--key-h);
+    padding-inline: var(--key-x2);
+    border-radius: var(--key-r);
+    background: var(--key-second);
+    color: var(--key-second-text);
+    font-size: 16px;
+    line-height: 24px;
     font-weight: 600;
     text-align: center;
     white-space: nowrap;
     transition:
       background-color var(--fast),
-      transform var(--fast),
-      border-color var(--fast);
+      color var(--fast);
     & > .app-icon {
       color: var(--link);
     }
     &:hover {
-      background: #d3e5fb;
+      background: var(--key-second-hover);
     }
     &:active {
-      transform: translateY(4px);
-      border-color: transparent;
-      background-clip: padding-box;
-    }
-    &[aria-disabled="true"] {
-      border-color: var(--line);
-      background: #ffffff;
-      color: var(--soft);
-      cursor: default;
-      transform: none;
+      background: var(--key-second-press);
     }
   }
   .app-key-main {
-    height: 56px;
-    border-color: var(--deep);
-    background: var(--blue);
-    color: #ffffff;
-    font-size: 20px;
-    line-height: 28px;
+    padding-inline: var(--key-x);
+    background: var(--key-main);
+    color: var(--key-main-text);
     &:hover {
-      background: var(--hover);
+      background: var(--key-main-hover);
     }
     &:active {
-      background: var(--deep);
+      background: var(--key-main-press);
     }
   }
-  .app-key-low {
-    height: 48px;
-    font-size: 16px;
-    line-height: 24px;
-  }
-  .app-key-white {
-    background: #ffffff;
-    &:hover {
-      background: var(--tint);
+  .app-key:is([aria-disabled="true"], :disabled) {
+    background: var(--key-off);
+    color: var(--key-off-text);
+    cursor: default;
+    & > .app-icon {
+      color: inherit;
     }
+  }
+  /* A ring in the place of the words, so the key keeps its width. */
+  .app-key[aria-busy="true"] {
+    background: var(--key-second);
+    color: transparent;
+    cursor: progress;
+    & > * {
+      opacity: 0;
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 16px;
+      height: 16px;
+      margin: auto;
+      border: 2px solid var(--link);
+      border-top-color: transparent;
+      border-radius: 8px;
+      animation: app-turn 800ms linear infinite;
+    }
+    &.app-key-main {
+      background: var(--key-main);
+      &::after {
+        border-color: var(--key-main-text);
+        border-top-color: transparent;
+      }
+    }
+  }
+  /* The name of a lesson can be long: the key grows instead of cutting it. */
+  .app-key-long {
+    height: auto;
+    min-height: var(--key-h);
+    padding-block: 8px;
+    white-space: normal;
   }
   .app-keys {
-    display: grid;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
   }
-  /* a quiet action: one line, its icon in a column of its own */
+  /* the quiet key: words alone, in the colour of a link */
+  .app-quiet {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-height: var(--key-h);
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: var(--key-r);
+    color: var(--key-quiet-text);
+    font-weight: 600;
+    transition:
+      background-color var(--fast),
+      color var(--fast);
+    &:hover {
+      background: var(--key-second);
+      color: var(--key-quiet-text-hover);
+    }
+    &:active {
+      background: var(--key-second-press);
+      color: var(--key-quiet-text-hover);
+    }
+    &[aria-disabled="true"] {
+      background: none;
+      color: var(--key-off-text);
+      cursor: default;
+    }
+  }
+  /* a quiet action with its icon: as wide as its words */
   .app-act {
     display: grid;
     grid-template-columns: 24px minmax(0, 1fr) auto;
     align-items: center;
-    width: 100%;
-    min-height: 48px;
+    width: fit-content;
+    max-width: calc(100% + 16px);
+    min-height: var(--key-h);
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: var(--key-r);
     font-weight: 600;
     text-align: start;
-    transition: color var(--fast);
+    transition: background-color var(--fast);
     & .app-icon {
       color: var(--link);
     }
-    &:hover {
-      color: var(--link);
+    & > :is(.pl-plus, .app-soft) {
+      margin-inline-start: 8px;
     }
-    &:active {
-      color: var(--deep);
+    /* A word in Latin letters: its own start is at the left. */
+    & > .xm-plus {
+      margin-inline-end: 8px;
+    }
+    & > .app-t14 {
+      margin-inline-start: 12px;
+    }
+    &:is(a, button):hover {
+      background: var(--key-second);
+    }
+    &:is(a, button):active {
+      background: var(--key-second-press);
+    }
+    /* A line of a list ends with an arrow, at the end of the line. */
+    &:has(> .app-icon ~ .app-icon) {
+      width: calc(100% + 16px);
     }
   }
   .app-choice {
-    height: 44px;
+    height: var(--key-h);
     min-width: 72px;
     padding-inline: 8px;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--key-r);
     background: #ffffff;
     text-align: center;
     transition: background-color var(--fast);
@@ -370,6 +476,46 @@
       border: 2px solid var(--blue);
       background: var(--tint);
       font-weight: 600;
+    }
+  }
+  /* One of two, such as «يوم» and «أسبوع»: the chosen one is marked. It is not
+     a second blue key. */
+  .app-two {
+    display: flex;
+    gap: 2px;
+    width: fit-content;
+    padding: 3px;
+    border-radius: var(--key-r);
+    background: var(--key-chip);
+    & > * {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-width: 56px;
+      height: calc(var(--key-h) - 6px);
+      padding-inline: 10px;
+      border-radius: 5px;
+      color: var(--soft);
+      font-weight: 500;
+      white-space: nowrap;
+      transition:
+        background-color var(--fast),
+        color var(--fast);
+      /* The whole height of the frame can be pressed. */
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -3px -1px;
+      }
+      &:hover {
+        color: var(--ink);
+      }
+      &:is([aria-current="page"], [aria-pressed="true"]) {
+        background: #ffffff;
+        color: var(--link);
+        font-weight: 600;
+        box-shadow: 0 0 0 1px rgb(12 74 156 / 0.14);
+      }
     }
   }
 
@@ -501,6 +647,19 @@
     }
   }
 
+  /* The thumb needs 44 whatever the eye sees. */
+  @media (max-width: 860px), (pointer: coarse) {
+    .app-root,
+    .app-inside {
+      --key-h: 44px;
+    }
+  }
+  @media (max-width: 860px) {
+    .app-root {
+      --key-chip-h: 32px;
+    }
+  }
+
   /* ---- a page of the book. The page is a picture; ours lies in an opening of it, never on the print ---- */
   .bk-leaf {
     position: relative;
@@ -589,19 +748,46 @@
     font-weight: 600;
     white-space: nowrap;
   }
+  /* the chip above a question, on the paper itself */
   .bk-key {
-    width: auto;
-    height: 32px;
-    padding-inline: 8px;
-    border-bottom-width: 2px;
+    gap: 4px;
+    height: var(--key-chip-h);
+    padding-inline: var(--key-chip-x);
+    border-radius: var(--key-chip-r);
+    background: var(--key-chip);
     font-size: 14px;
     line-height: 20px;
-    gap: 4px;
+    font-weight: 500;
+    &:hover {
+      background: var(--key-second-hover);
+    }
+    &:active {
+      background: var(--key-second-press);
+    }
   }
   .bk-key-icon {
     width: 28px;
     height: 28px;
     padding: 0;
+  }
+
+  @media (max-width: 860px), (pointer: coarse) {
+    .bk-key {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 50% -2px auto;
+        height: 44px;
+        margin-top: -22px;
+      }
+    }
+    /* Not cut at the opening, and above what is pressed on the page. */
+    .bk-over {
+      overflow: visible;
+      & > .bk-line {
+        z-index: 2;
+      }
+    }
   }
 
   .bk-code {
@@ -662,21 +848,21 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    height: 32px;
-    padding-inline: 8px;
+    height: var(--key-chip-h);
+    padding-inline: var(--key-chip-x);
     overflow: hidden;
-    border-radius: 8px;
-    background: var(--sky);
+    border-radius: var(--key-chip-r);
+    background: var(--key-chip);
     font-size: 14px;
     line-height: 20px;
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     transition: background-color var(--fast);
     &:hover {
-      background: var(--edge);
+      background: var(--key-second-hover);
     }
     &:active {
-      background: var(--tint);
+      background: var(--key-second-press);
     }
   }
   .bk-blur {
@@ -941,9 +1127,6 @@
     & > * {
       direction: rtl;
     }
-    & .app-key {
-      padding-inline: 12px;
-    }
   }
   .bk-doors-rtl {
     direction: rtl;
@@ -967,14 +1150,11 @@
   .bk-part .bk-slip {
     gap: 12px;
     padding: 8px 12px 16px;
-    & .bk-slip-keys > .app-key {
-      flex: 1;
-      padding-inline: 12px;
-    }
   }
   .bk-under-part {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
     gap: 8px;
     padding: 8px 12px;
     background: var(--sky);
@@ -989,11 +1169,15 @@
         font-weight: 600;
       }
     }
-    & > .app-key {
-      padding-inline: 12px;
-    }
   }
 
+  /* a page not as wide: the chips keep their words and give their sides */
+  @container canvas (max-width: 760px) {
+    .bk-wide .bk-key,
+    .bk-wide .bk-show {
+      padding-inline: 7px;
+    }
+  }
   /* a small page (a window of 1024): the letters of two rows are closer */
   @container canvas (max-width: 680px) {
     .bk-wide .bk-gap-held {
@@ -1121,8 +1305,7 @@
     box-shadow: var(--lift);
     animation: bk-card 240ms var(--ease);
     & > .app-act {
-      width: auto;
-      grid-template-columns: 24px auto;
+      margin-inline: 0;
     }
   }
   .bk-unit-zoom {
@@ -1148,7 +1331,11 @@
   .bk-unit {
     animation: bk-grow 240ms var(--ease);
     & > .app-act {
+      width: 100%;
+      max-width: none;
+      margin-inline: 0;
       padding-inline: 12px;
+      border-radius: 0;
       border-bottom: 1px solid var(--line);
     }
     & .bk-print-line {
@@ -1177,7 +1364,7 @@
       background: var(--sky);
       box-shadow: none;
       & > .app-act {
-        width: 100%;
+        margin-inline: -8px;
       }
     }
   }
@@ -1198,14 +1385,15 @@
   }
   .bk-jump {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 96px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     gap: 4px 8px;
     & > :is(label, p) {
       grid-column: 1 / -1;
     }
     & > input {
       width: 100%;
-      height: 48px;
+      height: var(--key-h);
       padding-inline: 12px;
       border: 1px solid #83838f;
       border-radius: 8px;
@@ -1227,6 +1415,11 @@
   }
 }
 
+@keyframes app-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
 @keyframes bk-turn {
   from {
     opacity: 0;
@@ -1243,5 +1436,61 @@
   from {
     opacity: 0;
     transform: translateY(-8px);
+  }
+}
+
+/*
+ * The keys of the older screens (components/ui/button.tsx), where they stand
+ * inside the app: a lock, a device, the plan. Outside any layer, since those
+ * keys are made of utilities. Before the log-in they keep their own look.
+ */
+:is(.app-root, .app-inside) .ui-key-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  width: fit-content;
+  min-width: 0;
+  min-height: var(--key-h);
+  padding: 0 var(--key-x);
+  border-radius: var(--key-r);
+  background: var(--key-main);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  &:hover {
+    background: var(--key-main-hover);
+  }
+  &:active {
+    background: var(--key-main-press);
+  }
+  &[aria-disabled="true"] {
+    background: var(--key-off);
+    color: var(--key-off-text);
+    cursor: default;
+  }
+}
+:is(.app-root, .app-inside) .ui-key-quiet {
+  min-height: var(--key-h);
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: var(--key-r);
+  color: var(--key-quiet-text);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  text-decoration: none;
+  &:hover {
+    background: var(--key-second);
+    color: var(--key-quiet-text-hover);
+  }
+  &:active {
+    background: var(--key-second-press);
+    color: var(--key-quiet-text-hover);
+  }
+  &[aria-disabled="true"] {
+    background: none;
+    color: var(--key-off-text);
+    cursor: default;
   }
 }

@@ -333,11 +333,7 @@ export function Pair({
             data-open={door}
             aria-label={`${label}، ${spoken(unit.name)}`}
             onClick={() => (door === "video" ? onVideo : onSheet)(unit.id)}
-            className={cn(
-              "app-key",
-              look !== "full" && "bk-key",
-              look === "icon" && "bk-key-icon",
-            )}
+            className={cn("app-key bk-key", look === "icon" && "bk-key-icon")}
           >
             {look !== "thin" && <Icon name={icon} />}
             {look !== "icon" && <bdi>{label}</bdi>}

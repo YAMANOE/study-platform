@@ -653,7 +653,7 @@ function Notices({
       ) : elsewhere ? (
         <>
           <p>تابعت هذا الشرح من مكان ثانٍ، فتوقّف حفظ موضعك هون.</p>
-          <button type="button" className="xm-link" onClick={onTakeOver}>
+          <button type="button" className="app-quiet" onClick={onTakeOver}>
             كمّل من آخر موضع
           </button>
         </>

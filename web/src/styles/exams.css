@@ -9,26 +9,6 @@
     line-height: 28px;
     font-weight: 600;
   }
-  .xm-link {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    min-width: 48px;
-    min-height: 48px;
-    color: var(--link);
-    font-weight: 600;
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
-    &:hover {
-      color: var(--deep);
-    }
-    &[aria-disabled="true"] {
-      color: var(--soft);
-      text-decoration: none;
-      cursor: default;
-    }
-  }
   .xm-end,
   .app-act .xm-end.app-icon {
     color: var(--soft);
@@ -52,10 +32,6 @@
   }
   .xm-tell {
     z-index: 20;
-  }
-  .xm-first > .app-key,
-  .xm-root .app-panel > .app-key {
-    width: 100%;
   }
   .xm-page .app-canvas .app-part {
     margin-top: 32px;
@@ -217,10 +193,6 @@
     & > h1 {
       outline: 0;
     }
-    & > .app-key {
-      flex: none;
-      padding-inline: 24px;
-    }
   }
   .xm-name {
     display: flex;
@@ -247,8 +219,9 @@
 
   /* the paper */
   .xm-turns {
-    display: grid;
-    gap: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .xm-numbers {
     margin-top: 16px;
@@ -335,8 +308,6 @@
     }
   }
   .xm-mark {
-    width: auto;
-    grid-template-columns: 24px auto;
     &[aria-pressed="true"] {
       color: var(--link);
       & > .app-icon {
@@ -580,11 +551,6 @@
     transform: translateX(-50%);
     animation: xm-up 240ms var(--ease);
   }
-  .xm-pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
   .xm-receipt {
     margin-top: 16px;
     & > div {
@@ -637,13 +603,6 @@
     align-items: center;
     gap: 4px 24px;
     margin-top: 16px;
-    & > .app-key {
-      width: 176px;
-    }
-    & > .app-act {
-      width: auto;
-      grid-template-columns: 24px auto;
-    }
   }
   .xm-steps {
     margin-top: 4px;
@@ -671,6 +630,9 @@
   .app-panel > .xm-after {
     margin-top: 12px;
     padding-top: 12px;
+    & > .app-act {
+      width: calc(100% + 16px);
+    }
   }
 
   @media (max-width: 860px) {
@@ -707,9 +669,6 @@
     .xm-facts-wide > li {
       grid-template-columns: minmax(0, 1fr);
     }
-    .xm-root > .app-title > .app-key {
-      padding-inline: 16px;
-    }
     .xm-root > .app-sheet {
       padding-bottom: calc(32px + env(safe-area-inset-bottom));
     }
@@ -726,13 +685,10 @@
       position: fixed;
       z-index: 7;
       inset: auto 0 0;
-      grid-template-columns: 64px minmax(0, 1fr);
+      justify-content: space-between;
       padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
       border-top: 1px solid var(--line);
       background: #ffffff;
-      & > .app-key {
-        height: 56px;
-      }
       & > .app-key-main {
         order: 2;
       }
@@ -778,10 +734,4 @@
     opacity: 0;
     transform: translate(-50%, 16px);
   }
-}
-
-/* The notes shared with the older screens keep their words and take these keys. */
-.xm-notes .bg-button {
-  border-radius: 8px;
-  background: var(--blue);
 }

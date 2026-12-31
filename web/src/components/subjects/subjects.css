@@ -10,21 +10,6 @@
     line-height: 28px;
     font-weight: 600;
   }
-  .sj-link {
-    display: inline-flex;
-    align-items: center;
-    min-width: 48px;
-    min-height: 48px;
-    color: var(--link);
-    font-weight: 600;
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
-    &:hover {
-      color: var(--deep);
-    }
-  }
-
   /* the title row: a word beside the name, a tool at the other end */
   .sj-title {
     display: flex;
@@ -53,20 +38,17 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .sj-find,
-  .sj-switch {
-    flex: none;
-    margin-inline-start: auto;
-    border-radius: 8px;
-    background: #ffffff;
-    font-weight: 600;
-  }
   .sj-find {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 8px;
-    height: 48px;
+    height: var(--key-h);
+    margin-inline-start: auto;
     padding-inline: 16px;
+    border-radius: var(--key-r);
+    background: #ffffff;
+    font-weight: 600;
     transition: background-color var(--fast);
     & .app-icon {
       color: var(--link);
@@ -79,43 +61,8 @@
     }
   }
   .sj-switch {
-    display: flex;
-    gap: 4px;
-    padding: 4px;
-    & > a {
-      display: grid;
-      place-items: center;
-      min-width: 64px;
-      height: 44px;
-      padding-inline: 12px;
-      border-radius: 8px;
-      color: var(--soft);
-      transition: background-color var(--fast);
-      &:hover {
-        color: var(--ink);
-      }
-      &[aria-current="page"] {
-        background: var(--blue);
-        color: #ffffff;
-      }
-    }
-  }
-  /* The name of a lesson can be long: the key grows instead of cutting it. */
-  .sj-key-long {
-    height: auto;
-    min-height: 48px;
-    padding-block: 8px;
-    white-space: normal;
-    &.app-key-main {
-      min-height: 56px;
-    }
-  }
-  .sj-key-waits {
-    width: 100%;
-    &[aria-disabled="true"]:active {
-      background: #ffffff;
-      border-color: var(--line);
-    }
+    flex: none;
+    margin-inline-start: auto;
   }
 
   /* ---- the subjects: names in one column, the two books in two ---- */
@@ -307,9 +254,6 @@
   .sj-all {
     padding-inline: 16px;
     border-top: 1px solid var(--line);
-    & > a {
-      width: 100%;
-    }
   }
   .sj-small {
     display: none;
@@ -547,12 +491,11 @@
     scroll-margin-top: 16px;
   }
   .sj-steps {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    display: flex;
+    gap: 8px;
     margin-top: 16px;
     & > .sj-step-next {
-      grid-column: 2;
+      margin-inline-start: auto;
     }
   }
 
@@ -590,7 +533,7 @@
     }
     .sj-find {
       justify-content: center;
-      width: 48px;
+      width: var(--key-h);
       padding: 0;
       & > span {
         position: absolute;
@@ -716,10 +659,6 @@
 
     .app-canvas > .sj-switch {
       margin: 0 0 24px;
-      background: var(--sky);
-      & > a {
-        flex: 1;
-      }
     }
     .sj-summary > .app-canvas {
       margin-top: 12px;
@@ -744,7 +683,11 @@
       margin-inline: 16px;
     }
     .sj-whole-page {
+      width: 100%;
+      max-width: none;
+      margin-inline: 0;
       padding-inline: 16px;
+      border-radius: 0;
       border-top: 1px solid var(--line);
     }
     /* A question on the whole page is a target, and looks like one. */

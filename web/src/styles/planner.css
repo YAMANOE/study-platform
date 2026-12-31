@@ -312,22 +312,21 @@
     gap: 4px;
     & > .app-choice {
       min-width: 0;
-      height: 48px;
       padding-inline: 4px;
       white-space: nowrap;
     }
   }
   .pl-stepper {
     display: grid;
-    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    grid-template-columns: var(--key-h) minmax(0, 1fr) var(--key-h);
     align-items: center;
     text-align: center;
     & > :is(output, select) {
-      height: 48px;
-      border-radius: 8px;
+      height: var(--key-h);
+      border-radius: var(--key-r);
       background: transparent;
       font-size: 20px;
-      line-height: 48px;
+      line-height: var(--key-h);
       font-weight: 600;
       text-align: center;
       text-align-last: center;
@@ -343,11 +342,6 @@
       opacity: 0.4;
       cursor: default;
     }
-  }
-  .pl-keys {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
   }
 
   /* what floats: a question, and a word with its way back */
@@ -370,7 +364,7 @@
     background: #ffffff;
     box-shadow: var(--lift);
     animation: pl-up 240ms var(--ease);
-    & > .pl-go {
+    & > .app-quiet {
       justify-self: start;
     }
     .app-root &:focus-visible {
@@ -446,7 +440,7 @@
       justify-content: space-between;
       padding: 16px 32px 8px;
       & > .app-square {
-        margin-inline-end: -12px;
+        margin-inline-end: calc((24px - var(--key-h)) / 2);
       }
     }
     & footer {
@@ -455,9 +449,6 @@
       gap: 8px;
       padding: 12px 32px calc(16px + env(safe-area-inset-bottom));
       border-top: 1px solid var(--line);
-      & > .app-key {
-        width: 100%;
-      }
     }
   }
   .pl-fields {

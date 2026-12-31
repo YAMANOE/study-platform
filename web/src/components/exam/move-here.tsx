@@ -81,12 +81,13 @@ export function MoveHere({
       <button
         type="submit"
         aria-disabled={move.isPending}
+        aria-busy={move.isPending}
         className="app-key app-key-main"
       >
         أكمل الامتحان
       </button>
       {code === "device_not_registered" && (
-        <Link to="/devices" className="xm-link">
+        <Link to="/devices" className="app-quiet">
           افتح أجهزتي
         </Link>
       )}

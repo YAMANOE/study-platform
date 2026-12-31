@@ -59,7 +59,7 @@ export function Hints({
     return (
       <div role="alert" className="flex flex-wrap items-center gap-x-3">
         <p>لم يصل التلميح.</p>
-        <button type="button" className="xm-link" onClick={() => refetch()}>
+        <button type="button" className="app-quiet" onClick={() => refetch()}>
           حاول مرة ثانية
         </button>
       </div>
@@ -84,8 +84,9 @@ export function Hints({
       {!lock && shown < data.prepared && (
         <button
           type="button"
-          className="app-key app-key-white"
+          className="app-key"
           aria-disabled={opening.isPending}
+          aria-busy={opening.isPending}
           onClick={() => {
             if (!opening.isPending) opening.mutate(shown + 1)
           }}

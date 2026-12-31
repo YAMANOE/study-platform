@@ -80,7 +80,7 @@ function Unit({ unit, part }: { unit: Activity; part: Part }) {
             data-more
             aria-label={`تلميح، ${name}`}
             onClick={() => ask(unit.id, "hint")}
-            className="app-key app-key-white"
+            className="app-key bk-key"
           >
             تلميح
           </button>
@@ -89,7 +89,7 @@ function Unit({ unit, part }: { unit: Activity; part: Part }) {
             data-show
             aria-label={`إظهار الحل، ${name}`}
             onClick={() => ask(unit.id, "solution")}
-            className="app-key app-key-white"
+            className="app-key bk-key"
           >
             إظهار الحل
           </button>

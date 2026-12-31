@@ -27,7 +27,7 @@ export function Restore({
         aria-disabled={busy}
         aria-label={name && `أعدها إلى المراجعة: ${name}`}
         onClick={run}
-        className="pl-go"
+        className="app-quiet"
       >
         أعدها إلى المراجعة
       </button>

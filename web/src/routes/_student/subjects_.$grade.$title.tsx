@@ -286,7 +286,7 @@ function BookCard({
           to="/book/$bookId"
           params={{ bookId: book.id }}
           aria-label={`فهرس ${name}`}
-          className="sj-link"
+          className="app-quiet"
         >
           <span className="sj-wide">فهرس {name}</span>
           <span className="sj-small">الفهرس كاملًا</span>

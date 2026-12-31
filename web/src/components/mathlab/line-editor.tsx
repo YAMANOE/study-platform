@@ -181,11 +181,11 @@ export default function LineEditor({
           {letters ? "123" : "abc"}
         </button>
       </div>
-      <div className="xm-pair">
+      <div className="app-keys">
         <button
           type="button"
           disabled={blocked}
-          className="app-key app-key-main app-key-low"
+          className="app-key app-key-main"
           onClick={() => done.current()}
         >
           أضف السطر

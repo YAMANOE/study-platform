@@ -85,7 +85,7 @@ function MistakesPage() {
             <div data-nothing-yet className="pl-none">
               <h2 className="pl-t20">لا أخطاء مسجّلة</h2>
               <p className="app-soft">السؤال الذي تركته لا يُحسب خطأ.</p>
-              <Link to="/progress" className="pl-go">
+              <Link to="/progress" className="app-quiet">
                 افتح تقدّمي
               </Link>
             </div>
@@ -153,7 +153,7 @@ function Next({
           type="button"
           aria-disabled="true"
           aria-describedby={id}
-          className="app-key w-full"
+          className="app-key"
         >
           راجع معي
         </button>
@@ -168,7 +168,7 @@ function Next({
 function States({ filter }: { filter: MistakeFilter }) {
   const navigate = Route.useNavigate()
   return (
-    <fieldset aria-label="حالة المراجعة" className="pl-two">
+    <fieldset aria-label="حالة المراجعة" className="app-two">
       {(["active", "reviewed"] as const).map((state) => (
         <button
           key={state}
@@ -273,7 +273,7 @@ function Cards({ data, filter }: { data: MistakeList; filter: MistakeFilter }) {
           <button
             type="button"
             onClick={() => navigate({ search: { state }, replace: true })}
-            className="pl-go"
+            className="app-quiet"
           >
             أظهر كل البطاقات
           </button>
