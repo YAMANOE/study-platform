@@ -38,7 +38,11 @@ export function Row({
       <span className="ex-number">{number}</span>
       <span className="ex-reason">
         {over && <b className="app-strong block">{over}</b>}
-        {reason && <RichText text={reason} fallback={null} />}
+        {reason && (
+          <span data-reason>
+            <RichText text={reason} fallback={null} />
+          </span>
+        )}
       </span>
     </>
   )

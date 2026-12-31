@@ -11,6 +11,9 @@ const PAGE = 1130
 /** From this share of the page on, a line of words is too long for the panel. */
 const LONG = 0.45
 
+/** Two pieces taller than this stand side by side on a phone. */
+const TALL = 125
+
 type Cut = { page: BookPage; box: Box; right: boolean; figure?: boolean }
 
 const overlap = (a: Box, b: Box) =>
@@ -145,9 +148,13 @@ export function CutOut({
   const text = reading.questionText(id)
   const failed = cuts === "failed" || cuts?.length === 0
   const shown = Array.isArray(cuts) ? cuts : []
+  const heights = shown.map(({ box }) => (box[3] - box[1]) * PAGE * 1.33)
+  const pair =
+    shown.length === 2 && !shown[1].right && heights[0] + heights[1] > TALL
   return (
     <section
       aria-label="السؤال"
+      data-pair={pair || undefined}
       data-question
       data-long={
         shown.some(({ box, figure }) => !figure && box[2] - box[0] > LONG) ||

@@ -152,6 +152,7 @@
   .ex-clip {
     display: grid;
     grid-area: clip;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     align-content: start;
     min-height: 48px;
@@ -674,6 +675,12 @@
       max-height: 26dvh;
       margin: 0 16px 12px;
       padding: 8px;
+      /* The words over it and the question itself share the width. */
+      &[data-pair] {
+        grid-template-columns: 168fr 145fr;
+        gap: 12px;
+        align-items: end;
+      }
     }
     .ex-rows {
       --row: max(84px, calc((100dvh - 400px) / var(--rows, 4)));

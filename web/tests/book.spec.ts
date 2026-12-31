@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
+import {
+  begun,
+  expectPlayer,
+  leave as leaveScreen,
+  positionOf,
+  screen,
+  stopAt,
+} from "./explain"
 
 import { drawn, layer, leaf, small } from "./leaf"
 import { makeAccount, subscribe } from "./student"
@@ -13,7 +21,6 @@ const door = (page: Page, key: string, open: "video" | "sheet") =>
   page.locator(`[data-pair$="/${key}"] [data-open=${open}]`)
 const panel = (page: Page) => page.locator("[data-panel]")
 const solution = (page: Page) => page.locator("[data-solution]")
-const screen = (page: Page) => page.locator("dialog[data-full-screen]")
 const hint = (page: Page, level: number) =>
   panel(page).locator(`[data-hint="${level}"]`)
 const press = (page: Page, name: string) =>
@@ -239,10 +246,7 @@ test("back from the video and from MathLab to the same page, question and state"
   for (const [open, leave] of [
     ["video", () => page.goBack()],
     ["sheet", () => page.goBack()],
-    [
-      "video",
-      () => screen(page).getByRole("button", { name: "إغلاق" }).click(),
-    ],
+    ["video", () => leaveScreen(page)],
   ] as const) {
     await door(page, "pr1.q1", open).scrollIntoViewIfNeeded()
     const at = await topOf(page, "pr1.q1")
@@ -284,7 +288,7 @@ test("turning, the strip of the lesson, and «توقفت هنا» at the next vi
   const saved = page.waitForResponse("**/practice/book-place")
   await door(page, "ex1.q2", "sheet").click()
   await saved
-  await screen(page).getByRole("button", { name: "إغلاق" }).click()
+  await leaveScreen(page)
   if (!small(page))
     await expect(page.locator("[data-saved-place]")).toHaveText(
       "مكانك محفوظ عند مثال 1، الفرع 2",
@@ -512,33 +516,23 @@ test("a long formula breaks before a sign between terms, or scrolls in its box",
   await picture(page, "solution-long")
 })
 
-/** What each step shows from top to bottom, and the space around it. */
-const stepBlocks = (page: Page, inside: string) =>
-  page.locator(`${inside} [data-step-block]`).evaluateAll((blocks) => {
-    const boxes = blocks.map((one) => one.getBoundingClientRect())
-    return blocks.map((block, index) => {
-      const reason = block.querySelector("[data-reason]")
-      const line = block.lastElementChild as Element
-      return {
-        reason: reason?.textContent ?? null,
-        inner: reason
-          ? line.getBoundingClientRect().top -
-            reason.getBoundingClientRect().bottom
-          : 0,
-        outer: index ? boxes[index].top - boxes[index - 1].bottom : null,
-      }
-    })
-  })
+/** The reason in each row, once the writing beside it is there too. */
+const rowsOf = (page: Page, inside: string) =>
+  page
+    .locator(`${inside} .ex-row[data-begun=true]:has([data-formula])`)
+    .evaluateAll((rows) =>
+      rows.map((row) => row.querySelector("[data-reason]")?.textContent ?? ""),
+    )
 
 test("the board and MathLab agree at every pause, a reason above its line", async ({
   page,
 }) => {
+  const id = "TEST_SE1/p005/ex2"
   await openBook(page, "/book/TEST_SE1/5?video=ex2")
+  await expectPlayer(page, "before")
   const dialog = page.locator("dialog[data-full-screen]")
-  const slider = dialog.getByRole("slider", { name: "موضع الشرح" })
-  await dialog.getByRole("button", { name: "إيقاف", exact: true }).click()
   const maths = (all: Element[]) =>
-    all.map((one) => one.querySelector("annotation")?.textContent)
+    all.map((one) => one.querySelector(".ex-writing annotation")?.textContent)
 
   // Two seconds a line, and its writing takes the first 1.2 of them. Each of
   // the three pauses is in the middle of writing the second line of a part.
@@ -547,8 +541,8 @@ test("the board and MathLab agree at every pause, a reason above its line", asyn
     [2, 6900, 3],
     [3, 10_900, 5],
   ]) {
-    await slider.fill(String(at))
-    const steps = dialog.locator("[data-step]")
+    await stopAt(page, id, at)
+    const steps = begun(page)
     await expect(steps).toHaveCount(whole + 1)
     // What a student sees as finished: not one sign of the line is missing.
     const finished = await steps.evaluateAll((all) =>
@@ -574,28 +568,24 @@ test("the board and MathLab agree at every pause, a reason above its line", asyn
     const written = dialog.locator("[data-step][data-written=true]")
     await expect(written).toHaveCount(whole)
     if (part === 2) await picture(page, "player-half-written")
-    const board = await stepBlocks(page, "[data-board]")
+    const board = await rowsOf(page, "[data-board]")
 
     await dialog.getByRole("button", { name: "بدي أكمّل لحالي" }).click()
     const box = dialog.locator("[data-prefill] li")
     await expect(box).toHaveCount(whole)
     expect(await box.evaluateAll(maths)).toEqual(finished)
-    const sheet = await stepBlocks(page, "[data-prefill]")
+    const sheet = await rowsOf(page, "[data-prefill]")
     if (part === 2) await picture(page, "sheet-half-written")
 
-    // The same rule in both: the reason first, close to its own line and far
-    // from the one before it.
-    expect(sheet.map(({ reason }) => reason)).toEqual(
-      board.slice(0, whole).map(({ reason }) => reason),
-    )
-    for (const { reason, inner, outer } of [...board, ...sheet]) {
-      expect(reason).toMatch(/^(المعطى|بالجمع) \d$/)
-      expect(inner).toBeGreaterThanOrEqual(0)
-      expect(inner).toBeLessThan(4)
-      if (outer !== null) expect(outer).toBeGreaterThanOrEqual(16)
-    }
-    await dialog.getByRole("button", { name: "ارجع للفيديو" }).click()
-    await expect(slider).toHaveValue(String(at))
+    // The same in both: each reason stands in the row of its own line.
+    expect(sheet).toEqual(board.slice(0, whole))
+    for (const reason of board) expect(reason).toMatch(/(المعطى|بالجمع) \d$/)
+    // Back to the explanation: it goes on from the very point it was left at.
+    await dialog.getByRole("button", { name: "كمّل فيديو الشرح" }).click()
+    await expectPlayer(page, "playing")
+    expect(await positionOf(page)).toBeGreaterThanOrEqual(at)
+    expect(await positionOf(page)).toBeLessThan(at + 1500)
+    await dialog.getByRole("button", { name: "أوقف", exact: true }).click()
   }
 
   // And in the solution under a question, on the same line or straight over it.

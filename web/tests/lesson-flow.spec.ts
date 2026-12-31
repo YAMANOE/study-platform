@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
+import { expectPlayer, leave, savePosition, screen, stopAt } from "./explain"
 
 import { makeAccount, subscribe } from "./student"
 
@@ -28,7 +29,6 @@ const tile = (page: Page, book: string) => page.locator(`[data-book=${book}]`)
 const row = (page: Page, name: string) => page.locator(`[data-work="${name}"]`)
 const counts = (page: Page) => page.locator("[data-count]").allTextContents()
 const panel = (page: Page) => page.locator("[data-panel]")
-const screen = (page: Page) => page.locator("dialog[data-full-screen]")
 
 /** What must hold on every screen, plus the picture of it. */
 async function check(page: Page, name: string) {
@@ -195,7 +195,7 @@ test("each book opens where the student stopped in it", async ({ page }) => {
   await tile(page, "TEST_SE1").click()
   await expect(page).toHaveURL("/book/TEST_SE1/3?mathlab=pr1.q2")
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
-  await screen(page).getByRole("button", { name: "إغلاق" }).click()
+  await leave(page)
   await expect(screen(page)).toHaveCount(0)
 
   // And the workbook is where it was.
@@ -355,11 +355,11 @@ test("the end of a lesson shows what was done, and no mastery", async ({
 
   // One example to its end, one question with a hint, its solution, a sheet.
   await page.goto("/book/TEST_SE1/1?video=ex2")
-  await screen(page).getByRole("button", { name: "إيقاف", exact: true }).click()
-  await screen(page).getByRole("slider", { name: "موضع الشرح" }).fill("4000")
+  await expectPlayer(page, "before")
+  await stopAt(page, "TEST_SE1/p001/ex2", 4000)
   // Going back to the start does not undo having reached the end.
-  await screen(page).getByRole("slider", { name: "موضع الشرح" }).fill("0")
-  await screen(page).getByRole("button", { name: "إغلاق" }).click()
+  await savePosition(page, "TEST_SE1/p001/ex2", 0)
+  await leave(page)
   await page.goto("/book/TEST_SE1/3?open=pr1.q1")
   await panel(page).getByRole("button", { name: "التلميح الأول" }).click()
   await expect(panel(page).locator("[data-hint]")).toHaveCount(1)
@@ -367,7 +367,7 @@ test("the end of a lesson shows what was done, and no mastery", async ({
   await panel(page).getByRole("button", { name: "إظهار الحل" }).click()
   expect((await told).status()).toBe(200)
   await page.locator('[data-pair$="/pr1.q2"] [data-open=sheet]').click()
-  await screen(page).getByRole("button", { name: "أضف سطرًا بالكيبورد" }).click()
+  await screen(page).getByRole("button", { name: "إدخال رياضي" }).click()
   await expect(screen(page).locator("math-field")).toBeFocused()
   await page.keyboard.type("5")
   // The field takes a key a moment after it is pressed.
@@ -382,7 +382,7 @@ test("the end of a lesson shows what was done, and no mastery", async ({
   )
   await page.keyboard.press("Enter")
   expect((await saved).status()).toBe(200)
-  await screen(page).getByRole("button", { name: "إغلاق" }).last().click()
+  await leave(page)
 
   await page.goto("/book/TEST_SE1/lesson/1")
   await expect(row(page, "أمثلة فتحت شرحها")).toContainText("1 من 7")

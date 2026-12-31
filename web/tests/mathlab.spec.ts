@@ -3,6 +3,7 @@ import { type CDPSession, expect, type Page, test } from "@playwright/test"
 
 import type { SheetDraft } from "../src/components/mathlab"
 
+import { leave } from "./explain"
 import { makeAccount } from "./student"
 
 // The sheet on its own page, /dev/mathlab. That page is not in the production
@@ -35,7 +36,7 @@ const settled = async (page: Page) => {
 }
 const scrolled = (page: Page) =>
   page.evaluate(() => [
-    document.querySelector("[data-scroller]")?.scrollTop,
+    document.querySelector("[data-sheet]")?.scrollTop,
     window.scrollY,
   ])
 
@@ -285,6 +286,30 @@ test("eraser, undo and redo", async ({ page }) => {
   expect((await settled(page)).strokes).toHaveLength(2)
 })
 
+test("a line of the paper: the one he writes on, and wiping it alone", async ({
+  page,
+}) => {
+  await open(page, "?prefill")
+  const wipe = tool(page, "امسح السطر")
+  const now = page.locator("[data-solution-sheet] h3").first()
+  await expect(now).toHaveText("أنت في السطر 4")
+  await expect(wipe).toBeDisabled()
+  const { draw } = await hand(page)
+  // A ruled line is a sixth of the width of the paper, on every screen.
+  await draw("mouse", line([0.1, 0.08], [0.4, 0.08]))
+  await draw("mouse", line([0.1, 0.25], [0.4, 0.25]))
+  await expect(now).toHaveText("أنت في السطر 5")
+  await wipe.click()
+  expect(await inked(page, [0.3, 0.25])).toBe(false)
+  expect(await inked(page, [0.3, 0.08])).toBe(true)
+  await tool(page, "تراجع").click()
+  expect(await inked(page, [0.3, 0.25])).toBe(true)
+  await tool(page, "السطر 4").click()
+  await wipe.click()
+  expect(await inked(page, [0.3, 0.08])).toBe(false)
+  expect((await settled(page)).strokes).toHaveLength(1)
+})
+
 test("two fingers scroll, a resting hand writes nothing", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 })
   await open(page)
@@ -395,15 +420,15 @@ test("says what is saved, and stops writing when saving fails", async ({
   await expect(note).toHaveText("")
   const { draw } = await hand(page)
   await setSave(page, "saved")
-  await expect(note).toHaveText("محفوظ")
+  await expect(note).toHaveText("كتابتك محفوظة")
   // An older «saved» says nothing about this stroke.
   await draw("mouse", line([0.1, 0.2], [0.5, 0.2]))
-  await expect(note).toHaveText("جارٍ الحفظ…")
+  await expect(note).toHaveText("نحفظ كتابتك")
   await page.waitForTimeout(800)
-  await expect(note).toHaveText("جارٍ الحفظ…")
+  await expect(note).toHaveText("نحفظ كتابتك")
   await setSave(page, "saving")
   await setSave(page, "saved")
-  await expect(note).toHaveText("محفوظ")
+  await expect(note).toHaveText("كتابتك محفوظة")
 
   await setSave(page, "failed")
   await expect(page.getByRole("alert")).toContainText("الحفظ متوقف")
@@ -413,7 +438,7 @@ test("says what is saved, and stops writing when saving fails", async ({
     await draw(pointer, line([0.1, 0.4], [0.5, 0.4]))
   await page.keyboard.press("Control+z")
   await expect(tool(page, "تراجع")).toBeDisabled()
-  await expect(tool(page, "أضف سطرًا بالكيبورد")).toBeDisabled()
+  await expect(tool(page, "إدخال رياضي")).toBeDisabled()
   await page.waitForTimeout(800)
   expect(await calls(page)).toBe(count)
   expect(await inked(page, [0.3, 0.4])).toBe(false)
@@ -448,7 +473,7 @@ test("keys pressed while the field is still opening are all kept", async ({
   page,
 }) => {
   await open(page)
-  const add = tool(page, "أضف سطرًا بالكيبورد")
+  const add = tool(page, "إدخال رياضي")
   const field = page.locator("math-field")
   // The first time its code is still on its way; after that it is not.
   for (const round of [0, 1, 2]) {
@@ -473,7 +498,7 @@ test("keys pressed while the field is still opening are all kept", async ({
 
 test("a typed line: keys, keyboard, edit, delete", async ({ page }) => {
   await open(page)
-  const add = tool(page, "أضف سطرًا بالكيبورد")
+  const add = tool(page, "إدخال رياضي")
   const lines = page.getByRole("list", { name: "سطورك المكتوبة بالكيبورد" })
   await add.click()
   const field = page.locator("math-field")
@@ -522,7 +547,7 @@ test("the server's limits on typed lines are said before they are met", async ({
     ),
   )
   await open(page)
-  const add = tool(page, "أضف سطرًا بالكيبورد")
+  const add = tool(page, "إدخال رياضي")
   const full = page.locator("[data-lines-full]")
   await expect(full).toHaveCount(0)
   await add.click()
@@ -569,9 +594,19 @@ test("correction is not claimed, and nothing leaves the site", async ({
     if (!response.ok()) missing.push(response.url())
   })
   await open(page, "?prefill")
-  await page.getByRole("button", { name: "خلصت، صحّحلي" }).click()
-  await expect(page.getByText(/التصحيح لسا مش جاهز/)).toBeVisible()
-  await tool(page, "أضف سطرًا بالكيبورد").click()
+  // Nothing written yet: there is nothing to hand in.
+  await tool(page, "خلصت، صحّحلي").click()
+  await expect(page.getByText("اكتب أول سطر من حلك.")).toBeVisible()
+  const { draw } = await hand(page)
+  await draw("mouse", line([0.1, 0.1], [0.3, 0.1]))
+  for (const name of [/^صحّح السطر/, "خلصت، صحّحلي"]) {
+    await page.getByRole("button", { name }).click()
+    await expect(page.getByText(/التصحيح لسا مش جاهز/)).toBeVisible()
+  }
+  await expect(
+    page.getByRole("heading", { name: "أنهيت الورقة" }),
+  ).toBeVisible()
+  await tool(page, "إدخال رياضي").click()
   await page.locator("math-field").waitFor()
   await page.keyboard.type("sqrt(x")
   await page.waitForTimeout(500)
@@ -597,14 +632,14 @@ test("inside the book page: written, saved, opened again", async ({ page }) => {
   await openSheet()
   const { draw } = await hand(page)
   await draw("mouse", line([0.2, 0.2], [0.6, 0.3]))
-  await tool(page, "أضف سطرًا بالكيبورد").click()
+  await tool(page, "إدخال رياضي").click()
   await expect(page.locator("math-field")).toBeFocused()
   await page.keyboard.type("x^2")
   // Escape closes the field and leaves the sheet open.
   await page.keyboard.press("Escape")
   await expect(page.locator("math-field")).toHaveCount(0)
   await expect(ink(page)).toBeVisible()
-  await expect(page.locator("[data-save-note]")).toHaveText("محفوظ")
+  await expect(page.locator("[data-save-note]")).toHaveText("كتابتك محفوظة")
   await openSheet()
   await expect.poll(() => inked(page, [0.4, 0.25])).toBe(true)
 })
@@ -617,6 +652,14 @@ test("inside the book page: a new sheet and the one before, just written", async
   await page.goto("/book/TEST_SE1/1")
   const open = (name: string) =>
     page.getByRole("button", { name, exact: true }).click()
+  const takeOld = async () => {
+    await open("ورقتك السابقة")
+    await page
+      .getByRole("list", { name: "أوراقك السابقة" })
+      .getByRole("button")
+      .first()
+      .click()
+  }
   const { draw } = await hand(page)
   const [first, second] = [
     [0.4, 0.2],
@@ -626,18 +669,18 @@ test("inside the book page: a new sheet and the one before, just written", async
   await open("MathLab، أتدرّب، الفرع a")
   await draw("mouse", line([0.2, 0.2], [0.6, 0.2]))
   // Nothing here waits for the autosave: what is on the paper goes with it.
-  await open("إغلاق")
+  await leave(page)
   await open("فيديو الشرح، أتدرّب، الفرع a")
   await open("حلّ لحالك")
   await expect(page.getByText(/^ورقة جديدة/)).toBeVisible()
   await expect(ink(page)).toBeVisible()
   expect(await inked(page, first)).toBe(false)
   await draw("mouse", line([0.2, 0.6], [0.6, 0.6]))
-  await open("ارجع لحلّي السابق")
+  await takeOld()
   await expect(ink(page)).toBeVisible()
   await expect.poll(() => inked(page, first)).toBe(true)
   expect(await inked(page, second)).toBe(false)
-  await open("ارجع لحلّي السابق")
+  await takeOld()
   await expect(ink(page)).toBeVisible()
   await expect.poll(() => inked(page, second)).toBe(true)
   expect(await inked(page, first)).toBe(false)
@@ -653,24 +696,21 @@ test("pictures of the sheet", async ({ page }) => {
   await page.waitForTimeout(700)
   await setSave(page, "saved")
   await checkScreen(page, "continued")
-  await page
-    .locator("[data-scroller]")
-    .evaluate((node) => node.scrollTo(0, node.scrollHeight))
   await page.getByRole("button", { name: "خلصت، صحّحلي" }).click()
   await page
-    .locator("[data-scroller]")
+    .locator("[data-sheet]")
     .evaluate((node) => node.scrollTo(0, node.scrollHeight))
   await checkScreen(page, "end")
-  await page.locator("[data-scroller]").evaluate((node) => node.scrollTo(0, 0))
+  await page.locator("[data-sheet]").evaluate((node) => node.scrollTo(0, 0))
   await setSave(page, "failed")
   await checkScreen(page, "failed")
   await setSave(page, "saved")
-  await tool(page, "أضف سطرًا بالكيبورد").click()
+  await tool(page, "إدخال رياضي").click()
   await expect(page.locator("math-field")).toBeFocused()
   await page.keyboard.type("15(5x-2)^2")
   await page.keyboard.press("Enter")
   await expect(page.getByRole("list", { name: /سطورك/ })).toBeVisible()
-  await tool(page, "أضف سطرًا بالكيبورد").click()
+  await tool(page, "إدخال رياضي").click()
   await expect(page.locator("math-field")).toBeFocused()
   await tool(page, "كسر").click()
   await page.keyboard.type("1")
