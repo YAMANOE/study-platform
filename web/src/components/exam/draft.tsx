@@ -1,8 +1,9 @@
 import { useState, useSyncExternalStore } from "react"
 
 import { Sign } from "@/components/exam/icon"
-import { InkSurface } from "@/components/mathlab/ink-surface"
 import type { ExamKeeper } from "@/lib/exam"
+// By its file: the tests put a double in the place of MathLab as a whole.
+import { InkSurface } from "../mathlab/ink-surface"
 
 const HEIGHT = 240
 

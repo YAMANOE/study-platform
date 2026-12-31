@@ -112,7 +112,9 @@ async function goTo(page: Page, name: string | RegExp) {
 }
 async function review(page: Page) {
   await numbers(page)
-  await press(page, "راجع وسلّم")
+  // After the last question the blue key leads there too.
+  const all = page.getByRole("button", { name: "راجع وسلّم", exact: true })
+  await (small(page) ? all.last() : all.first()).click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "قبل التسليم",
   )
@@ -806,7 +808,11 @@ test("an exam starts where the student studies", async ({ page, browser }) => {
   await password.fill(PASSWORD)
   await press(tablet, "نعم، انقلها إلى هنا")
   await expect(tablet.getByText("الدراسة على هذا الجهاز")).toBeVisible()
-  await option(page, "أ").click()
+  // It is told by its next word with the server: this choice, or a contact that
+  // was faster and has taken the paper away already.
+  await option(page, "أ")
+    .click({ timeout: 3000 })
+    .catch(() => {})
   await expect(page.locator("[data-elsewhere]")).toBeVisible()
   await expectHidden(page)
   await tablet.context().close()

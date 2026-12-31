@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils"
 export function HandingIn({
   keeper,
   over,
-  open,
+  open: goTo,
   back,
 }: {
   keeper: ExamKeeper
@@ -23,6 +23,8 @@ export function HandingIn({
   back: () => void
 }) {
   const [asked, setAsked] = useState(false)
+  // Handed in and not yet answered: there is nothing to go back to and change.
+  const open = (index: number) => !keeper.submitting && goTo(index)
   const hand = useRef<HTMLButtonElement>(null)
   const { all, answered, blank, marked } = countsOf(keeper)
   const paper = (keeper.attempt?.questions ?? []).map((question, index) => ({

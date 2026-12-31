@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 
 import { imageAt, PageRegion } from "@/components/book/page-image"
+import { PrintedTable } from "@/components/book/printed-table"
 import { RichText } from "@/components/rich-text"
 import type { BookPage, Box } from "@/lib/api"
 import { type Placed, type Reading, spoken } from "@/lib/library"
@@ -14,7 +15,14 @@ const LONG = 0.45
 /** Two pieces taller than this stand side by side on a phone. */
 const TALL = 125
 
-type Cut = { page: BookPage; box: Box; right: boolean; figure?: boolean }
+type Cut = {
+  page: BookPage
+  box: Box
+  right: boolean
+  figure?: boolean
+  /** Of the choice it is, where the page prints it beside the drawing. */
+  letter?: string | null
+}
 
 const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
@@ -27,7 +35,7 @@ function ownPrint(reading: Reading, { element, page }: Placed): Box {
     .flatMap((type) => reading.childrenOf(element.id, type))
     .map(({ element }) => element.bbox[1])
     .filter((from) => from > top + 0.005)
-  const end = Math.min(bottom + 0.004, ...under.map((from) => from - 0.004))
+  const end = Math.min(bottom + 0.004, ...under.map((from) => from - 0.008))
   const own: Box = [left - 0.012, top - 0.008, right + 0.012, end]
   // The page's own pieces are cut to their print, without what stands beside it.
   const piece = (page.layout?.parts ?? [])
@@ -46,7 +54,14 @@ function ownPrint(reading: Reading, { element, page }: Placed): Box {
 
 /** The question on the pages themselves: the words over it, itself, its figures. */
 function cutsOf(reading: Reading, id: string): Cut[] {
-  const printed = [...reading.statement(id), ...reading.questions(id)]
+  // A part that goes on over the page has its question where it begins.
+  const parts = reading
+    .questions(id)
+    .filter(
+      ({ element }) =>
+        !!element.text && reading.start(element.id) === element.id,
+    )
+  const printed = [...reading.statement(id), ...parts]
   const cuts: Cut[] = [...new Set(printed)].map((placed) => ({
     page: placed.page,
     box: ownPrint(reading, placed),
@@ -54,28 +69,40 @@ function cutsOf(reading: Reading, id: string): Cut[] {
       placed.element.type === "example" ||
       /\p{Script=Arabic}/u.test(placed.element.text ?? ""),
   }))
-  const options = reading
-    .childrenOf(id, "option")
-    .flatMap(({ element }) => reading.shownWith(element.id))
-  for (const { element, page } of [
-    ...reading.tables(id),
-    ...reading.figures(id),
-    ...options,
-  ]) {
-    const [left, top, right, bottom] = element.bbox
-    const inside = cuts.some(
-      (one) =>
-        one.page === page &&
-        one.box[0] <= left &&
-        one.box[1] <= top &&
-        one.box[2] >= right &&
-        one.box[3] >= bottom,
-    )
-    if (!inside)
-      cuts.push({ page, box: element.bbox, right: true, figure: true })
+  const add = (placed: Placed, letter?: string | null) => {
+    if (letter || !isIn(cuts, placed))
+      cuts.push({
+        page: placed.page,
+        box: placed.element.bbox,
+        right: true,
+        figure: true,
+        letter,
+      })
   }
+  for (const figure of reading.figures(id)) add(figure)
+  // The choices that are drawings: all of them with their letters, or none.
+  const choices = reading
+    .childrenOf(id, "option")
+    .flatMap(({ element }) =>
+      reading
+        .shownWith(element.id)
+        .map((drawing) => ({ drawing, letter: element.label })),
+    )
+  if (choices.some(({ drawing }) => !isIn(cuts, drawing)))
+    for (const { drawing, letter } of choices) add(drawing, letter)
   return cuts
 }
+
+/** Whether a cut of its page shows it already. */
+const isIn = (cuts: Cut[], { element, page }: Placed) =>
+  cuts.some(
+    ({ page: own, box }) =>
+      own === page &&
+      box[0] <= element.bbox[0] &&
+      box[1] <= element.bbox[1] &&
+      box[2] >= element.bbox[2] &&
+      box[3] >= element.bbox[3],
+  )
 
 /** Lighter than this in every colour is the paper and not the print. */
 const PAPER = 215
@@ -148,6 +175,10 @@ export function CutOut({
   const text = reading.questionText(id)
   const failed = cuts === "failed" || cuts?.length === 0
   const shown = Array.isArray(cuts) ? cuts : []
+  // A table is read at the size of the text, and not as a small picture.
+  const tables = reading
+    .tables(id)
+    .filter((placed) => !isIn(cutsOf(reading, id), placed))
   const heights = shown.map(({ box }) => (box[3] - box[1]) * PAGE * 1.33)
   const pair =
     shown.length === 2 && !shown[1].right && heights[0] + heights[1] > TALL
@@ -157,6 +188,7 @@ export function CutOut({
       data-pair={pair || undefined}
       data-question
       data-long={
+        tables.length > 0 ||
         shown.some(({ box, figure }) => !figure && box[2] - box[0] > LONG) ||
         undefined
       }
@@ -166,20 +198,50 @@ export function CutOut({
       {failed && !hidden && (
         <RichText text={text} fallback={spoken(text)} className="ex-typed" />
       )}
-      {shown.map(({ page, box, right, figure }, index) => (
-        <div
-          key={index}
-          aria-hidden="true"
-          className={cn(
-            "ex-cut",
-            right && "ex-cut-right",
-            figure && "ex-cut-figure",
-          )}
-          style={{ width: Math.round((box[2] - box[0]) * PAGE) }}
-        >
-          <PageRegion page={page} box={box} alt="" src={imageAt(page, PAGE)} />
-        </div>
-      ))}
+      {shown.map(({ page, box, right, figure, letter }, index) => {
+        const cut = (
+          <div
+            key={index}
+            aria-hidden="true"
+            className={cn(
+              "ex-cut",
+              right && "ex-cut-right",
+              figure && "ex-cut-figure",
+            )}
+            data-wide={(!figure && box[2] - box[0] > LONG) || undefined}
+            style={
+              {
+                "--w": `${Math.round((box[2] - box[0]) * PAGE)}px`,
+              } as object
+            }
+          >
+            <PageRegion
+              page={page}
+              box={box}
+              alt=""
+              src={imageAt(page, PAGE)}
+            />
+          </div>
+        )
+        return letter ? (
+          <div key={index} data-choice={letter} className="ex-cut-choice">
+            <b className="app-strong">{letter}</b>
+            {cut}
+          </div>
+        ) : (
+          cut
+        )
+      })}
+      {!hidden &&
+        shown.some(({ box, figure }) => !figure && box[2] - box[0] > LONG) && (
+          <p className="app-t14 app-soft ex-sideways">
+            السؤال أعرض من الشاشة. اسحبه لتشوف باقيه.
+          </p>
+        )}
+      {!hidden &&
+        tables.map((placed) => (
+          <PrintedTable key={placed.element.id} placed={placed} />
+        ))}
     </section>
   )
 }

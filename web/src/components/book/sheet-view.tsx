@@ -279,7 +279,7 @@ function OpenedSheet({
     <>
       {keeper.previous.length > 0 && !asked.leaving && !keeper.conflict && (
         <PreviousSheets
-          key={turn}
+          key={`old ${turn}`}
           sheets={keeper.previous}
           onOpen={(id) => replace(() => keeper.backTo(id))}
         />

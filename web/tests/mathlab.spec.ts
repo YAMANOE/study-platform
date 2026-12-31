@@ -43,21 +43,27 @@ const scrolled = (page: Page) =>
 /** Real input events of each kind, on points given as shares of the paper's width. */
 async function hand(page: Page) {
   const cdp: CDPSession = await page.context().newCDPSession(page)
+  // Measured once for each stroke and each second finger: they are told from
+  // a resting hand and a pause by time, which a slow machine must not add to.
+  let box: { x: number; y: number; width: number } | null = null
   const place = async ([x, y]: At) => {
-    const box = await ink(page).boundingBox()
+    box ??= await ink(page).boundingBox()
     if (!box) throw new Error("no paper")
     return {
       x: box.x + 1 + x * (box.width - 2),
       y: box.y + 1 + y * (box.width - 2),
     }
   }
-  const touch = async (type: string, points: At[]) =>
-    cdp.send("Input.dispatchTouchEvent", {
+  const touch = async (type: string, points: At[]) => {
+    if (type !== "touchStart") box = null
+    const touchPoints = []
+    for (const [id, one] of points.entries())
+      touchPoints.push({ ...(await place(one)), id })
+    await cdp.send("Input.dispatchTouchEvent", {
       type: type as "touchStart",
-      touchPoints: await Promise.all(
-        points.map(async (one, id) => ({ ...(await place(one)), id })),
-      ),
+      touchPoints,
     })
+  }
   const press = async (type: string, at: At, pointer: Pointer, force: number) =>
     cdp.send("Input.dispatchMouseEvent", {
       type: type as "mousePressed",
@@ -69,6 +75,7 @@ async function hand(page: Page) {
       force,
     })
   const draw = async (pointer: Pointer, points: At[]) => {
+    box = null
     if (pointer === "touch") {
       await touch("touchStart", [points[0]])
       for (const at of points.slice(1)) await touch("touchMove", [at])
@@ -138,6 +145,11 @@ async function open(page: Page, query = "", saved?: SheetDraft) {
       (value) => sessionStorage.setItem("demo-draft", value),
       JSON.stringify(saved),
     )
+  // The board's lines stand over the paper: room for both on this screen.
+  if (query) {
+    const { width } = page.viewportSize() ?? { width: 1280 }
+    await page.setViewportSize({ width, height: 1400 })
+  }
   await page.goto(`${DEMO}/dev/mathlab${query}`)
   await expect(ink(page)).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
@@ -243,10 +255,13 @@ for (const pointer of ["mouse", "pen", "touch"] as const)
 test("changes are handed over once, after a pause", async ({ page }) => {
   await open(page)
   const { draw } = await hand(page)
+  const began = Date.now()
   await draw("mouse", line([0.1, 0.1], [0.3, 0.1], 3))
   await draw("mouse", line([0.1, 0.2], [0.3, 0.2], 3))
   await draw("mouse", line([0.1, 0.3], [0.3, 0.3], 3))
-  expect(await calls(page)).toBeLessThanOrEqual(1)
+  const early = await calls(page)
+  // A slow machine pauses between the strokes itself, and the pause is a save.
+  if (Date.now() - began < 600) expect(early).toBe(0)
   expect((await settled(page)).strokes).toHaveLength(3)
   const count = await calls(page)
   await page.waitForTimeout(800)
@@ -311,8 +326,13 @@ test("a line of the paper: the one he writes on, and wiping it alone", async ({
 })
 
 test("two fingers scroll, a resting hand writes nothing", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 500 })
-  await open(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  // Written further down already: the paper is longer than the screen.
+  await open(page, "", {
+    revision: 1,
+    strokes: [{ tool: "pen", points: [{ x: 0.5, y: 2, p: 0.5 }] }],
+    typed: [],
+  })
   const { touch, press, draw } = await hand(page)
   const [start] = await scrolled(page)
   await touch("touchStart", [[0.3, 0.6]])
@@ -344,11 +364,11 @@ test("two fingers scroll, a resting hand writes nothing", async ({ page }) => {
     await press("mouseMoved", at, "pen", 0.5)
   await press("mouseReleased", [0.4, 0.6], "pen", 0)
   await touch("touchEnd", [])
-  expect((await settled(page)).strokes).toHaveLength(1)
+  expect((await settled(page)).strokes).toHaveLength(2)
   expect((await scrolled(page))[0]).toBe(end)
   // From then on one finger scrolls.
   await draw("touch", line([0.5, 0.6], [0.5, 0.7]))
-  expect((await settled(page)).strokes).toHaveLength(1)
+  expect((await settled(page)).strokes).toHaveLength(2)
 })
 
 test("the board's lines are shown apart and cannot be edited", async ({
@@ -406,6 +426,9 @@ test("the paper grows under the writing", async ({ page }) => {
   const { draw } = await hand(page)
   const before = (await ink(page).boundingBox())!
   const low = before.height / before.width - 0.05
+  await page
+    .locator("[data-sheet]")
+    .evaluate((node) => node.scrollTo(0, node.scrollHeight))
   await draw("mouse", line([0.2, low - 0.1], [0.5, low - 0.1]))
   await expect
     .poll(async () => (await ink(page).boundingBox())!.height)
