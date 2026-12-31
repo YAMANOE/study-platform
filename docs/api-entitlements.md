@@ -160,6 +160,7 @@ Wired. All the keys are in Basic, so any plan opens all of these.
 | `GET /practice/sheet`, `…/archived`, `…/rejected-copies/{id}` | `mathlab.draft` | open |
 | `GET /practice/hints` | `practice.hints` | open |
 | `GET /practice/lesson-work` | `book.lesson_end` | open |
+| `GET /library/books/{book_id}/lessons/{first_page}` | `book.lesson_end` | open |
 
 - "Open" is D196: what the student did is kept and can be read. It needs a plan that once covered them, so it opens nothing to a student who never had one.
 - None of that outlives consent. Once it is withdrawn, only the trial lesson answers, and a save on an open sheet is refused with 403 `consent_required` (D246). The web keeps the work on the screen and says why.
