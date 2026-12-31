@@ -25,9 +25,13 @@ from src.modules.s01_identity.user.models import User
 from src.modules.s04_entitlements.catalogue import Plan
 from src.modules.s04_entitlements.ledger import LEDGER as ENTITLEMENTS
 from src.modules.s04_entitlements.models import Entitlement
+from src.modules.s11_progress.ledger import LEDGER as PROGRESS
+from src.modules.s11_progress.planner.models import PlanTask
 from tests.fixtures.accounts import reset_password_budget
 from tests.fixtures.signup import register
 from tests.integration.entitlements.helpers import events, hold
+from tests.integration.library.conftest import Shelf, shelf  # noqa: F401
+from tests.integration.planner.conftest import fill
 from tests.unit.scripts.seed_helpers import run_script, script_environment
 
 ADMIN = {
@@ -148,6 +152,35 @@ async def test_somebodys_own_account_of_that_name_is_left_alone(
         await script.make(DEMO)
     assert await db_session.scalar(select(func.count()).select_from(Consent)) == 0
     assert await db_session.scalar(select(func.count()).select_from(Entitlement)) == 0
+
+
+async def test_each_gets_a_study_plan_and_a_second_run_leaves_it(
+    in_this_process: None,
+    db_session: AsyncSession,
+    shelf: Shelf,  # noqa: F811
+):
+    one = next(one for one in script.STUDENTS if one.grade == 11)
+    # Without a book there is nothing to plan, which is said and is no failure.
+    assert "no study plan" in await script.make(one)
+    await fill(shelf, db_session)
+    assert "no study plan" not in await script.make(one)
+
+    async def tasks() -> list[tuple[Any, ...]]:
+        kept = await db_session.execute(
+            select(PlanTask.id, PlanTask.origin, PlanTask.day, PlanTask.start_minute, PlanTask.version).order_by(PlanTask.id)
+        )
+        return [tuple(row) for row in kept]
+
+    first = await tasks()
+    assert [origin for _, origin, *_ in first].count("student") == 2
+    assert [origin for _, origin, *_ in first].count("planner") >= 5
+    assert [day for _, origin, day, *_ in first if origin == "student"].count(None) == 1
+    recorded = await events(db_session, PROGRESS)
+    assert [kind for kind, _, _ in recorded] == ["PlanSettingsSaved", "PlanApplied", "PlanTaskAdded", "PlanTaskAdded"]
+
+    await script.make(one)
+    assert await tasks() == first
+    assert await events(db_session, PROGRESS) == recorded
 
 
 async def test_a_smaller_plan_is_said_and_not_taken_for_pro(in_this_process: None, db_session: AsyncSession):
