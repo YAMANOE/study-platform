@@ -15,6 +15,7 @@ from ..s04_entitlements.exceptions import FeatureNotInPlanError
 from ..s04_entitlements.usage import release_usage, reserve_usage
 from ..s05_library.schemas import Solution
 from ..s05_library.service import list_books
+from ..s08_practice.lessons import list_places
 from ..s12_agent_ops.model.port import Model, Prompt, most_micros
 from ..s12_agent_ops.service import open_call
 from . import held, intent, memory, requests, scripture, wording
@@ -137,7 +138,7 @@ async def _by_rule(
 
     if not seen.indexes:
         return await which_subject(db, asker)
-    if place is None and (choice := which_book(seen)) is not None:
+    if place is None and (choice := await which_book(db, asker.student_id, seen)) is not None:
         return choice
 
     if conversation.mode == Mode.ASK.value and (steps := intent.steps_asked(text)):
@@ -233,11 +234,14 @@ async def which_subject(db: AsyncSession, asker: Asker) -> Settled:
     )
 
 
-def which_book(seen: Situation) -> Settled | None:
+async def which_book(db: AsyncSession, student_id: uuid.UUID, seen: Situation) -> Settled | None:
     """A page number without a book, where both books have that page (D47)."""
     for printed in intent.pages_named(seen.text):
         having = [index for index in seen.indexes.values() if printed in index.by_printed]
         if len(having) > 1:
+            # The last one read stands first (D47).
+            read = [one.book_id for one in (await list_places(db, student_id)).places]
+            having.sort(key=lambda index: read.index(index.id) if index.id in read else len(read))
             options: list[Action] = [
                 ChooseBook(
                     label=wording.STUDENT_BOOK if index.kind == "student_book" else wording.WORKBOOK,
@@ -271,6 +275,10 @@ async def _carry_out(db: AsyncSession, asker: Asker, seen: Situation, steps: lis
 async def _by_ladder(db: AsyncSession, asker: Asker, seen: Situation, conversation: Conversation) -> Settled | Situation:
     """What may be given of a question the book leaves unsolved (D95, D96, D97, D137)."""
     if seen.has_unsolved_question:
+        if intent.asks_for_the_guide(seen.text) and not any(
+            one.content.source == "teacher_guide" for one in seen.solutions.values()
+        ):
+            return Settled(Kind.MISSING, wording.NO_GUIDE, AnswerParts(actions=solution_button(seen)))
         if intent.asks_for_solution(seen.text):
             return await _give_solution(db, asker, seen)
         if intent.asks_for_hint(seen.text) and conversation.mode == Mode.ASK.value:

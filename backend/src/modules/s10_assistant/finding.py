@@ -28,7 +28,7 @@ async def find_places(db: AsyncSession, student_id: uuid.UUID, grade: int, text:
     if not seen.indexes:
         asked = await which_subject(db, Asker(student_id, grade))
         return FindResult(places=[], question=wording.WHICH_SUBJECT, options=asked.parts.actions)
-    if book_id is None and (choice := which_book(seen)) is not None:
+    if book_id is None and (choice := await which_book(db, student_id, seen)) is not None:
         return FindResult(places=[], question=choice.text, options=choice.parts.actions)
 
     pages: dict[tuple[str, int], Found] = {}

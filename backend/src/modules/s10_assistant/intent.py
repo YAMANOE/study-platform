@@ -27,7 +27,7 @@ SOLUTION = re.compile(
     r"|الحل\s+(?:الكامل|كامل|كله)|الجواب\s+النهايي|(?:the|full|final)\s+(?:answer|solution)|solve (?:it|this)"
 )
 HINT = re.compile(r"\b(?:تلميح|التلميح|تلميحه|لمحه|hint)\b|ساعدني ابلش|اشاره صغيره")
-GUIDE_ONLY = re.compile(r"(?:دليل|كتاب)\s+(?:المعلم|الاستاذ)")
+GUIDE_ONLY = re.compile(r"\b(?:ب|لل|ال)?(?:دليل|كتاب)\s+(?:ال)?(?:معلم|استاذ)\b")
 PAGE = re.compile(r"(?:\bصفحه|\bص|\bpage)\s*\.?\s*(\d{1,3})\b")
 
 _QUESTION = re.compile(r"[؟?]|\b(?:ليش|لماذا|كيف|شو|متي|امتي|هل|وين|مين|كم)\b")
@@ -89,6 +89,11 @@ def in_danger(text: str) -> bool:
 
 def asks_for_solution(text: str) -> bool:
     return SOLUTION.search(letters(text)) is not None
+
+
+def asks_for_the_guide(text: str) -> bool:
+    """Whether the teacher's book is what they want, and nothing in its place (D137)."""
+    return GUIDE_ONLY.search(letters(text)) is not None
 
 
 def asks_for_hint(text: str) -> bool:

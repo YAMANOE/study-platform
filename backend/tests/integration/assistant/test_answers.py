@@ -212,6 +212,13 @@ async def test_an_opened_solution_is_shown_under_its_own_name(pupil: Pupil, mode
     assert sent(model)["solution_is_closed"] is False
 
 
+async def test_the_platforms_solution_is_not_given_for_the_guides(pupil: Pupil, model: FakeModel):
+    answer = await pupil.ask("شو جواب دليل المعلّم لهذا السؤال؟", place(activity=SOLVED))
+
+    assert (answer["kind"], answer["text"]) == ("missing", wording.NO_GUIDE)
+    assert model.asked == []
+
+
 async def test_a_question_typed_from_the_book_has_its_ladder_too(pupil: Pupil, model: FakeModel):
     answer = await pupil.ask("بدي الجواب: أحل المعادلة الخطية الآتية 2x+3=11", place(11))
 
@@ -329,6 +336,9 @@ async def test_without_a_place_the_subject_and_then_the_book_are_asked(pupil: Pu
     assert [one["label"] for one in subject["actions"]] == [SUBJECT, "مادة ثانية"]
     assert (book["kind"], book["text"]) == ("choose", "قصدك صفحة 8 من كتاب الطالب ولا كتاب التمارين؟")
     assert [one["book_id"] for one in book["actions"]] == [BOOK, WORKBOOK]
+    await pupil.send("PUT", "/api/v1/practice/book-place", {"book_id": WORKBOOK, "page": 10})
+    again = await pupil.ask(f"افتح {SUBJECT} صفحة 8")
+    assert [one["book_id"] for one in again["actions"]] == [WORKBOOK, BOOK], "the last book read comes first"
     assert model.asked == []
 
 
