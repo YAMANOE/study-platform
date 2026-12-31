@@ -82,7 +82,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 20s
+      # A slow machine takes a minute and more to import everything. An answer ends the wait at once.
+      start_period: 180s
 
   worker:
     <<: *backend
