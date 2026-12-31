@@ -1,20 +1,30 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 
-import { Arrow } from "@/components/book/arrow"
+import { AppSheet, Lead } from "@/components/app/frame"
+import { Icon } from "@/components/app/icon"
 import { HelpClosed } from "@/components/exam/help-closed"
-import { ExamText } from "@/components/exam/question"
-import { LockNote } from "@/components/locked"
+import { Mark, NotReady, Plus, Title } from "@/components/plan/parts"
+import { placesIn, StartLead, StoppedLead } from "@/components/plan/stopped"
+import { ExamResults } from "@/components/progress/exam-results"
 import { ProgressRefused } from "@/components/progress/refused"
-import { Button } from "@/components/ui/button"
+import { Weeks } from "@/components/progress/weeks"
 import type { SubjectRecord } from "@/lib/api"
-import { lessonTitle, subjectColours } from "@/lib/library"
+import { booksQuery, subjectStyle, subjectsOf } from "@/lib/library"
 import { examIn } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
-import { answered, mistakesQuery, recordQuery, tallyText } from "@/lib/progress"
+import { placesQuery } from "@/lib/practice"
+import {
+  aloneIn,
+  answered,
+  examsText,
+  ideasText,
+  mistakesQuery,
+  mistakesText,
+  recordQuery,
+} from "@/lib/progress"
+import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
-import { cn, dayAndTime } from "@/lib/utils"
-import { apiErrorMessage } from "@/lib/validation"
 
 /**
  * «تقدّمي»: what the student answered right and wrong, from exams they handed
@@ -24,8 +34,10 @@ export const Route = createFileRoute("/_student/progress")({
   loader: ({ context: { queryClient } }) =>
     Promise.all([
       queryClient.fetchQuery(recordQuery),
+      queryClient.ensureQueryData(booksQuery),
+      queryClient.fetchQuery(placesQuery),
       // Locked for some, which is no reason to keep the record back.
-      queryClient.prefetchQuery(mistakesQuery({})),
+      queryClient.prefetchQuery(mistakesQuery({ state: "active" })),
     ]),
   errorComponent: ({ error }) => (
     <ProgressRefused error={error} title="تقدّمي" />
@@ -35,163 +47,194 @@ export const Route = createFileRoute("/_student/progress")({
 
 function ProgressPage() {
   const { data: subjects } = useSuspenseQuery(recordQuery)
+  const { data: places } = useSuspenseQuery(placesQuery)
+  const { data: books } = useSuspenseQuery(booksQuery)
+  const [stopped] = placesIn(places, books)
   usePageTitle("تقدّمي")
+  const exams = subjects.reduce((sum, one) => sum + one.exams.length, 0)
   return (
-    <div className="flex w-full max-w-160 flex-col gap-5 lg:mx-auto">
-      <div>
-        <h1 className="text-title">تقدّمي</h1>
-        {subjects.length === 0 && (
-          <p data-nothing-yet className="mt-1.5 text-body text-ink-secondary">
-            لم يُسجَّل شيء بعد. بعد أن تسلّم أول امتحان تظهر هنا نتيجته، وما أجبت
-            عنه في كل فكرة.
-          </p>
-        )}
-        <Button asChild variant="quiet">
-          <Link to="/exams">امتحاناتي</Link>
-        </Button>
-      </div>
-      <Notebook />
-      {subjects.map((one) => (
-        <Subject key={`${one.grade} ${one.subject}`} record={one} />
-      ))}
-    </div>
+    <>
+      <Title>تقدّمي</Title>
+      <AppSheet className="pl-flow">
+        <section aria-label="التالي" className="app-panel">
+          {stopped ? (
+            <div>
+              <StoppedLead {...stopped} />
+            </div>
+          ) : subjects.length > 0 ? (
+            <div>
+              <StartLead />
+            </div>
+          ) : (
+            <div>
+              <Lead
+                state="سجلّك يبدأ من هنا"
+                title="أول امتحان"
+                about="كل ما تجيب عنه فيه يظهر هنا."
+                more="ادرس أولًا إذا أردت."
+              />
+              <Link to="/subjects" className="app-key app-key-main">
+                اختر مادة وابدأ
+              </Link>
+            </div>
+          )}
+          <div className="app-part pl-close">
+            <Link to="/exams" className="app-act">
+              <Icon name="exam" />
+              امتحاناتي
+              {exams > 0 && (
+                <span className="app-soft">{examsText(exams)}</span>
+              )}
+            </Link>
+            <Notebook />
+            <NotReady icon="ready">جاهزيتي للامتحان</NotReady>
+          </div>
+          <ExamResults subjects={subjects} />
+        </section>
+        <div className="app-canvas">
+          {subjects.length > 0 ? <Has subjects={subjects} /> : <Nothing />}
+        </div>
+      </AppSheet>
+    </>
   )
 }
 
-/** The way to «دفتر أخطائي», or why it is closed (from Plus, D251). */
+/** The way to «دفتر أخطائي», which begins with Plus (D251). */
 function Notebook() {
-  const { data, error } = useQuery(mistakesQuery({}))
-  const lock = lockOf(error)
+  const { data, error } = useQuery(mistakesQuery({ state: "active" }))
   const exam = examIn(error)
+  if (exam) return <HelpClosed exam={exam} />
   return (
-    <section aria-labelledby="notebook" className="flex flex-col gap-2">
-      <h2 id="notebook" className="text-section">
-        دفتر أخطائي
-      </h2>
-      {lock && <LockNote lock={lock} />}
-      {exam && <HelpClosed exam={exam} />}
-      {error && !lock && !exam && (
-        <p role="alert" className="text-body">
-          {apiErrorMessage(error)}
-        </p>
-      )}
-      {data && (
-        <Link
-          to="/progress/mistakes"
-          data-notebook
-          className="flex min-h-15 items-center justify-between gap-3 rounded-task bg-brand-tint px-3.5 py-2.5"
-        >
-          <span className="text-body">
-            {data.active + data.reviewed === 0
-              ? "لا أخطاء مسجّلة."
-              : `للمراجعة: ${data.active} · راجعتها: ${data.reviewed}`}
-          </span>
-          <span className="flex-none text-brand-link">
-            <Arrow d="M20 12H4M10 6l-6 6 6 6" />
-          </span>
-        </Link>
-      )}
-    </section>
-  )
-}
-
-function Subject({ record }: { record: SubjectRecord }) {
-  const { subject, exams, ideas, lessons } = record
-  return (
-    <section
-      data-subject={subject}
-      aria-label={subject}
-      className="flex flex-col gap-3"
+    <Link
+      to="/progress/mistakes"
+      data-notebook={lockOf(error) ? "locked" : "open"}
+      className="app-act"
     >
-      <div
-        className={cn("rounded-task px-3.5 py-2.5", subjectColours(subject))}
-      >
-        <h2 className="text-subject">{subject}</h2>
-        <p data-tally className="text-meta">
-          {answered(record)
-            ? tallyText(record)
-            : "لا إجابات مسجّلة في هذه المادة بعد."}
-        </p>
-      </div>
-      {exams.length > 0 && (
-        <Part name="نتائج امتحاناتي">
-          {exams.map((exam) => (
-            <li key={exam.attempt_id}>
-              <Link
-                to="/result/$attemptId"
-                params={{ attemptId: exam.attempt_id }}
-                data-result={exam.attempt_id}
-                className="flex min-h-13 items-center justify-between gap-3 border-b border-border py-2"
-              >
-                <span className="min-w-0">
-                  <span className="block text-body">{exam.title}</span>
-                  <span className="block text-meta text-ink-secondary">
-                    {dayAndTime(exam.submitted_at)} · {tallyText(exam)}
-                  </span>
-                </span>
-                <span className="flex-none text-meta font-bold text-brand-link">
-                  {exam.score} من&nbsp;{exam.total_marks}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </Part>
+      <Icon name="notebook" />
+      دفتر أخطائي
+      {data ? (
+        data.active > 0 && (
+          <span className="app-soft">{mistakesText(data.active)}</span>
+        )
+      ) : (
+        <Plus />
       )}
-      {ideas.length > 0 && (
-        <Part name="حسب الفكرة">
-          {ideas.map((one) => (
-            <li
-              key={one.idea}
-              data-idea
-              className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2"
-            >
-              <ExamText text={one.idea} className="min-w-0 text-body" />
-              <span className="text-meta text-ink-secondary">
-                {tallyText(one)}
-              </span>
-            </li>
-          ))}
-        </Part>
-      )}
-      {lessons.length > 0 && (
-        <Part name="حسب الدرس">
-          {lessons.map((one) => (
-            <li key={`${one.lesson.book_id} ${one.lesson.first_page}`}>
-              <Link
-                to="/book/$bookId/lesson/$first"
-                params={{
-                  bookId: one.lesson.book_id,
-                  first: String(one.lesson.first_page),
-                }}
-                data-lesson
-                className="flex min-h-13 flex-col justify-center border-b border-border py-2"
-              >
-                <span className="text-body text-brand-link">
-                  {lessonTitle(one.lesson)}
-                </span>
-                <span className="text-meta text-ink-secondary">
-                  {[
-                    answered(one) && tallyText(one),
-                    one.hints > 0 && `أسئلة فتحت تلميحها: ${one.hints}`,
-                    one.solutions > 0 && `أسئلة فتحت حلّها: ${one.solutions}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </Part>
-      )}
-    </section>
+    </Link>
   )
 }
 
-function Part({ name, children }: { name: string; children: React.ReactNode }) {
+function Has({ subjects }: { subjects: SubjectRecord[] }) {
+  const { data: books } = useSuspenseQuery(booksQuery)
+  const { data: me } = useQuery(meQuery)
+  // All of the student's subjects, and those of another grade with a record.
+  const own = me ? subjectsOf(books, me.grade) : []
+  const rows = [
+    ...own.map(({ title, grade }) => ({
+      title,
+      grade,
+      record: subjects.find(
+        (one) => one.subject === title && one.grade === grade,
+      ),
+    })),
+    ...subjects
+      .filter(
+        (one) =>
+          !own.some(
+            ({ title, grade }) => title === one.subject && grade === one.grade,
+          ),
+      )
+      .map((record) => ({
+        title: record.subject,
+        grade: record.grade,
+        record,
+      })),
+  ]
   return (
-    <div>
-      <h3 className="text-meta font-bold">{name}</h3>
-      <ul>{children}</ul>
-    </div>
+    <>
+      <section aria-labelledby="subjects">
+        <h2 id="subjects" className="pl-t20">
+          موادك
+        </h2>
+        <div aria-hidden="true" className="pl-row pl-row-head">
+          <span>المادة</span>
+          <span>إجابات صحيحة</span>
+          <span>إجابات خاطئة</span>
+          <span>حلّيتها وحدك</span>
+        </div>
+        <ul>
+          {rows.map(({ title, grade, record }) => (
+            <li
+              key={`${grade} ${title}`}
+              style={subjectStyle(title) as React.CSSProperties}
+            >
+              <Link
+                to="/progress/$grade/$title"
+                params={{ grade: String(grade), title }}
+                data-subject={title}
+                className="pl-row"
+              >
+                <span className="pl-row-name">
+                  <Mark done="full" />
+                  {title}
+                </span>
+                {record && answered(record) ? (
+                  <>
+                    <span>
+                      <span className="sr-only">إجابات صحيحة: </span>
+                      {record.correct}
+                    </span>
+                    <span>
+                      <span className="sr-only">إجابات خاطئة: </span>
+                      {record.wrong}
+                    </span>
+                    <span>
+                      <span className="sr-only">حلّيتها وحدك: </span>
+                      {aloneIn(record.ideas)
+                        ? ideasText(aloneIn(record.ideas))
+                        : "لا يوجد"}
+                    </span>
+                  </>
+                ) : (
+                  <span className="pl-row-none app-soft">
+                    لا إجابات مسجّلة بعد
+                  </span>
+                )}
+                <Icon name="next" className="app-soft" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {subjects.some(({ ideas }) => ideas.length > 0) && (
+        <Weeks subjects={subjects} />
+      )}
+    </>
+  )
+}
+
+const FIRST = [
+  ["ما أجبت عنه في كل مادة", "صح وخطأ، من الامتحانات التي تسلّمها."],
+  ["ما تحلّه وحدك", "يظهر من أول امتحان تسلّمه."],
+  ["أين فتحت تلميحًا أو حلًّا", "تجده عند كل درس، ولا يُحسب ضعفًا."],
+]
+
+function Nothing() {
+  return (
+    <section data-nothing-yet aria-labelledby="first">
+      <h2 id="first" className="pl-t20">
+        ثلاثة أشياء تراها هنا لكل مادة
+      </h2>
+      <ul className="pl-first">
+        {FIRST.map(([name, words]) => (
+          <li key={name}>
+            <h3 className="app-strong">{name}</h3>
+            <p className="app-soft">{words}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="app-soft">
+        كل واحد منها منفصل عن الآخر، ولا نجمعها في رقم.
+      </p>
+    </section>
   )
 }

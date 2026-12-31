@@ -124,6 +124,16 @@ async def test_the_record_is_exactly_the_attempt(plus: Seat):
         "SECRET IDEA 3": (0, 1, 0),
         "SECRET IDEA 4": (0, 0, 1),
     }
+    # Each answered question by itself. The one left blank is no try.
+    tries = {one["idea"]: [(each["question_number"], each["outcome"]) for each in one["tries"]] for one in subject["ideas"]}
+    assert tries == {
+        "SECRET IDEA 1": [(1, "correct")],
+        "SECRET IDEA 2": [(2, "wrong")],
+        "SECRET IDEA 3": [(3, "wrong")],
+        "SECRET IDEA 4": [],
+    }
+    [first] = subject["ideas"][0]["tries"]
+    assert (first["attempt_id"], first["submitted_at"]) == (plus.attempt, exam["submitted_at"])
 
 
 async def test_the_event_alone_fills_the_record_too(plus: Seat, sessions: Sessions, db_session: AsyncSession):  # noqa: F811

@@ -563,6 +563,18 @@ export type LessonPlace = {
   unit_number: string | null
   unit_name: string | null
 }
+/** An idea the student met in exams, with each answered question on it. */
+export type IdeaRecord = Tally & {
+  idea: string
+  /** The first one first. A question left blank is none. */
+  tries: {
+    attempt_id: string
+    exam_title: string
+    question_number: number
+    submitted_at: string
+    outcome: "correct" | "wrong"
+  }[]
+}
 export type SubjectRecord = Tally & {
   subject: string
   grade: number
@@ -573,9 +585,13 @@ export type SubjectRecord = Tally & {
     score: number
     total_marks: number
   })[]
-  ideas: (Tally & { idea: string })[]
+  /** Questions whose exam names no idea for them. */
+  without_idea: number
+  ideas: IdeaRecord[]
   lessons: (Tally & {
     lesson: LessonPlace
+    /** By name, those its own exams asked about. */
+    ideas: string[]
     /** Questions where a hint or the solution was opened. */
     hints: number
     solutions: number

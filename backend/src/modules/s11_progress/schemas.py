@@ -40,8 +40,20 @@ class ExamOnRecord(Tally):
     total_marks: int
 
 
+class IdeaTry(BaseModel):
+    """One question that asked about the idea and was answered. In an exam it is always answered alone (D131)."""
+
+    attempt_id: uuid.UUID
+    exam_title: str
+    question_number: int
+    submitted_at: datetime
+    outcome: Literal["correct", "wrong"]
+
+
 class IdeaRecord(Tally):
     idea: str
+    tries: list[IdeaTry] = []
+    """In the order they were handed in. A question left blank is counted and is no try (D141)."""
 
 
 class LessonRecord(Tally):
@@ -51,6 +63,8 @@ class LessonRecord(Tally):
     hints: int = 0
     """Questions and examples where a hint was opened. No proof of weakness (D100)."""
     solutions: int = 0
+    ideas: list[str] = []
+    """The ideas its own exams asked about, as ``SubjectRecord.ideas`` names them. Not every idea of the lesson (D86)."""
 
 
 class SubjectRecord(Tally):
