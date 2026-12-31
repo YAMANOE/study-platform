@@ -5,7 +5,7 @@
 #   bash scripts/run-local.sh code | plan USERNAME [basic|plus|pro|none] | status | logs [SERVICE] | stop | reset [--yes]
 #
 # It has to work with macOS's own tools: bash 3.2 and BSD userland. So no arrays, no `timeout`, no `sed -i`, and every
-# variable in braces, because bash 3.2 can read the bytes of an Arabic letter after a name as part of the name.
+# variable in braces. It speaks English only: macOS Terminal shows Arabic letters reversed.
 
 # shellcheck disable=SC2016 # what stands in single quotes is for the containers' shell
 
@@ -42,27 +42,27 @@ need_docker() {
   export PATH
 
   if ! command -v docker >/dev/null 2>&1; then
-    die "المشكلة: برنامج Docker Desktop غير موجود على جهازك." \
-      "الحل: نزّله من هذا الرابط، واختر Mac with Apple chip:" \
+    die "PROBLEM: Docker Desktop is not installed on this computer." \
+      "FIX: download it from this link, and choose Mac with Apple chip:" \
       "  https://www.docker.com/products/docker-desktop/" \
-      "ثبّته، وافتحه مرة واحدة، ثم أعد نفس الأمر."
+      "Install it, open it once, then run the same command again."
   fi
 
   if ! docker info >/dev/null 2>&1; then
     if [ "$(uname -s)" = "Darwin" ] && open -a Docker >/dev/null 2>&1; then
-      step "Docker Desktop مغلق. فتحته لك، وأنتظر حتى يشتغل."
-      say "إذا ظهرت نافذة منه تطلب موافقة، فاقرأها وأجب عليها."
-      wait_for_docker || die "المشكلة: مرّت 3 دقائق ولم يشتغل Docker Desktop." \
-        "الحل: افتحه بنفسك، وانتظر حتى يكتب Engine running، ثم أعد نفس الأمر."
+      step "Docker Desktop was closed. I opened it, and I am waiting for it to start."
+      say "If it shows a window that asks for permission, read it and answer it."
+      wait_for_docker || die "PROBLEM: 3 minutes passed and Docker Desktop did not start." \
+        "FIX: open it yourself, wait until it says Engine running, then run the same command again."
     else
-      die "المشكلة: برنامج Docker موجود لكنه لا يعمل." \
-        "الحل: افتح Docker Desktop، وانتظر حتى يكتب Engine running، ثم أعد نفس الأمر."
+      die "PROBLEM: Docker is installed but it is not running." \
+        "FIX: open Docker Desktop, wait until it says Engine running, then run the same command again."
     fi
   fi
 
   if ! compose_is_new_enough; then
-    die "المشكلة: نسخة Docker عندك قديمة (نحتاج Docker Compose 2.24 أو أحدث)." \
-      "الحل: افتح Docker Desktop، ومن Settings ثم Software updates حدّثه، ثم أعد نفس الأمر."
+    die "PROBLEM: your Docker is too old (Docker Compose 2.24 or newer is needed)." \
+      "FIX: open Docker Desktop, update it from Settings, then Software updates, then run the same command again."
   fi
 }
 
@@ -181,7 +181,7 @@ secret() { LC_ALL=C od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 need_env() {
   umask 077
   if [ ! -f "${ENV_FILE}" ]; then
-    step "أول تشغيل: أصنع ملف الإعدادات .env بكلمات سر عشوائية. يبقى على جهازك فقط."
+    step "First run: making the settings file .env with random passwords. It stays on this computer only."
     cp "${ROOT}/.env.example" "${ENV_FILE}"
     MADE_ENV="yes"
   fi
@@ -200,8 +200,8 @@ need_env() {
 need_development() {
   case "$(env_value ENVIRONMENT)" in
     development | local) ;;
-    *) die "المشكلة: ملف .env ليس للتطوير (ENVIRONMENT ليست development)." \
-      "هذا الأمر للتشغيل على جهازك فقط، فتوقّفت ولم أغيّر شيئًا." ;;
+    *) die "PROBLEM: the .env file is not for development (ENVIRONMENT is not development)." \
+      "This command is only for running on your own computer, so it stopped and changed nothing." ;;
   esac
 }
 
@@ -216,8 +216,8 @@ env_or_blank() {
 find_data() {
   local place
   if [ -n "${DATA}" ]; then
-    [ -f "${DATA}/SHA256SUMS" ] || die "المشكلة: لا توجد ملفات الكتب في هذا المجلد: ${DATA}" \
-      "المفروض أن يكون فيه ملف SHA256SUMS وملفات أسماؤها local-data.part-000 وما بعدها."
+    [ -f "${DATA}/SHA256SUMS" ] || die "PROBLEM: the book files are not in this folder: ${DATA}" \
+      "It should hold a file SHA256SUMS and files named local-data.part-000 and so on."
     DATA="$(cd "${DATA}" && pwd -P)"
     return 0
   fi
@@ -232,10 +232,10 @@ find_data() {
 need_data() {
   find_data
   if [ -z "${DATA}" ]; then
-    die "المشكلة: لم أجد مجلد الكتب local-data." \
-      "الحل: ضعه بجانب مجلد المشروع أو داخله، أو اكتب مكانه هكذا:" \
+    die "PROBLEM: the books folder local-data was not found." \
+      "FIX: put it beside the project folder or inside it, or give its place like this:" \
       "  bash scripts/run-local.sh --data /path/to/local-data" \
-      "وإذا أردت التشغيل بدون كتب:" \
+      "To run without books:" \
       "  bash scripts/run-local.sh --no-data"
   fi
 }
@@ -245,15 +245,15 @@ wrong_sums() { (cd "${DATA}" && shasum -a 256 -c SHA256SUMS 2>/dev/null | awk '!
 
 check_data() {
   local sum name missing=""
-  step "أفحص ملفات الكتب في: ${DATA}"
+  step "Checking the book files in: ${DATA}"
   while read -r sum name; do
     if [ -n "${sum}" ] && [ ! -f "${DATA}/${name}" ]; then missing="${missing} ${name}"; fi
   done <"${DATA}/SHA256SUMS"
-  if [ -n "${missing}" ]; then die "المشكلة: ملفات ناقصة في مجلد الكتب:" " ${missing}" "الحل: انسخ المجلد كاملًا، ثم أعد نفس الأمر."; fi
+  if [ -n "${missing}" ]; then die "PROBLEM: files are missing from the books folder:" " ${missing}" "FIX: copy the whole folder, then run the same command again."; fi
   if ! wrong_sums; then
-    die "المشكلة: الملفات التي عندها كلمة FAILED فوق تلفت أثناء النسخ." "الحل: انسخها من جديد، ثم أعد نفس الأمر."
+    die "PROBLEM: the files marked FAILED above were damaged while they were copied." "FIX: copy them again, then run the same command again."
   fi
-  say "الملفات كاملة وسليمة."
+  say "The files are complete and correct."
 }
 
 data_parts() { awk '{ print $2 }' "${DATA}/SHA256SUMS" | (cd "${DATA}" && while read -r name; do cat "${name}" || exit 1; done); }
@@ -268,18 +268,18 @@ books_loaded() { dc exec -T api test -f "${MARK}" 2>/dev/null; }
 # load that was cut short is done again. The rows go in one transaction: all of them or none.
 load_books() {
   local api
-  step "أنقل الكتب والأسئلة إلى المنصة. هذا يحصل مرة واحدة فقط."
+  step "Moving the books and questions into the platform. This happens only once."
   api="$(dc ps -q api)"
   data_parts | docker exec -i "${api}" tar -xf - -C /data/library ||
-    die "المشكلة: لم يكتمل نقل صور الكتب." "الحل: تأكد أن على جهازك 5 جيجابايت فارغة، ثم أعد نفس الأمر."
+    die "PROBLEM: the book pictures were not all moved." "FIX: make sure this computer has 5 GB free, then run the same command again."
   if [ "$(count_books)" = "0" ]; then
     docker exec "${api}" cat /data/library/seed/platform.dump |
       in_db 'cat >/tmp/platform.dump && pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --data-only --single-transaction --exit-on-error /tmp/platform.dump; done=$?; rm -f /tmp/platform.dump; exit $done' ||
-      die "المشكلة: لم تدخل نصوص الكتب إلى قاعدة البيانات. لم يُكتب نصفها: إما كلها أو لا شيء." \
-        "السبب الأغلب: نسخة الكود أحدث من ملفات الكتب. اطلب ملفات كتب جديدة."
+      die "PROBLEM: the book texts did not go into the database. Nothing was half written: it is all of them or none." \
+        "FIX: most likely the code is newer than the book files. Ask for new book files."
   fi
   docker exec "${api}" sh -c "rm -rf /data/library/seed && date >${MARK}"
-  say "انتهى النقل."
+  say "The move is finished."
 }
 
 # start ----------------------------------------------------------------------------------------------------------------
@@ -315,18 +315,18 @@ start() {
   need_env
   need_ports
 
-  step "أبني المنصة. أول مرة تحتاج إنترنت وعدة دقائق، وبعدها أسرع."
-  dc build || die "المشكلة: لم يكتمل البناء. السبب مكتوب في آخر الأسطر فوق." \
-    "أكثر الأسباب: انقطاع الإنترنت، أو امتلاء القرص. أعد نفس الأمر." \
-    "إذا تكررت، فأرسل آخر 30 سطرًا إلى Claude."
+  step "Building the platform. The first time needs internet and several minutes. After that it is faster."
+  dc build || die "PROBLEM: the build did not finish. The reason is in the last lines above." \
+    "FIX: the usual reasons are lost internet or a full disk. Run the same command again." \
+    "If it happens again, send the last 30 lines to Claude."
 
-  step "أشغّل المنصة."
+  step "Starting the platform."
   if [ "${MADE_ENV}" = "yes" ] && [ "${had_volume}" = "yes" ]; then
-    renew_database_password || die "المشكلة: لم تشتغل قاعدة البيانات." "شغّل هذا وأرسل ما يظهر إلى Claude:" "  bash scripts/run-local.sh logs db"
+    renew_database_password || die "PROBLEM: the database did not start." "FIX: run this, and send what it shows to Claude:" "  bash scripts/run-local.sh logs db"
   fi
   if ! dc up -d || ! wait_until_it_answers; then
     dc ps -a || true
-    die "المشكلة: لم تشتغل المنصة كاملة." "شغّل هذا وأرسل ما يظهر إلى Claude:" "  bash scripts/run-local.sh logs"
+    die "PROBLEM: the platform did not start completely." "FIX: run this, and send what it shows to Claude:" "  bash scripts/run-local.sh logs"
   fi
 
   if [ "${WITH_DATA}" = "yes" ] && ! books_loaded; then
@@ -347,28 +347,28 @@ welcome() {
     "API docs:                     ${API}/docs" \
     "Sign-up code:                 bash scripts/run-local.sh code" \
     "" \
-    "المنصة تعمل الآن على جهازك." \
+    "The platform is running on your computer now." \
     "" \
-    "افتح الموقع في المتصفح:" \
+    "Open the site in the browser:" \
     "  ${SITE}" \
-    "صفحة الـ API (كل الطلبات بين الواجهة والخلفية):" \
+    "The API page (every request between the site and the backend):" \
     "  ${API}/docs" \
     "" \
-    "لإنشاء حساب:" \
-    "  1. افتح الموقع واضغط «إنشاء حساب»." \
-    "  2. اكتب بياناتك. رقم الهاتف لن تصله أي رسالة." \
-    "  3. عندما يطلب الموقع الرمز، اكتب هنا في Terminal:" \
+    "To make an account:" \
+    "  1. Open the site and press the sign-up button (the page is ${SITE}/signup)." \
+    "  2. Write your details. No message is sent to the phone number." \
+    "  3. When the site asks for the code, write here in Terminal:" \
     "       bash scripts/run-local.sh code" \
-    "     سيظهر الرمز. انسخه إلى الموقع." \
+    "     The code appears. Copy it to the site." \
     "" \
-    "درسان مفتوحان لأي حساب:" \
+    "Two lessons are open to any account:" \
     "  ${SITE}/book/MT12_SE1/103" \
     "  ${SITE}/book/MT11_SE1/148" \
-    "لفتح كل الصفحات: وافق أولًا في ${SITE}/plan/consent" \
-    "ثم اكتب، مع اسم المستخدم الذي اخترته:" \
+    "To open all pages: first give consent at ${SITE}/plan/consent" \
+    "Then write, with the username you chose:" \
     "       bash scripts/run-local.sh plan USERNAME" \
     "" \
-    "للإيقاف:" \
+    "To stop:" \
     "       bash scripts/run-local.sh stop"
 }
 
@@ -377,7 +377,7 @@ welcome() {
 need_running() {
   need_docker
   env_or_blank
-  if ! is_running api || ! is_running db; then die "المنصة لا تعمل الآن." "شغّلها أولًا:" "  bash scripts/run-local.sh"; fi
+  if ! is_running api || ! is_running db; then die "The platform is not running now." "Start it first:" "  bash scripts/run-local.sh"; fi
 }
 
 last_code() {
@@ -399,33 +399,33 @@ code() {
   need_development
   found="$(last_code)"
   if [ -z "${found}" ]; then
-    die "لا يوجد رمز بعد." "اطلب الرمز من الموقع أولًا (الخطوة 1 من إنشاء الحساب)، ثم أعد هذا الأمر."
+    die "There is no code yet." "Ask for the code on the site first (step 1 of making an account), then run this command again."
   fi
   read -r number where minutes <<EOF
 ${found}
 EOF
-  say "" "آخر رمز:" "" "    ${number}" "" "أُرسل إلى: ${where}" "قبل: ${minutes} دقيقة. الرمز يعمل 10 دقائق."
+  say "" "The last code:" "" "    ${number}" "" "Sent to: ${where}" "Sent ${minutes} minutes ago. A code works for 10 minutes."
 }
 
 plan() {
   local username="$1" wanted="${2:-pro}"
   case "${username}" in
-    '' | -*) die "اكتب اسم المستخدم الذي اخترته في الموقع، هكذا:" "  bash scripts/run-local.sh plan USERNAME" ;;
+    '' | -*) die "Write the username you chose on the site, like this:" "  bash scripts/run-local.sh plan USERNAME" ;;
   esac
   case "${wanted}" in
     basic | plus | pro | none) ;;
-    *) die "الباقة واحدة من: basic أو plus أو pro، أو none لإلغائها." ;;
+    *) die "The plan is one of: basic, plus or pro, or none to end it." ;;
   esac
   need_running
   need_development
   dc exec -T api python -m scripts.create_first_superuser >/dev/null 2>&1 ||
-    die "المشكلة: لم أستطع صنع حساب الموظف المحلي الذي يعطي الباقة." "أعد التشغيل ثم جرّب مرة ثانية:" "  bash scripts/run-local.sh"
+    die "PROBLEM: the local staff account that grants the plan could not be made." "FIX: start the platform again, then try once more:" "  bash scripts/run-local.sh"
   if ! dc exec -T -e LOG_LEVEL=ERROR api python -m scripts.grant_plan "${username}" "${wanted}" --by "$(env_value ADMIN_USERNAME)" --days 365; then
-    die "لم تتغير الباقة. السبب مكتوب في السطر فوق." \
-      "No student is called: اسم المستخدم غير صحيح." \
-      "Refused: عنده باقة الآن. ألغها أولًا:" "  bash scripts/run-local.sh plan ${username} none"
+    die "The plan did not change. The reason is in the line above." \
+      "No student is called: the username is wrong." \
+      "Refused: the student has a plan now. End it first:" "  bash scripts/run-local.sh plan ${username} none"
   fi
-  say "" "تم. إذا بقيت الصفحات مقفلة، فالموافقة ناقصة. افتح:" "  ${SITE}/plan/consent"
+  say "" "Done. If the pages are still locked, the consent is missing. Open:" "  ${SITE}/plan/consent"
 }
 
 status() {
@@ -433,10 +433,10 @@ status() {
   env_or_blank
   dc ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
   say ""
-  if answers "${SITE}/"; then say "الموقع يعمل: ${SITE}"; else say "الموقع لا يعمل."; fi
-  if answers "${API}/ready"; then say "الخلفية (backend) تعمل: ${API}/docs"; else say "الخلفية (backend) لا تعمل."; fi
+  if answers "${SITE}/"; then say "The site is running: ${SITE}"; else say "The site is not running."; fi
+  if answers "${API}/ready"; then say "The backend is running: ${API}/docs"; else say "The backend is not running."; fi
   if is_running api; then
-    if books_loaded; then say "الكتب موجودة."; else say "الكتب غير موجودة."; fi
+    if books_loaded; then say "The books are loaded."; else say "The books are not loaded."; fi
   fi
 }
 
@@ -450,7 +450,7 @@ stop() {
   need_docker
   env_or_blank
   dc down
-  say "" "توقفت المنصة. حساباتك والكتب محفوظة." "للتشغيل من جديد:" "  bash scripts/run-local.sh"
+  say "" "The platform is stopped. Your accounts and the books are kept." "To start again:" "  bash scripts/run-local.sh"
 }
 
 reset() {
@@ -458,32 +458,32 @@ reset() {
   need_docker
   env_or_blank
   if [ "${YES}" != "yes" ]; then
-    say "سأحذف من جهازك: الحسابات التي صنعتها هنا، ونسخة الكتب داخل Docker، وبرامج هذه المنصة." \
-      "لن ألمس أي مشروع آخر، ولا مجلد local-data، ولا الكود." \
-      "لا يمكن التراجع عن هذا."
-    printf '%s' "اكتب yes للحذف، أو اضغط Enter للإلغاء: "
+    say "This deletes from your computer: the accounts you made here, the copy of the books inside Docker, and the programs of this platform." \
+      "It does not touch any other project, the local-data folder, or the code." \
+      "This cannot be undone."
+    printf '%s' "Type yes to delete, or press Enter to cancel: "
     read -r answer || true
     if [ "${answer}" != "yes" ]; then
-      say "" "لم أحذف شيئًا."
+      say "" "Nothing was deleted."
       return 0
     fi
   fi
   dc down --volumes --remove-orphans
   docker image rm study-platform-backend study-platform-web >/dev/null 2>&1 || true
-  say "" "تم الحذف. للبدء من جديد:" "  bash scripts/run-local.sh"
+  say "" "Deleted. To begin again:" "  bash scripts/run-local.sh"
 }
 
 usage() {
-  say "الأوامر:" \
-    "  bash scripts/run-local.sh                      تشغيل المنصة" \
-    "  bash scripts/run-local.sh --data FOLDER        تشغيل، ومجلد الكتب في مكان آخر" \
+  say "Commands:" \
+    "  bash scripts/run-local.sh                      start the platform" \
+    "  bash scripts/run-local.sh --data FOLDER        start, with the books folder in another place" \
     "  bash scripts/run-local.sh demo                 ready students to log in with (username and password are printed)" \
-    "  bash scripts/run-local.sh code                 آخر رمز لإنشاء الحساب" \
-    "  bash scripts/run-local.sh plan USERNAME        فتح كل الصفحات لحساب" \
-    "  bash scripts/run-local.sh status               ما الذي يعمل الآن" \
-    "  bash scripts/run-local.sh logs                 سجل ما حدث (logs)" \
-    "  bash scripts/run-local.sh stop                 إيقاف بدون حذف" \
-    "  bash scripts/run-local.sh reset                حذف الحسابات ونسخة الكتب من Docker"
+    "  bash scripts/run-local.sh code                 the last code for making an account" \
+    "  bash scripts/run-local.sh plan USERNAME        open all pages for an account" \
+    "  bash scripts/run-local.sh status               what is running now" \
+    "  bash scripts/run-local.sh logs                 the record of what happened (logs)" \
+    "  bash scripts/run-local.sh stop                 stop, and delete nothing" \
+    "  bash scripts/run-local.sh reset                delete the accounts and the copy of the books from Docker"
 }
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -506,14 +506,14 @@ case "${COMMAND}" in
     while [ "$#" -gt 0 ]; do
       case "${COMMAND} $1" in
         "start --data")
-          [ "$#" -ge 2 ] || die "اكتب مكان المجلد بعد --data"
+          [ "$#" -ge 2 ] || die "Write the place of the folder after --data"
           DATA="$2"
           shift
           ;;
         "start --data="*) DATA="${1#--data=}" ;;
         "start --no-data") WITH_DATA="no" ;;
         "reset --yes") YES="yes" ;;
-        *) die "لا أعرف هذا الخيار: $1" "لرؤية الأوامر:" "  bash scripts/run-local.sh help" ;;
+        *) die "This option is not known: $1" "To see the commands:" "  bash scripts/run-local.sh help" ;;
       esac
       shift
     done
