@@ -14,6 +14,11 @@ export const ICONS = {
   pen: "M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500",
   flag: "M7 21V4M7 5h11l-2.500 4 2.500 4H7",
   leaf: "M6 3.500h12v17H6zM9.500 8h5M9.500 12h5M9.500 16h5",
+  exam: "M7 4h10v16H7zM10 9h4M10 13h4",
+  notebook: "M6 4h12v16H6zM10 4v16",
+  ready: "M4 20h16M6 20v-5M12 20V10M18 20V5",
+  tick: "M5 12.500l4.500 4.500L19 7",
+  previous: "M9.500 6l6 6-6 6",
   larger: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4.500 4.500M11 8v6M8 11h6",
 }
 

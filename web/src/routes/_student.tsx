@@ -5,6 +5,7 @@ import {
   Outlet,
   redirect,
   useMatch,
+  useMatches,
   useNavigate,
 } from "@tanstack/react-router"
 import { lazy, Suspense, useEffect } from "react"
@@ -68,6 +69,7 @@ function StudentShell() {
     from: "/_student/book/$bookId/",
     shouldThrow: false,
   })
+  const place = calmPlace(useMatches().at(-1)?.routeId)
   const logoutMutation = useMutation({
     mutationFn: logout,
     onSuccess: () => forgetStudent(queryClient),
@@ -94,11 +96,11 @@ function StudentShell() {
     logoutMutation.isError &&
     `ما زلت داخل حسابك. ${apiErrorMessage(logoutMutation.error)}`
 
-  if (page || index)
+  if (page || index || place)
     return (
       <AppFrame
         name={me.name}
-        current="/subjects"
+        current={place ?? "/subjects"}
         menu={
           <>
             {ACCOUNT.map(({ to, label }) => (
@@ -162,6 +164,16 @@ function StudentShell() {
       <TabBar />
     </Sky>
   )
+}
+
+/** The tab of a screen of «خطتي» or «تقدّمي», both in the calm frame. */
+function calmPlace(route = "") {
+  if (route.startsWith("/_student/progress")) return "/progress"
+  return ["/_student/", "/_student/week", "/_student/left/$bookId"].includes(
+    route,
+  )
+    ? "/"
+    : undefined
 }
 
 /**

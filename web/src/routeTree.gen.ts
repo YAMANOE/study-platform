@@ -21,6 +21,7 @@ import { Route as StudentPlanRouteImport } from './routes/_student/plan'
 import { Route as StudentProgressRouteImport } from './routes/_student/progress'
 import { Route as StudentRecoveryCodeRouteImport } from './routes/_student/recovery-code'
 import { Route as StudentSubjectsRouteImport } from './routes/_student/subjects'
+import { Route as StudentWeekRouteImport } from './routes/_student/week'
 import { Route as ConsentWithdrawRouteImport } from './routes/consent_.withdraw'
 import { Route as DevMathlabRouteImport } from './routes/dev.mathlab'
 import { Route as ExamAttemptIdRouteImport } from './routes/exam.$attemptId'
@@ -32,11 +33,13 @@ import { Route as SignupCodeRouteImport } from './routes/signup.code'
 import { Route as SignupVerifyRouteImport } from './routes/signup.verify'
 import { Route as SoonDoorRouteImport } from './routes/soon.$door'
 import { Route as StudentExamsExamIdRouteImport } from './routes/_student/exams_.$examId'
+import { Route as StudentLeftBookIdRouteImport } from './routes/_student/left.$bookId'
 import { Route as StudentPlanConsentRouteImport } from './routes/_student/plan_.consent'
 import { Route as StudentProgressMistakesRouteImport } from './routes/_student/progress_.mistakes'
 import { Route as StudentResultAttemptIdRouteImport } from './routes/_student/result.$attemptId'
 import { Route as StudentBookBookIdIndexRouteImport } from './routes/_student/book.$bookId.index'
 import { Route as StudentBookBookIdPageRouteImport } from './routes/_student/book.$bookId.$page'
+import { Route as StudentProgressGradeTitleRouteImport } from './routes/_student/progress_.$grade.$title'
 import { Route as StudentProgressMistakesCardIdRouteImport } from './routes/_student/progress_.mistakes_.$cardId'
 import { Route as StudentSubjectsGradeTitleRouteImport } from './routes/_student/subjects_.$grade.$title'
 import { Route as StudentBookBookIdLessonFirstRouteImport } from './routes/_student/book.$bookId.lesson.$first'
@@ -100,6 +103,11 @@ const StudentSubjectsRoute = StudentSubjectsRouteImport.update({
   path: '/subjects',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentWeekRoute = StudentWeekRouteImport.update({
+  id: '/week',
+  path: '/week',
+  getParentRoute: () => StudentRoute,
+} as any)
 const ConsentWithdrawRoute = ConsentWithdrawRouteImport.update({
   id: '/consent_/withdraw',
   path: '/consent/withdraw',
@@ -155,6 +163,11 @@ const StudentExamsExamIdRoute = StudentExamsExamIdRouteImport.update({
   path: '/exams/$examId',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentLeftBookIdRoute = StudentLeftBookIdRouteImport.update({
+  id: '/left/$bookId',
+  path: '/left/$bookId',
+  getParentRoute: () => StudentRoute,
+} as any)
 const StudentPlanConsentRoute = StudentPlanConsentRouteImport.update({
   id: '/plan_/consent',
   path: '/plan/consent',
@@ -180,6 +193,12 @@ const StudentBookBookIdPageRoute = StudentBookBookIdPageRouteImport.update({
   path: '/book/$bookId/$page',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentProgressGradeTitleRoute =
+  StudentProgressGradeTitleRouteImport.update({
+    id: '/progress_/$grade/$title',
+    path: '/progress/$grade/$title',
+    getParentRoute: () => StudentRoute,
+  } as any)
 const StudentProgressMistakesCardIdRoute =
   StudentProgressMistakesCardIdRouteImport.update({
     id: '/progress_/mistakes_/$cardId',
@@ -211,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/progress': typeof StudentProgressRoute
   '/recovery-code': typeof StudentRecoveryCodeRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/week': typeof StudentWeekRoute
   '/consent/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
   '/exam/$attemptId': typeof ExamAttemptIdRoute
@@ -222,10 +242,12 @@ export interface FileRoutesByFullPath {
   '/soon/$door': typeof SoonDoorRoute
   '/signup/': typeof SignupIndexRoute
   '/exams/$examId': typeof StudentExamsExamIdRoute
+  '/left/$bookId': typeof StudentLeftBookIdRoute
   '/plan/consent': typeof StudentPlanConsentRoute
   '/progress/mistakes': typeof StudentProgressMistakesRoute
   '/result/$attemptId': typeof StudentResultAttemptIdRoute
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
+  '/progress/$grade/$title': typeof StudentProgressGradeTitleRoute
   '/progress/mistakes/$cardId': typeof StudentProgressMistakesCardIdRoute
   '/subjects/$grade/$title': typeof StudentSubjectsGradeTitleRoute
   '/book/$bookId/': typeof StudentBookBookIdIndexRoute
@@ -241,6 +263,7 @@ export interface FileRoutesByTo {
   '/progress': typeof StudentProgressRoute
   '/recovery-code': typeof StudentRecoveryCodeRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/week': typeof StudentWeekRoute
   '/consent/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
   '/exam/$attemptId': typeof ExamAttemptIdRoute
@@ -253,10 +276,12 @@ export interface FileRoutesByTo {
   '/': typeof StudentIndexRoute
   '/signup': typeof SignupIndexRoute
   '/exams/$examId': typeof StudentExamsExamIdRoute
+  '/left/$bookId': typeof StudentLeftBookIdRoute
   '/plan/consent': typeof StudentPlanConsentRoute
   '/progress/mistakes': typeof StudentProgressMistakesRoute
   '/result/$attemptId': typeof StudentResultAttemptIdRoute
   '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
+  '/progress/$grade/$title': typeof StudentProgressGradeTitleRoute
   '/progress/mistakes/$cardId': typeof StudentProgressMistakesCardIdRoute
   '/subjects/$grade/$title': typeof StudentSubjectsGradeTitleRoute
   '/book/$bookId': typeof StudentBookBookIdIndexRoute
@@ -275,6 +300,7 @@ export interface FileRoutesById {
   '/_student/progress': typeof StudentProgressRoute
   '/_student/recovery-code': typeof StudentRecoveryCodeRoute
   '/_student/subjects': typeof StudentSubjectsRoute
+  '/_student/week': typeof StudentWeekRoute
   '/consent_/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
   '/exam/$attemptId': typeof ExamAttemptIdRoute
@@ -287,10 +313,12 @@ export interface FileRoutesById {
   '/_student/': typeof StudentIndexRoute
   '/signup/': typeof SignupIndexRoute
   '/_student/exams_/$examId': typeof StudentExamsExamIdRoute
+  '/_student/left/$bookId': typeof StudentLeftBookIdRoute
   '/_student/plan_/consent': typeof StudentPlanConsentRoute
   '/_student/progress_/mistakes': typeof StudentProgressMistakesRoute
   '/_student/result/$attemptId': typeof StudentResultAttemptIdRoute
   '/_student/book/$bookId/$page': typeof StudentBookBookIdPageRoute
+  '/_student/progress_/$grade/$title': typeof StudentProgressGradeTitleRoute
   '/_student/progress_/mistakes_/$cardId': typeof StudentProgressMistakesCardIdRoute
   '/_student/subjects_/$grade/$title': typeof StudentSubjectsGradeTitleRoute
   '/_student/book/$bookId/': typeof StudentBookBookIdIndexRoute
@@ -310,6 +338,7 @@ export interface FileRouteTypes {
     | '/progress'
     | '/recovery-code'
     | '/subjects'
+    | '/week'
     | '/consent/withdraw'
     | '/dev/mathlab'
     | '/exam/$attemptId'
@@ -321,10 +350,12 @@ export interface FileRouteTypes {
     | '/soon/$door'
     | '/signup/'
     | '/exams/$examId'
+    | '/left/$bookId'
     | '/plan/consent'
     | '/progress/mistakes'
     | '/result/$attemptId'
     | '/book/$bookId/$page'
+    | '/progress/$grade/$title'
     | '/progress/mistakes/$cardId'
     | '/subjects/$grade/$title'
     | '/book/$bookId/'
@@ -340,6 +371,7 @@ export interface FileRouteTypes {
     | '/progress'
     | '/recovery-code'
     | '/subjects'
+    | '/week'
     | '/consent/withdraw'
     | '/dev/mathlab'
     | '/exam/$attemptId'
@@ -352,10 +384,12 @@ export interface FileRouteTypes {
     | '/'
     | '/signup'
     | '/exams/$examId'
+    | '/left/$bookId'
     | '/plan/consent'
     | '/progress/mistakes'
     | '/result/$attemptId'
     | '/book/$bookId/$page'
+    | '/progress/$grade/$title'
     | '/progress/mistakes/$cardId'
     | '/subjects/$grade/$title'
     | '/book/$bookId'
@@ -373,6 +407,7 @@ export interface FileRouteTypes {
     | '/_student/progress'
     | '/_student/recovery-code'
     | '/_student/subjects'
+    | '/_student/week'
     | '/consent_/withdraw'
     | '/dev/mathlab'
     | '/exam/$attemptId'
@@ -385,10 +420,12 @@ export interface FileRouteTypes {
     | '/_student/'
     | '/signup/'
     | '/_student/exams_/$examId'
+    | '/_student/left/$bookId'
     | '/_student/plan_/consent'
     | '/_student/progress_/mistakes'
     | '/_student/result/$attemptId'
     | '/_student/book/$bookId/$page'
+    | '/_student/progress_/$grade/$title'
     | '/_student/progress_/mistakes_/$cardId'
     | '/_student/subjects_/$grade/$title'
     | '/_student/book/$bookId/'
@@ -495,6 +532,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentSubjectsRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/week': {
+      id: '/_student/week'
+      path: '/week'
+      fullPath: '/week'
+      preLoaderRoute: typeof StudentWeekRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/consent_/withdraw': {
       id: '/consent_/withdraw'
       path: '/consent/withdraw'
@@ -572,6 +616,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentExamsExamIdRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/left/$bookId': {
+      id: '/_student/left/$bookId'
+      path: '/left/$bookId'
+      fullPath: '/left/$bookId'
+      preLoaderRoute: typeof StudentLeftBookIdRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/_student/plan_/consent': {
       id: '/_student/plan_/consent'
       path: '/plan/consent'
@@ -607,6 +658,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentBookBookIdPageRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/progress_/$grade/$title': {
+      id: '/_student/progress_/$grade/$title'
+      path: '/progress/$grade/$title'
+      fullPath: '/progress/$grade/$title'
+      preLoaderRoute: typeof StudentProgressGradeTitleRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/_student/progress_/mistakes_/$cardId': {
       id: '/_student/progress_/mistakes_/$cardId'
       path: '/progress/mistakes/$cardId'
@@ -638,12 +696,15 @@ interface StudentRouteChildren {
   StudentProgressRoute: typeof StudentProgressRoute
   StudentRecoveryCodeRoute: typeof StudentRecoveryCodeRoute
   StudentSubjectsRoute: typeof StudentSubjectsRoute
+  StudentWeekRoute: typeof StudentWeekRoute
   StudentIndexRoute: typeof StudentIndexRoute
   StudentExamsExamIdRoute: typeof StudentExamsExamIdRoute
+  StudentLeftBookIdRoute: typeof StudentLeftBookIdRoute
   StudentPlanConsentRoute: typeof StudentPlanConsentRoute
   StudentProgressMistakesRoute: typeof StudentProgressMistakesRoute
   StudentResultAttemptIdRoute: typeof StudentResultAttemptIdRoute
   StudentBookBookIdPageRoute: typeof StudentBookBookIdPageRoute
+  StudentProgressGradeTitleRoute: typeof StudentProgressGradeTitleRoute
   StudentProgressMistakesCardIdRoute: typeof StudentProgressMistakesCardIdRoute
   StudentSubjectsGradeTitleRoute: typeof StudentSubjectsGradeTitleRoute
   StudentBookBookIdIndexRoute: typeof StudentBookBookIdIndexRoute
@@ -657,12 +718,15 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentProgressRoute: StudentProgressRoute,
   StudentRecoveryCodeRoute: StudentRecoveryCodeRoute,
   StudentSubjectsRoute: StudentSubjectsRoute,
+  StudentWeekRoute: StudentWeekRoute,
   StudentIndexRoute: StudentIndexRoute,
   StudentExamsExamIdRoute: StudentExamsExamIdRoute,
+  StudentLeftBookIdRoute: StudentLeftBookIdRoute,
   StudentPlanConsentRoute: StudentPlanConsentRoute,
   StudentProgressMistakesRoute: StudentProgressMistakesRoute,
   StudentResultAttemptIdRoute: StudentResultAttemptIdRoute,
   StudentBookBookIdPageRoute: StudentBookBookIdPageRoute,
+  StudentProgressGradeTitleRoute: StudentProgressGradeTitleRoute,
   StudentProgressMistakesCardIdRoute: StudentProgressMistakesCardIdRoute,
   StudentSubjectsGradeTitleRoute: StudentSubjectsGradeTitleRoute,
   StudentBookBookIdIndexRoute: StudentBookBookIdIndexRoute,

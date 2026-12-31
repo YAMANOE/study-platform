@@ -25,7 +25,8 @@ bun run dev      # http://localhost:5173 ويحوّل /api إلى http://localho
 «موادي» في `subjects.tsx`، والمادة بفهرس كل كتاب على `/subjects/$grade/$title`، وختام الدرس على `/book/$bookId/lesson/$first` حيث `$first` أول صفحة من الدرس.
 صورة الصفحة تُطلب بالعرض الذي تتّسع له الشاشة (`usePageImage` في `src/components/book/page-image.tsx`)، واختبارها مع حدّ الطلبات في `tests/page-images.spec.ts`.
 الحفظ وقواعد التعارض في `src/lib/practice.ts`، وMathLab نفسها في `src/components/mathlab`.
-«تقدّمي» على `/progress` و«دفتر أخطائي» على `/progress/mistakes`، ومنطقهما في `src/lib/progress.ts`، وعقدهما في `docs/api-progress.md`.
+«تقدّمي» على `/progress`، ومادة واحدة على `/progress/{الصف}/{المادة}`، و«دفتر أخطائي» على `/progress/mistakes`، ومنطقها في `src/lib/progress.ts`، وعقدها في `docs/api-progress.md`.
+«خطتي» على `/` و`/week`، وما تركه الطالب في كتاب على `/left/{الكتاب}`. لا يوجد ما يصنع خطة بعد، فتقول الشاشة ذلك وتبدأ من المكان المحفوظ. شكل هذه الشاشات في `src/styles/plan.css`.
 الامتحان على `/exam/$attemptId` خارج إطار باقي الصفحات عن قصد، ومنطقه في `src/lib/exam.ts` وشاشاته في `src/components/exam`، وعقده في `docs/api-exams.md`. اختباره `tests/exams.spec.ts` يوقف ساعة الخادم وساعة الصفحة ويحرّكهما، فلا ينتظر دقائق حقيقية.
 اختباراتها على كتاب مصنوع في `tests/synthetic-book.mjs`، ومواضع فتح صفحاته في `tests/synthetic-layouts.json` يكتبها `tests/make-layouts.py` بحساب الخادم نفسه: شغّله بعد تغيير صفحة منه. و`tests/whole-book.spec.ts` لما تجلبه الكتب الكاملة: الخرائط والجداول وخيارات الرسوم واختبار العمودين والملاحق. و`tests/book-mathlab.spec.ts` يعمل على نسخة تُبنى بـ`--mode double`، تحلّ فيها `tests/sheet-double.tsx` محل MathLab وتعرض ما وصلها.
 لتشغيل اختبارين معًا أعطِ كلًّا منهما `WEB_PORT` و`STUB_PORT` و`TEST_DIST` و`TEST_MODE` خاصة به. لا تضع صفحة أو نصًا من كتاب حقيقي في المستودع.

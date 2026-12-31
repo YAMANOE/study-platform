@@ -124,6 +124,16 @@ async def test_the_record_is_exactly_the_attempt(plus: Seat):
         "SECRET IDEA 3": (0, 1, 0),
         "SECRET IDEA 4": (0, 0, 1),
     }
+    # Each answered question by itself. The one left blank is no try.
+    tries = {one["idea"]: [(each["question_number"], each["outcome"]) for each in one["tries"]] for one in subject["ideas"]}
+    assert tries == {
+        "SECRET IDEA 1": [(1, "correct")],
+        "SECRET IDEA 2": [(2, "wrong")],
+        "SECRET IDEA 3": [(3, "wrong")],
+        "SECRET IDEA 4": [],
+    }
+    [first] = subject["ideas"][0]["tries"]
+    assert (first["attempt_id"], first["submitted_at"]) == (plus.attempt, exam["submitted_at"])
 
 
 async def test_the_event_alone_fills_the_record_too(plus: Seat, sessions: Sessions, db_session: AsyncSession):  # noqa: F811
@@ -240,6 +250,7 @@ async def test_help_and_exams_of_a_lesson_stand_under_it(
         "hints": 1,
         "solutions": 1,
     }
+    assert lesson["ideas"] == [one["idea"] for one in subject["ideas"]]
     listed = (await get(plus, "mistakes", book=BOOK, first_page=10)).json()
     assert len(listed["mistakes"]) == 2
     assert listed["mistakes"][0]["lesson"]["unit_name"] == "وحدة"

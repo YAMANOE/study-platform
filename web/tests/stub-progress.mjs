@@ -67,11 +67,28 @@ function record(done) {
         ideas: ideas.map((idea) => ({
           idea,
           ...tally(answers.filter((one) => one.idea === idea)),
+          tries: own.flatMap(({ id, exam, result }) =>
+            result.questions.flatMap((one, index) =>
+              one.idea === idea && one.outcome !== "blank"
+                ? [
+                    {
+                      attempt_id: id,
+                      exam_title: exam.title,
+                      question_number: index + 1,
+                      submitted_at: result.receipt.submitted_at,
+                      outcome: one.outcome,
+                    },
+                  ]
+                : [],
+            ),
+          ),
         })),
         lessons: own.flatMap(({ exam, result }) => {
           const lesson = place(exam.lesson)
           const counts = tally(result.questions)
-          return lesson ? [{ lesson, ...counts, hints: 0, solutions: 0 }] : []
+          const met = [...new Set(result.questions.map(({ idea }) => idea))]
+          const help = { hints: 0, solutions: 0 }
+          return lesson ? [{ lesson, ...counts, ...help, ideas: met }] : []
         }),
       }
     }),

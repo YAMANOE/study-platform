@@ -24,13 +24,15 @@ All paths start with `/api/v1`. A signed-in student session is required, and eve
 {"subjects": [{
   "subject": "الرياضيات", "grade": 12, "correct": 1, "wrong": 3, "blank": 1, "without_idea": 1,
   "exams": [{"attempt_id": "…", "exam_id": "…", "title": "…", "kind": "lesson", "scope": "…", "submitted_at": "…", "score": 1, "total_marks": 5, "correct": 1, "wrong": 3, "blank": 1}],
-  "ideas": [{"idea": "جمع عددين", "correct": 1, "wrong": 1, "blank": 0}],
-  "lessons": [{"lesson": {"book_id": "…", "first_page": 10, "lesson_number": "2", "lesson_name": "…", "unit_number": "1", "unit_name": "…"}, "correct": 1, "wrong": 3, "blank": 1, "hints": 0, "solutions": 0}]
+  "ideas": [{"idea": "جمع عددين", "correct": 1, "wrong": 1, "blank": 0, "tries": [{"attempt_id": "…", "exam_title": "…", "question_number": 2, "submitted_at": "…", "outcome": "correct"}]}],
+  "lessons": [{"lesson": {"book_id": "…", "first_page": 10, "lesson_number": "2", "lesson_name": "…", "unit_number": "1", "unit_name": "…"}, "correct": 1, "wrong": 3, "blank": 1, "hints": 0, "solutions": 0, "ideas": ["جمع عددين"]}]
 }]}
 ```
 
 - Counts of what happened. It says nothing about mastery and carries no percentage (D142).
 - An idea is the name the exam's question carries, within a subject and a grade. A question that names none is counted in `without_idea` and under no idea.
+- `tries` has each answered question on the idea, in the order they were handed in. A question left blank is counted and is no try. An exam has no help, so a right one was solved alone; the web counts an idea in «حلّيتها وحدك» from its first right try, and calls nothing mastered.
+- `ideas` of a lesson names the ideas its own exams asked about. It is not every idea of the lesson: nothing gives those yet (D86).
 - `lessons` has the answers of the lesson's own exams, and how many activities the student opened a hint or a solution on. A question of a unit exam names no lesson, so it is under none.
 - No subject at all when nothing was done.
 
@@ -75,10 +77,11 @@ With `book` and `first_page`, the exams of one lesson. For each idea the student
 
 | Address | For |
 |---|---|
-| `/progress` | «تقدّمي»: the record, and the way to the notebook |
-| `/progress/mistakes` | «دفتر أخطائي». The filter is in the address |
+| `/progress` | «تقدّمي»: the subjects, the ideas solved alone week by week, the last marks, and the way to the notebook |
+| `/progress/{grade}/{subject}` | one subject, lesson by lesson: its ideas, each with its tries |
+| `/progress/mistakes` | «دفتر أخطائي». The filter is in the address, and without a `state` it is `active` |
 | `/progress/mistakes/{id}` | the question, its solution, the student's note, the lesson in the book, the exam's result |
 
 ## 7. Not built
 
-«تدرّب عليها» and «راجع معي» (need new questions on an idea), the filter by kind of mistake and the explanation of a cause (need reviewed steps), «جاهزيتي للامتحان» on screen and «من وين أبدأ؟» (need a method, the ideas of a scope and the plan), foundations (D10 to D13), the three indicators of D87 beyond exam evidence, periodic review and the planner (file 16).
+«تدرّب عليها» and «راجع معي» (need new questions on an idea), the filter by kind of mistake and the explanation of a cause (need reviewed steps), «جاهزيتي للامتحان» on screen and «من وين أبدأ؟» (need a method, the ideas of a scope and the plan), foundations (D10 to D13), the school's place and the learning outside it (D87: nothing records either, and the screens leave them out), periodic review and the planner (file 16).

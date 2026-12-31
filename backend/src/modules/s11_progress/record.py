@@ -19,7 +19,7 @@ from ..s09_exams.service import list_exams
 from .constants import EVIDENCE_RECORDED
 from .ledger import LEDGER
 from .models import Evidence, ExamRecord, HelpRecord
-from .schemas import ExamOnRecord, IdeaRecord, LessonPlace, LessonRecord, ProgressRecord, SubjectRecord, Tally
+from .schemas import ExamOnRecord, IdeaRecord, IdeaTry, LessonPlace, LessonRecord, ProgressRecord, SubjectRecord, Tally
 
 # --- keeping ------------------------------------------------------------------------------------------------------
 
@@ -165,9 +165,22 @@ async def read_record(db: AsyncSession, student_id: uuid.UUID) -> ProgressRecord
                 ideas[key] = IdeaRecord(idea=answer.idea)
                 subject.ideas.append(ideas[key])
             count(ideas[key], answer.outcome)
+            if answer.outcome != "blank":
+                ideas[key].tries.append(
+                    IdeaTry(
+                        attempt_id=exam.attempt_id,
+                        exam_title=exam.title,
+                        question_number=answer.position,
+                        submitted_at=exam.submitted_at,
+                        outcome=answer.outcome,
+                    )
+                )
         place = await lessons.starting_on(exam.lesson_book_id, exam.lesson_first_page)
         if place is not None:
-            count(lesson_of(subject, place), answer.outcome)
+            lesson = lesson_of(subject, place)
+            count(lesson, answer.outcome)
+            if answer.idea is not None and answer.idea not in lesson.ideas:
+                lesson.ideas.append(answer.idea)
 
     helped: defaultdict[tuple[str, int], dict[str, set[str]]] = defaultdict(lambda: {"hints": set(), "solutions": set()})
     openings = await db.scalars(select(HelpRecord).where(HelpRecord.student_id == student_id).order_by(HelpRecord.opened_at))
