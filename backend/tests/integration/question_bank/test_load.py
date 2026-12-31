@@ -224,6 +224,17 @@ async def test_words_the_checker_found_are_not_stored_either(sets: Sets, db_sess
     assert (await question_gate.read_history(db_session, "GM-001")).versions[0].content is None
 
 
+async def test_words_found_after_the_question_was_stored_are_taken_out(sets: Sets, db_session: AsyncSession):
+    await load(db_session, generated=sets.generated([question(1)]))
+    await sets.load(db_session, [question(1)], [verdict("GM-001", "محجوز: فيه كلمتان متتاليتان من السورة")])
+
+    versions = (await question_gate.read_history(db_session, "GM-001")).versions
+    assert [(one.version, one.content, one.protected_place is not None) for one in versions] == [
+        (2, None, True),
+        (1, None, True),
+    ]
+
+
 async def test_the_pointer_to_the_picture_is_kept(sets: Sets, db_session: AsyncSession):
     region = {"page": 11, "element": f"{BOOK}/p011/p1", "boxes": [[0.1, 0.2, 0.3, 0.4]], "box_source": "measured"}
     await sets.load(db_session, [question(1, contains_verse_or_hadith=True, protected_region=region)])

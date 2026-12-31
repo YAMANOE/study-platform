@@ -121,12 +121,12 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kind of purpose | published content (محتوى منشور) |
 | Owner | s06_content_prep |
 | Readers | S07 alone. It gives a student a confirmed version, and staff with question_bank.read any. |
-| Writers | S07's loader, through S06's own code. A row is never changed. |
+| Writers | S07's loader, through S06's own code. A row is never changed, but for words of a verse or a hadith found later, which are taken out. |
 | Source | The generator's file given to the loader. The questions follow the depth of a teacher's bank and rest on pages of a book, so they fall under the rules for both (D243). |
 | Relations | `s06_content_prep.generated_question`, `s06_content_prep.generation_run`, `s05_library.book_page` |
 | Original or copy | original (أصلية) |
 | Version | `version`, with `content_hash` |
-| When corrected | A repair is the next version, and the versions before stay. |
+| When corrected | A repair is the next version, and the versions before stay, without their words when a verse or a hadith is found in the question. |
 | Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
 | If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
 | If it is down | blocks the task (يمنع المهمة) |

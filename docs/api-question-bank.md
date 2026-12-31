@@ -38,7 +38,7 @@ Only `confirmed` may be used, and each use is allowed on its own:
 - The table `s07_quality.question_release` repeats these rules as constraints, so a row that breaks one cannot be stored.
 - `reasons`: `not_checked`, `checker_held`, `checker_rejected`, `answers_differ`, `generator_held`, `generator_failed`, `verse_or_hadith`, `wording_removed`, `specialist`, `later_lesson` (it rests on a page of a later lesson, D86), `revealed_earlier` (D66). `detail` is the checker's or the generator's own sentence.
 - A question the generator held stays held when the checker confirms it: both have to let it pass.
-- **Verses and hadiths.** A question that depends on one is held with `protected_place` (page, element, boxes) and its own words. One that repeats the wording is stored without any of its text. Nothing clears either today, because no specialist review exists.
+- **Verses and hadiths.** A question that depends on one is held with `protected_place` (page, element, boxes) and its own words. One that repeats the wording is stored without any of its text, and its earlier versions lose theirs. Nothing clears either today, because no specialist review exists.
 - For «التربية الإسلامية» the checker has to write `student_without_specialist: "الآن"`, or the question is held.
 
 ## 3. Loading a set
@@ -49,7 +49,7 @@ uv run python -m src.modules.s07_quality.load_questions --generated DIR --checke
 ```
 
 - `--generated`: the folder with `generated.json` and `figures/`. `--checked`: the folder with `compare.json` and `summary.json`; left out, every new question waits as `generated`. `--name`: left out, the folder's name.
-- `--page-records`: the books' page records. Passages their reader marked `[QURAN]`, `[HADITH]` or `[ATHAR]` are compared with every sentence of a question, three words in a row, whatever the diacritics. The report says how many passages there were. With 0, only the marks of the Quran's script and the checker's own finding protect the set.
+- `--page-records`: page records, of every book there is. Passages their reader marked `[QURAN]`, `[HADITH]` or `[ATHAR]` are compared with every sentence of a question, three words in a row, whatever the diacritics. The report says how many passages there were. With 0, only the marks of the Quran's script and the checker's own finding protect the set.
 - `--stock exam` puts the set in the stock for exams.
 - The book must be in the library first, and every page a question cites.
 

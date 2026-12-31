@@ -12,7 +12,7 @@ from dataclasses import fields
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, cast, or_, select, tuple_
+from sqlalchemy import ColumnElement, cast, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import JSONB, array, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,9 +83,21 @@ async def store_candidate(
         )
     )
     await db.flush()
+    if candidate.content is None:
+        await _forget_words(db, candidate.question_id, values["protected_place"])
     await record_event(db, LEDGER, CANDIDATE_READY, record_id=candidate.question_id, record_version=version)
 
     return version, "added" if version == 1 else "new_version"
+
+
+async def _forget_words(db: AsyncSession, question_id: str, place: dict[str, Any]) -> None:
+    """A verse or a hadith was found in the question after it was stored: the versions before lose their words too (D258)."""
+    row = GeneratedQuestionVersion
+    await db.execute(
+        update(row)
+        .where(row.question_id == question_id, row.content.is_not(None))
+        .values(content=None, repair=None, protected_place=func.coalesce(row.protected_place, cast(place, JSONB)))
+    )
 
 
 async def versions_saying(db: AsyncSession, candidates: Collection[Candidate]) -> dict[str, int]:

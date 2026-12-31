@@ -39,7 +39,10 @@ class GeneratedQuestion(Base):
 
 
 class GeneratedQuestionVersion(Base):
-    """What a question said, and where it stood, in one version. Never changed: a repair is another version (D172)."""
+    """What a question said, and where it stood, in one version (D172).
+
+    A repair is another version, and this one stays. Only its words go, when a verse or a hadith is found among them.
+    """
 
     __tablename__ = "generated_question_version"
     __table_args__ = (

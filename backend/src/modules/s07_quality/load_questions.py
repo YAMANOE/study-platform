@@ -301,7 +301,7 @@ async def load(
     verdicts = read_checked(checked, given) if checked is not None else None
     book_ids = {record.book for record in given.records}
     try:
-        wording = ProtectedWording.from_records(page_records, book_ids)
+        wording = ProtectedWording.from_records(page_records)
     except (OSError, ValueError, KeyError) as error:
         raise QuestionLoadError(f"{page_records}: {error!r}") from error
 

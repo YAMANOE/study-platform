@@ -40,8 +40,8 @@ class ProtectedWording:
         self._runs = {run for words in kept for run in _runs(words)}
 
     @classmethod
-    def from_records(cls, directory: Path | None, book_ids: Iterable[str]) -> "ProtectedWording":
-        """The marked passages of these books' page records.
+    def from_records(cls, directory: Path | None) -> "ProtectedWording":
+        """The marked passages of every page record there, whatever its book: a verse is a verse in any subject.
 
         Raises:
             OSError, ValueError, KeyError: A record cannot be read.
@@ -49,10 +49,7 @@ class ProtectedWording:
         if directory is None:
             return cls([])
         elements = (
-            element
-            for book_id in sorted(book_ids)
-            for path in sorted(directory.glob(f"{book_id}-p*.json"))
-            for element in json.loads(path.read_bytes())["elements"]
+            element for path in sorted(directory.glob("*-p*.json")) for element in json.loads(path.read_bytes())["elements"]
         )
 
         return cls(one["text"] for one in elements if one["text"] and MARKED.search(one.get("unresolved") or ""))
