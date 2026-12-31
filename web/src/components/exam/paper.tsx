@@ -1,27 +1,39 @@
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
-import { Watermark } from "@/components/book/watermark"
-import {
-  ExamFigure,
-  ExamText,
-  Flag,
-  OptionButton,
-  questions as questionsOf,
-} from "@/components/exam/question"
+import { AppSheet, Lead } from "@/components/app/frame"
+import { useSmall } from "@/components/app/small"
+import { Choices, Facts } from "@/components/exam/choices"
+import { CodeMark } from "@/components/exam/code-mark"
+import { Draft } from "@/components/exam/draft"
+import { HandingIn } from "@/components/exam/handing-in"
+import { Sign } from "@/components/exam/icon"
+import { MoveHere } from "@/components/exam/move-here"
+import { useTell } from "@/components/exam/not-ready"
+import { ExamFigure, ExamText } from "@/components/exam/question"
 import { Refused } from "@/components/exam/refused"
+import {
+  clockAt,
+  marks,
+  minutes,
+  questions as questionsOf,
+  replies,
+  timeWords,
+  typeOf,
+} from "@/components/exam/words"
 import { Locked } from "@/components/locked"
-import { PasswordCheck } from "@/components/password-check"
-import { Sheet, Sky } from "@/components/screen"
-import { Button } from "@/components/ui/button"
+import "@/styles/exams.css"
 import type { ExamQuestion, Receipt } from "@/lib/api"
-import { type ExamKeeper, LETTERS, type Phase, timeLeft } from "@/lib/exam"
-import { studyStop } from "@/lib/notices"
-import { resumeWork } from "@/lib/practice"
-import { devicesQuery, sessionsQuery, studyQuery } from "@/lib/student"
+import { type ExamKeeper, examsQuery, type Phase, timeLeft } from "@/lib/exam"
+import { subjectStyle } from "@/lib/library"
+import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
-import { cn, dayAndTime } from "@/lib/utils"
+import { cn } from "@/lib/utils"
+
+const HANDED_IN = "سُلّم الامتحان"
+/** From here on the paper says what happens at the end. */
+const NEAR_MS = 5 * 60_000
 
 /**
  * An exam under way. It fills the screen and has no way to a book, a hint or
@@ -36,18 +48,86 @@ export function ExamScreen({
 }) {
   useSyncExternalStore(keeper.watch, keeper.snapshot)
   const { phase } = keeper
-  usePageTitle(keeper.title || "الامتحان")
+  const elsewhere = useElsewhere(keeper)
+  const title = keeper.title || elsewhere?.title || ""
+  usePageTitle(title || "الامتحان")
   if (phase.is === "open") return <Paper {...{ keeper, watermark }} />
+  const subject = keeper.subject || elsewhere?.subject || ""
   return (
-    <Sky className="lg:items-center lg:p-6">
-      <div className="flex min-h-14 w-full max-w-160 items-center justify-between gap-3 px-5 py-3 max-lg:max-w-none">
-        <p className="min-w-0 text-section">{keeper.title}</p>
-        {phase.is === "lost" && <TimeLeft keeper={keeper} />}
-      </div>
-      <Sheet className="w-full pb-9 lg:max-w-160 lg:flex-none">
-        <Instead phase={phase} keeper={keeper} />
-      </Sheet>
-    </Sky>
+    <Frame keeper={keeper} subject={subject} title={title}>
+      <Title>{title || "الامتحان"}</Title>
+      <Instead phase={phase} keeper={keeper} />
+    </Frame>
+  )
+}
+
+/** The frame of a running exam: no tabs and no assistant. */
+function Frame({
+  keeper,
+  subject,
+  title,
+  children,
+}: {
+  keeper: ExamKeeper
+  subject: string
+  title: string
+  children: React.ReactNode
+}) {
+  const { data: me } = useQuery({ ...meQuery, enabled: false })
+  const small = useSmall()
+  return (
+    <div className="app-root xm-root" data-phase={keeper.phase.is}>
+      <header className="app-top">
+        <p className="xm-name">
+          {subject && (
+            <>
+              <i
+                aria-hidden="true"
+                className="app-dot"
+                style={{ background: subjectStyle(subject)["--subject-edge"] }}
+              />
+              <b>
+                {subject}، {title}
+              </b>
+            </>
+          )}
+        </p>
+        {small
+          ? keeper.phase.is === "open" && (
+              <p className="app-strong flex-none">
+                <TimeLeft keeper={keeper} />
+              </p>
+            )
+          : me && (
+              <p className="xm-who">
+                <span aria-hidden="true" className="app-initial">
+                  {[...me.name][0]}
+                </span>
+                <bdi>{me.name}</bdi>
+              </p>
+            )}
+      </header>
+      {children}
+    </div>
+  )
+}
+
+function Title({
+  children,
+  tools,
+  titleRef,
+}: {
+  children: React.ReactNode
+  tools?: React.ReactNode
+  titleRef?: React.Ref<HTMLHeadingElement>
+}) {
+  return (
+    <div className="app-title xm-title">
+      <h1 ref={titleRef} tabIndex={-1}>
+        {children}
+      </h1>
+      {tools}
+    </div>
   )
 }
 
@@ -60,17 +140,22 @@ function Instead({ phase, keeper }: { phase: Phase; keeper: ExamKeeper }) {
     case "elsewhere":
       return <Elsewhere keeper={keeper} phase={phase} />
     case "locked":
-      return <Locked lock={phase.lock} title="هذا الامتحان مقفل" />
+      return (
+        <AppSheet className="app-sheet-plain xm-notes">
+          <Locked lock={phase.lock} title="هذا الامتحان مقفل" />
+        </AppSheet>
+      )
     case "refused":
-      return <Refused error={phase.error} />
+      return (
+        <AppSheet className="app-sheet-plain xm-notes">
+          <Refused error={phase.error} level={2} />
+        </AppSheet>
+      )
     default:
       return (
-        <>
-          <h1 className="text-title">نجهّز الورقة</h1>
-          <p role="status" className="text-body">
-            جارٍ التحميل…
-          </p>
-        </>
+        <AppSheet className="app-sheet-plain">
+          <p role="status">نجهّز الورقة</p>
+        </AppSheet>
       )
   }
 }
@@ -86,21 +171,39 @@ function useTick() {
   }, [])
 }
 
-function TimeLeft({ keeper }: { keeper: ExamKeeper }) {
+/** In minutes on the screen; to the second for whoever reads the page. */
+export function TimeLeft({ keeper }: { keeper: ExamKeeper }) {
   useTick()
-  const left = keeper.left
+  const { left } = keeper
   if (!left) return null
   return (
-    <p className="flex flex-none items-center gap-2">
-      <span className="text-meta">الوقت المتبقي</span>
-      <time dir="ltr" data-time-left className="text-title tabular-nums">
-        {timeLeft(left.time)}
-      </time>
-    </p>
+    <time data-time-left={timeLeft(left.time)} role="timer">
+      {timeWords(left.time)}
+    </time>
   )
 }
 
+/** «ينتهي عند 17:01», or that the clock stands still. */
+export function EndsAt({ keeper }: { keeper: ExamKeeper }) {
+  useTick()
+  const { endsAt } = keeper
+  return endsAt ? `ينتهي عند ${clockAt(endsAt)}` : "الوقت واقف الآن"
+}
+
 // --- the paper --------------------------------------------------------------
+
+export function countsOf(keeper: ExamKeeper) {
+  const all = (keeper.attempt?.questions ?? []).map(({ id }) =>
+    keeper.under(id),
+  )
+  const answered = all.filter(({ option }) => option).length
+  return {
+    all: all.length,
+    answered,
+    blank: all.length - answered,
+    marked: all.filter(({ marked }) => marked).length,
+  }
+}
 
 function Paper({
   keeper,
@@ -110,9 +213,12 @@ function Paper({
   watermark?: string | null
 }) {
   const [handingIn, setHandingIn] = useState(false)
+  const [listed, setListed] = useState(false)
+  const small = useSmall()
   const paper = keeper.attempt?.questions ?? []
   const question = paper[keeper.current]
   const title = useRef<HTMLHeadingElement>(null)
+  const list = useRef<HTMLButtonElement>(null)
   const shown = `${handingIn}/${keeper.current}`
   const before = useRef(shown)
   // Another question or another view: read from its beginning.
@@ -126,106 +232,219 @@ function Paper({
 
   const open = (index: number) => {
     keeper.go(index)
+    setListed(false)
     setHandingIn(false)
   }
+  const review = () => {
+    setListed(false)
+    setHandingIn(true)
+  }
+  const { all, answered } = countsOf(keeper)
+  const last = keeper.current === all - 1
+  const numbers = <Numbers keeper={keeper} open={open} />
+  const over = <Over keeper={keeper} />
+
+  if (handingIn)
+    return (
+      <Frame keeper={keeper} subject={keeper.subject} title={keeper.title}>
+        <Title titleRef={title}>قبل التسليم</Title>
+        <HandingIn
+          keeper={keeper}
+          over={over}
+          open={open}
+          back={() => setHandingIn(false)}
+        />
+      </Frame>
+    )
   return (
-    <Sky className="lg:h-dvh">
-      <header className="flex flex-col px-5 pt-3.5 lg:px-9">
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate text-section">{keeper.title}</p>
-          {!handingIn && (
-            <Button
-              variant="quiet"
-              className="flex-none self-center"
-              onClick={() => setHandingIn(true)}
+    <Frame keeper={keeper} subject={keeper.subject} title={keeper.title}>
+      <Title
+        titleRef={title}
+        tools={
+          small ? (
+            <button
+              ref={list}
+              type="button"
+              className="app-key"
+              aria-expanded={listed}
+              onClick={() => setListed(true)}
             >
-              تسليم الامتحان
-            </Button>
+              <Sign name="grid" />
+              الأسئلة
+            </button>
+          ) : (
+            <button type="button" className="app-key" onClick={review}>
+              راجع وسلّم
+            </button>
+          )
+        }
+      >
+        السؤال {keeper.current + 1} من&nbsp;{all}
+      </Title>
+      <AppSheet className="xm-paper">
+        <section aria-label="الوقت والأسئلة" className="app-panel">
+          {!small && (
+            <Lead
+              state={typeOf({
+                kind: keeper.kind,
+                counted_by_school: keeper.countedBySchool,
+              })}
+              title={<TimeLeft keeper={keeper} />}
+              about={<EndsAt keeper={keeper} />}
+              more={`أجبت عن ${answered} من ${all}`}
+            />
           )}
+          <div className="xm-turns">
+            <button
+              type="button"
+              className="app-key app-key-main"
+              onClick={() => (last ? review() : open(keeper.current + 1))}
+            >
+              {last ? "راجع وسلّم" : "السؤال التالي"}
+            </button>
+            <button
+              type="button"
+              aria-label="السؤال السابق"
+              aria-disabled={keeper.current === 0}
+              className="app-key"
+              onClick={() => keeper.current > 0 && open(keeper.current - 1)}
+            >
+              <Sign name="before" />
+              {!small && "السؤال السابق"}
+            </button>
+          </div>
+          {!small && (
+            <div className="xm-numbers">
+              <h2 className="app-strong">كل الأسئلة</h2>
+              {numbers}
+            </div>
+          )}
+        </section>
+        <div className="app-canvas">
+          {over}
+          <NearTheEnd keeper={keeper} open={open} />
+          <QuestionView key={question.id} keeper={keeper} question={question} />
+          <Draft
+            key={`${question.id} draft`}
+            keeper={keeper}
+            question={question.id}
+            open={!small}
+          />
+          {watermark && <CodeMark code={watermark} />}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <h1 ref={title} tabIndex={-1} className="text-title outline-none">
-            {handingIn
-              ? "تسليم الامتحان"
-              : `السؤال ${keeper.current + 1} من\u00a0${paper.length}`}
-          </h1>
-          <TimeLeft keeper={keeper} />
-        </div>
-      </header>
-      {keeper.submitMissed && (
-        <p
-          role="alert"
-          className="mx-5 mt-2 rounded-task bg-warning-tint px-3.5 py-2.5 text-body text-warning lg:mx-9"
+      </AppSheet>
+      {small && listed && (
+        <List
+          onClose={() => {
+            setListed(false)
+            list.current?.focus({ preventScroll: true })
+          }}
         >
+          {numbers}
+          <button
+            type="button"
+            className="app-key mt-4 w-full"
+            onClick={review}
+          >
+            راجع وسلّم
+          </button>
+        </List>
+      )}
+    </Frame>
+  )
+}
+
+/** A phone: the numbers come over the paper when they are asked for. */
+function List({
+  onClose,
+  children,
+}: {
+  onClose: () => void
+  children: React.ReactNode
+}) {
+  const close = useRef<HTMLButtonElement>(null)
+  useEffect(() => close.current?.focus({ preventScroll: true }), [])
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape does what the button inside does.
+    <div
+      className="xm-list"
+      onKeyDown={(event) => event.key === "Escape" && onClose()}
+    >
+      <div className="flex items-center justify-between">
+        <h2 className="app-strong">كل الأسئلة</h2>
+        <button
+          ref={close}
+          type="button"
+          aria-label="أغلق الأسئلة"
+          className="app-square -me-3"
+          onClick={onClose}
+        >
+          <Sign name="no" size={24} />
+        </button>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** What stands over the question. Always there, so that it is heard to come. */
+function Over({ keeper }: { keeper: ExamKeeper }) {
+  return (
+    <>
+      <div role="status">
+        {keeper.fault && (
+          <p data-fault className="xm-over">
+            عندنا عطل في المنصة، فالوقت متوقّف الآن. لا ينقص من وقتك شيء، ويعود
+            العدّ عندما ينتهي العطل.
+          </p>
+        )}
+      </div>
+      {keeper.submitMissed && (
+        <p role="alert" className="xm-over">
           لم يصل التسليم، وبقي وقت. إجاباتك المحفوظة كما هي، وتستطيع التسليم مرة
           ثانية.
         </p>
       )}
-      {/* Always there, so that a screen reader hears it come. */}
-      <div role="status" className="px-5 not-empty:pt-2 lg:px-9">
-        {keeper.fault && <Fault />}
-      </div>
-      {handingIn ? (
-        <Summary keeper={keeper} open={open} back={() => setHandingIn(false)} />
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:gap-6 lg:px-6 lg:pt-3">
-          <section
-            aria-label="أرقام الأسئلة"
-            className="lg:order-2 lg:w-75 lg:flex-none lg:overflow-y-auto lg:px-3 lg:pb-6"
-          >
-            <Strip keeper={keeper} open={open} />
-            <Counts keeper={keeper} />
-          </section>
-          <Sheet className="relative px-5 lg:overflow-y-auto lg:rounded-b-none lg:p-9">
-            <QuestionView
-              key={question.id}
-              keeper={keeper}
-              question={question}
-            />
-            <footer className="mt-auto flex items-center gap-5 pt-6 pb-6 lg:flex-row-reverse lg:justify-between">
-              {keeper.current < paper.length - 1 ? (
-                <Button
-                  className="flex-1 lg:max-w-60"
-                  onClick={() => open(keeper.current + 1)}
-                >
-                  السؤال التالي
-                </Button>
-              ) : (
-                <Button
-                  className="flex-1 lg:max-w-60"
-                  onClick={() => setHandingIn(true)}
-                >
-                  تسليم الامتحان
-                </Button>
-              )}
-              {keeper.current > 0 && (
-                <Button
-                  variant="quiet"
-                  className="self-center"
-                  onClick={() => open(keeper.current - 1)}
-                >
-                  السؤال السابق
-                </Button>
-              )}
-            </footer>
-            {watermark && <Watermark code={watermark} />}
-          </Sheet>
-        </div>
-      )}
-    </Sky>
+    </>
   )
 }
 
-/** For as long as the fault is open (D130). */
-function Fault() {
+type Open = (index: number) => void
+
+/** The last five minutes: said once, without a colour that frightens. */
+function NearTheEnd({ keeper, open }: { keeper: ExamKeeper; open: Open }) {
+  useTick()
+  const { left, endsAt } = keeper
+  const near = !!left && left.time <= NEAR_MS && !!endsAt
+  const { blank } = countsOf(keeper)
+  const first = (keeper.attempt?.questions ?? []).findIndex(
+    ({ id }) => !keeper.under(id).option,
+  )
   return (
-    <p
-      data-fault
-      className="rounded-task bg-info-tint px-3.5 py-2.5 text-body text-info"
-    >
-      عندنا عطل في المنصة، فالوقت متوقّف الآن. لا ينقص من وقتك شيء، ويعود العدّ
-      عندما ينتهي العطل.
-    </p>
+    <>
+      <span role="status" className="sr-only">
+        {near && "باقي 5 دقائق."}
+      </span>
+      {near && (
+        <div data-near className="xm-over xm-over-key">
+          <p>
+            عند {clockAt(endsAt)} يُسلَّم الامتحان وحده بآخر ما حُفظ.{" "}
+            {blank
+              ? `بقي ${questionsOf(blank)} بلا إجابة.`
+              : "أجبت عن كل الأسئلة."}
+          </p>
+          {blank > 0 && !(blank === 1 && first === keeper.current) && (
+            <button
+              type="button"
+              className="xm-link"
+              onClick={() => open(first)}
+            >
+              أول سؤال فارغ
+            </button>
+          )}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -238,256 +457,78 @@ function QuestionView({
 }) {
   const { option, saving, marked } = keeper.under(question.id)
   return (
-    <div data-question={question.id} className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-meta text-ink-secondary">
-          ضع دائرة حول رمز الإجابة الصحيحة
-        </p>
-        <Button
-          variant="quiet"
+    <article data-question={question.id}>
+      <div className="xm-question-head">
+        <p className="app-soft">{marks(question.marks)}</p>
+        <button
+          type="button"
           aria-pressed={marked}
-          className="flex-none gap-2 self-center"
+          className="app-act xm-mark"
           onClick={() => keeper.mark(question.id)}
         >
-          <Flag className={marked ? "text-warning" : undefined} />
+          <Sign name="mark" />
           {marked ? "معلّم للمراجعة" : "علّم للمراجعة"}
-        </Button>
+        </button>
       </div>
-      <div id="question" className="flex flex-col gap-3">
-        <ExamText text={question.text} className="text-question" />
-        <ExamFigure figure={question.figure} />
-      </div>
-      <fieldset aria-labelledby="question" className="flex flex-col gap-4">
-        {question.options.map(({ id, text }, index) => (
-          <OptionButton
-            key={id}
-            letter={LETTERS[index]}
-            text={text}
-            state={option === id ? "selected" : "idle"}
-            aria-pressed={option === id}
-            onClick={() => keeper.choose(question.id, id)}
-          />
-        ))}
-      </fieldset>
-      <p
-        role="status"
-        data-saving={saving}
-        className="flex min-h-6 items-center gap-1.5 text-meta text-ink-secondary"
-      >
-        {saving === "saved" && (
-          <>
-            <svg
-              aria-hidden="true"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M5 12.500l4.500 4.500L19 7.500" />
-            </svg>
-            حُفظ اختيارك
-          </>
-        )}
-        {saving === "saving" && "جارٍ حفظ اختيارك… لم يُحفظ بعد."}
+      <ExamText text={question.text} className="xm-question" />
+      <ExamFigure figure={question.figure} className="xm-figure" />
+      <p className="app-t14 app-soft xm-how">
+        ضع دائرة حول رمز الإجابة الصحيحة.
       </p>
-    </div>
+      <Choices
+        options={question.options}
+        look={(id) => ({ circled: option === id })}
+        onChoose={(id) => keeper.choose(question.id, id)}
+      />
+      <p role="status" data-saving={saving} className="xm-saved">
+        {saving === "saved" && "حُفظ اختيارك"}
+        {saving === "saving" && "جارٍ الحفظ، لم يُحفظ بعد"}
+      </p>
+    </article>
   )
 }
 
-type Numbers = { keeper: ExamKeeper; open: (index: number) => void }
-
-/** The number panel (D132): the letter chosen, and the mark, both at once. */
-function Strip({ keeper, open }: Numbers) {
-  const here = useRef<HTMLButtonElement>(null)
-  const { current } = keeper
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the button moves with the question.
-  useEffect(() => {
-    here.current?.scrollIntoView({ block: "nearest", inline: "center" })
-  }, [current])
-  return (
-    <div className="flex overflow-x-auto px-2.5 pt-2 pb-1.5 lg:grid lg:grid-cols-5 lg:gap-y-3 lg:px-0">
-      {keeper.attempt?.questions.map(({ id, options }, index) => {
-        const { option, marked } = keeper.under(id)
-        const letter = LETTERS[options.findIndex((one) => one.id === option)]
-        const now = index === current
-        return (
-          <button
-            key={id}
-            ref={now ? here : undefined}
-            type="button"
-            aria-current={now ? "step" : undefined}
-            aria-label={nameOf(index, !!option, marked)}
-            onClick={() => open(index)}
-            className={cn(
-              "flex min-h-15 w-[14.28%] min-w-12 flex-none flex-col items-center gap-1 rounded-task pt-1 pb-2 lg:w-auto",
-              now && "bg-surface font-bold text-brand-link",
-            )}
-          >
-            <span className="text-meta">{index + 1}</span>
-            <Circle answered={!!option} marked={marked}>
-              {letter}
-            </Circle>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-const nameOf = (index: number, answered: boolean, marked: boolean) =>
-  [`السؤال ${index + 1}`, answered ? "مُجاب" : "فارغ", marked && "معلّم للمراجعة"]
+export const nameOf = (index: number, answer: string, marked: boolean) =>
+  [`السؤال ${index + 1}`, answer, marked && "معلّم للمراجعة"]
     .filter(Boolean)
     .join("، ")
 
-function Circle({
-  answered,
-  marked,
-  children,
-}: {
-  answered: boolean
-  marked: boolean
-  children?: React.ReactNode
-}) {
-  return (
-    <span
-      className={cn(
-        "relative grid size-8.5 place-items-center rounded-full text-section font-bold",
-        answered ? "bg-brand text-on-brand" : "border-2 border-control",
-      )}
-    >
-      {children}
-      {marked && (
-        <span className="absolute -end-2.5 -top-2 grid size-5.5 place-items-center rounded-full bg-warning-tint text-warning">
-          <Flag className="size-3.5" />
-        </span>
-      )}
-    </span>
-  )
-}
-
-function countsOf(keeper: ExamKeeper) {
-  const all = (keeper.attempt?.questions ?? []).map(({ id }) =>
-    keeper.under(id),
-  )
-  const answered = all.filter(({ option }) => option).length
-  return {
-    answered,
-    blank: all.length - answered,
-    marked: all.filter(({ marked }) => marked).length,
-  }
-}
-
-function Counts({ keeper }: { keeper: ExamKeeper }) {
+/** Every number of the paper (D132): answered and marked, both at once. */
+function Numbers({ keeper, open }: { keeper: ExamKeeper; open: Open }) {
   const { answered, blank, marked } = countsOf(keeper)
-  const item = "flex items-center gap-1.5"
   return (
-    <p className="flex items-center justify-between px-5 pb-3.5 text-meta lg:mt-3 lg:border-t lg:border-brand-line lg:px-0 lg:pt-3">
-      <span data-count="answered" className={item}>
-        <span aria-hidden="true" className="size-3.5 rounded-full bg-brand" />
-        {answered} مُجابة
-      </span>
-      <span data-count="blank" className={item}>
-        <span
-          aria-hidden="true"
-          className="size-3.5 rounded-full border-2 border-control"
-        />
-        {blank} فارغة
-      </span>
-      <span data-count="marked" className={item}>
-        <Flag className="size-4 text-warning" />
-        {marked} للمراجعة
-      </span>
-    </p>
+    <>
+      <fieldset aria-label="أرقام الأسئلة" className="xm-cells">
+        {keeper.attempt?.questions.map(({ id }, index) => {
+          const { option, marked } = keeper.under(id)
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-current={index === keeper.current ? "step" : undefined}
+              aria-label={nameOf(index, option ? "مُجاب" : "فارغ", marked)}
+              className={cn("xm-cell", option && "xm-cell-on")}
+              onClick={() => open(index)}
+            >
+              {index + 1}
+              {marked && <Sign name="mark" size={12} className="xm-flag" />}
+            </button>
+          )
+        })}
+      </fieldset>
+      <p className="app-t14 app-soft xm-legend">
+        <span data-count="answered">{answered} مُجابة</span>
+        <span data-count="blank">{blank} فارغة</span>
+        <span data-count="marked">{marked} للمراجعة</span>
+      </p>
+    </>
   )
 }
 
-// --- submitting -------------------------------------------------------------
+// --- the receipt ------------------------------------------------------------
 
-/** Before «تسليم»: what is blank and what is marked, and the way back (D132). */
-function Summary({ keeper, open, back }: Numbers & { back: () => void }) {
-  const { answered, blank, marked } = countsOf(keeper)
-  const row =
-    "flex min-h-13 items-center gap-3.5 border-b border-border text-question last:border-0"
-  return (
-    <div className="flex flex-1 flex-col pt-4 lg:items-center lg:px-6 lg:pb-6">
-      <Sheet className="w-full px-5 pb-6 lg:max-w-160 lg:flex-none">
-        <div>
-          <p data-count="blank" className={row}>
-            <span
-              aria-hidden="true"
-              className="size-5 flex-none rounded-full border-2 border-control"
-            />
-            {blank === 0 ? "لا أسئلة فارغة" : `فارغة: ${questionsOf(blank)}`}
-          </p>
-          <p data-count="marked" className={row}>
-            <Flag className="size-5 text-warning" />
-            {marked === 0
-              ? "لا أسئلة معلّمة للمراجعة"
-              : `معلّمة للمراجعة: ${questionsOf(marked)}`}
-          </p>
-          <p data-count="answered" className={row}>
-            <span
-              aria-hidden="true"
-              className="size-5 flex-none rounded-full bg-brand"
-            />
-            {answered === 0
-              ? "لم تُجب عن أي سؤال"
-              : `مُجابة: ${questionsOf(answered)}`}
-          </p>
-        </div>
-        <p className="pt-5 pb-3 text-meta text-ink-secondary">
-          اضغط رقم السؤال لترجع إليه
-        </p>
-        <div className="grid grid-cols-7 gap-y-3 lg:grid-cols-10">
-          {keeper.attempt?.questions.map(({ id }, index) => {
-            const { option, marked } = keeper.under(id)
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-label={nameOf(index, !!option, marked)}
-                onClick={() => open(index)}
-                className="grid min-h-11 min-w-11 place-items-center rounded-chip"
-              >
-                <Circle answered={!!option} marked={marked}>
-                  {index + 1}
-                </Circle>
-              </button>
-            )
-          })}
-        </div>
-        <div className="mt-auto flex flex-col gap-3 pt-9">
-          <p className="text-center text-body">
-            لا يمكنك تغيير إجاباتك بعد التسليم.
-          </p>
-          <p role="status" className="text-center text-meta">
-            {keeper.submitting &&
-              (keeper.unsaved > 0
-                ? "نحفظ آخر اختياراتك أولًا…"
-                : "نتحقّق من وصول التسليم…")}
-          </p>
-          <Button
-            aria-disabled={keeper.submitting}
-            onClick={() => keeper.submit()}
-          >
-            أكّد التسليم
-          </Button>
-          {!keeper.submitting && (
-            <Button variant="quiet" className="self-center" onClick={back}>
-              ارجع للأسئلة
-            </Button>
-          )}
-        </div>
-      </Sheet>
-    </div>
-  )
-}
-
-const number = ({ receipt_id }: Receipt) => receipt_id.slice(0, 8).toUpperCase()
+const number = ({ receipt_id }: Receipt) =>
+  receipt_id.slice(0, 8).toUpperCase().replace(/^.{4}/, "$&-")
 
 /** The one receipt (D130). The result opens from here (D134). */
 function HandedIn({
@@ -498,45 +539,61 @@ function HandedIn({
   receipt: Receipt
 }) {
   const timeUp = receipt.submitted_by === "time"
+  const at = clockAt(receipt.submitted_at)
+  const count = `${receipt.answered} من ${receipt.question_count}`
   return (
-    <div data-receipt={receipt.receipt_id} className="flex flex-col gap-3">
-      <h1 className="text-title">
-        {timeUp ? "انتهى وقت الامتحان" : "سُلّم امتحانك"}
-      </h1>
-      <p role="status" className="text-body">
-        {timeUp
-          ? "سُلّمت آخر إجاباتك المحفوظة تلقائيًا عند انتهاء الوقت. أي اختيار لم يظهر تحته «حُفظ اختيارك» لم يُحتسب."
-          : "وصلت إجاباتك، وهذا إيصال التسليم."}
-      </p>
-      {keeper.tooLate && (
-        <p
-          data-too-late
-          className="rounded-task bg-warning-tint px-3.5 py-2.5 text-body text-warning"
+    <AppSheet data-receipt={receipt.receipt_id} data-by={receipt.submitted_by}>
+      <section aria-label="التسليم" className="app-panel" role="status">
+        <Lead
+          state={timeUp ? `انتهى الوقت عند ${at}` : `وصل التسليم عند ${at}`}
+          title={HANDED_IN}
+          about={`وصلت إجاباتك: ${count}`}
+          more="النتيجة جاهزة"
+        />
+        <Link
+          to="/result/$attemptId"
+          params={{ attemptId: keeper.id }}
+          className="app-key app-key-main"
         >
-          وصل آخر اختيار لك بعد التسليم، فلم يُحتسب.
-        </p>
-      )}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 rounded-task bg-brand-tint px-3.5 py-3 text-body">
-        <dt>رقم الإيصال</dt>
-        <dd>
-          <bdi dir="ltr">{number(receipt)}</bdi>
-        </dd>
-        <dt>وقت التسليم</dt>
-        <dd>{dayAndTime(receipt.submitted_at)}</dd>
-        <dt>إجابات مسلّمة</dt>
-        <dd>
-          {receipt.answered} من&nbsp;{receipt.question_count}
-        </dd>
-      </dl>
-      <Button
-        asChild
-        className="mt-3 grid place-items-center lg:min-w-60 lg:self-start"
-      >
-        <Link to="/result/$attemptId" params={{ attemptId: keeper.id }}>
           افتح النتيجة
         </Link>
-      </Button>
-    </div>
+      </section>
+      <div className="app-canvas">
+        <h2 className="xm-t20">إيصال التسليم</h2>
+        <p className="app-soft">
+          {timeUp
+            ? "سُلّمت آخر إجاباتك المحفوظة وحدها عند انتهاء الوقت."
+            : "وصلت إجاباتك، ولا تتغيّر بعد الآن."}
+        </p>
+        {keeper.tooLate && (
+          <p data-too-late className="xm-over mt-4">
+            وصل آخر اختيار لك بعد التسليم، فلم يُحتسب.
+          </p>
+        )}
+        <dl className="xm-receipt">
+          <div>
+            <dt>الامتحان</dt>
+            <dd>
+              {keeper.subject}، {keeper.title}
+            </dd>
+          </div>
+          <div>
+            <dt>وقت التسليم</dt>
+            <dd>{timeUp ? `${at}، عند انتهاء الوقت` : at}</dd>
+          </div>
+          <div>
+            <dt>إجابات وصلت</dt>
+            <dd>{count}</dd>
+          </div>
+          <div>
+            <dt>رقم الإيصال</dt>
+            <dd>
+              <bdi dir="ltr">{number(receipt)}</bdi>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </AppSheet>
   )
 }
 
@@ -545,98 +602,209 @@ function HandedIn({
 /** D122, D130: nothing of the paper while the connection is lost. */
 function Lost({ keeper }: { keeper: ExamKeeper }) {
   useTick()
-  const { left } = keeper
+  const { tell, line } = useTell()
+  const [trying, setTrying] = useState(false)
+  const { left, submitting } = keeper
   const over = left?.time === 0
-  const stopped = !!left && left.allowance > 0 && !over
+  const stopped = !!left && (left.allowance > 0 || keeper.fault) && !over
+  const waiting = keeper.waiting.at(-1)
+  const again = async () => {
+    if (trying) return
+    setTrying(true)
+    if (!(await keeper.tryNow())) tell("لا اتصال بعد.")
+    setTrying(false)
+  }
+  const end = left && <EndsAt keeper={keeper} />
+  const why = !left
+    ? undefined
+    : keeper.fault
+      ? "عطل في المنصة"
+      : keeper.countedBySchool
+        ? "امتحان مدرسي محسوب"
+        : left.allowance > 0
+          ? `بقي من مهلة الانقطاع ${minutes(Math.ceil(left.allowance / 60_000))}`
+          : "انتهت مهلة الانقطاع"
   return (
-    <div
-      data-lost={over ? "over" : stopped ? "stopped" : "running"}
-      className="flex flex-col gap-3"
-    >
-      <h1 className="text-title">
-        {keeper.submitting ? "نتحقّق من وصول التسليم" : "انقطع الاتصال"}
-      </h1>
-      <p role="alert" className="text-body">
-        {keeper.submitting
-          ? "انقطع الاتصال لحظة التسليم. عند عودته نعرض لك الإيصال إذا وصل التسليم، أو ترجع إلى امتحانك إذا بقي وقت."
-          : "حجبنا الورقة حتى يعود الاتصال. إجاباتك المحفوظة في أمان، وترجع إلى المحاولة نفسها."}
-      </p>
-      {left && keeper.fault && <Fault />}
-      {left && !keeper.fault && (
-        <p
-          className={cn(
-            "rounded-task px-3.5 py-2.5 text-body",
-            stopped ? "bg-info-tint text-info" : "bg-warning-tint text-warning",
-          )}
-        >
-          {over ? (
-            "انتهى وقت الامتحان. تُسلَّم آخر إجاباتك المحفوظة تلقائيًا، وترى حالة التسليم عند عودة الاتصال."
-          ) : stopped ? (
-            <>
-              الوقت متوقّف الآن. بقي من مهلة الانقطاع{" "}
-              <time dir="ltr" data-allowance className="font-bold tabular-nums">
-                {timeLeft(left.allowance)}
-              </time>
-              ، وهي للامتحان كله ولا تتجدّد.
-            </>
-          ) : keeper.countedBySchool ? (
-            "هذا امتحان مدرسي محسوب، فالوقت مستمر أثناء الانقطاع."
+    <>
+      <AppSheet
+        data-lost={over ? "over" : stopped ? "stopped" : "running"}
+        data-allowance={left && timeLeft(left.allowance)}
+      >
+        <section aria-label="الاتصال" className="app-panel">
+          {submitting ? (
+            <Lead
+              state="انقطع الاتصال لحظة التسليم"
+              title="نتحقّق من وصوله"
+              about="لا يُسلَّم الامتحان مرتين."
+              more={<TimeLeft keeper={keeper} />}
+            />
           ) : (
-            "انتهت مهلة الانقطاع، فالوقت مستمر الآن."
+            <Lead
+              state="انقطع الاتصال"
+              title={
+                over
+                  ? "انتهى الوقت"
+                  : !left
+                    ? "ننتظر عودته"
+                    : stopped
+                      ? "الوقت واقف"
+                      : "الوقت مستمر"
+              }
+              about={
+                over ? (
+                  <span data-time-left="00:00">يُسلَّم الامتحان وحده بما وصل</span>
+                ) : (
+                  <>
+                    <TimeLeft keeper={keeper} />
+                    {left && !stopped && <>، {end}</>}
+                  </>
+                )
+              }
+              more={why}
+            />
           )}
-        </p>
-      )}
-      <p className="text-meta text-ink-secondary">
-        نحاول الاتصال تلقائيًا. لا تغلق الصفحة.
-      </p>
-    </div>
+          <button
+            type="button"
+            className="app-key app-key-main"
+            aria-disabled={trying}
+            onClick={again}
+          >
+            {submitting ? "تحقّق الآن" : "جرّب الاتصال الآن"}
+          </button>
+          <p className="app-soft mt-3">نحاول وحدنا أيضًا. لا تغلق الصفحة.</p>
+        </section>
+        <div className="app-canvas">
+          {submitting ? (
+            <>
+              <h2 className="xm-t20" role="alert">
+                ماذا يحدث الآن
+              </h2>
+              <Facts
+                rows={[
+                  ["إذا وصل التسليم", "يظهر لك إيصال واحد، ثم النتيجة."],
+                  [
+                    "إذا لم يصل وبقي وقت",
+                    "ترجع إلى امتحانك كما تركته، وتسلّم مرة ثانية.",
+                  ],
+                  ["إذا انتهى الوقت", "يُسلَّم وحده بآخر إجاباتك المحفوظة."],
+                ]}
+              />
+            </>
+          ) : (
+            <>
+              <h2 className="xm-t20" role="alert">
+                حجبنا الورقة حتى يعود الاتصال
+              </h2>
+              <p className="app-soft">
+                ترجع وحدك إلى السؤال نفسه وبالخيارات نفسها.
+              </p>
+              <Facts
+                rows={[
+                  ...(left
+                    ? [
+                        [
+                          replies(keeper.confirmedCount),
+                          "وصلت قبل الانقطاع، ولا تضيع.",
+                        ] as [string, string],
+                      ]
+                    : []),
+                  ...(waiting
+                    ? [
+                        [
+                          `آخر اختيار لك، في السؤال ${waiting}`,
+                          "محفوظ على هذا الجهاز. يُرسل وحده حين يعود الاتصال.",
+                        ] as [string, string],
+                      ]
+                    : []),
+                  ...(left && !over
+                    ? [
+                        [
+                          stopped ? "الوقت واقف الآن" : "الوقت مستمر الآن",
+                          keeper.fault
+                            ? "لا ينقص من وقتك شيء حتى ينتهي العطل."
+                            : keeper.countedBySchool
+                              ? "هذا امتحان مدرسي محسوب، فلا مهلة للانقطاع."
+                              : stopped
+                                ? "حتى 5 دقائق للامتحان كله، ولا تتجدّد. بعدها يستمر."
+                                : "انتهت الدقائق الخمس المخصّصة للانقطاع.",
+                        ] as [string, string],
+                      ]
+                    : []),
+                  [
+                    "إذا انتهى الوقت قبل أن يعود الاتصال",
+                    "يُسلَّم الامتحان وحده بالإجابات التي وصلت.",
+                  ],
+                ]}
+              />
+            </>
+          )}
+        </div>
+      </AppSheet>
+      {line}
+    </>
   )
+}
+
+/** What the list knows of the exam, while this device may not read the paper. */
+function useElsewhere(keeper: ExamKeeper) {
+  const { data } = useQuery({
+    ...examsQuery,
+    enabled: keeper.phase.is === "elsewhere",
+    staleTime: 0,
+    refetchInterval: 30_000,
+  })
+  return data?.find(({ attempt }) => attempt?.id === keeper.id)
 }
 
 function Elsewhere({
   keeper,
-  phase: { answered, savedAt },
+  phase: { answered },
 }: {
   keeper: ExamKeeper
   phase: Extract<Phase, { is: "elsewhere" }>
 }) {
   const queryClient = useQueryClient()
-  const [noPlace, setNoPlace] = useState(false)
+  const running = useElsewhere(keeper)?.attempt?.running
   return (
-    <div data-elsewhere className="flex flex-col gap-3">
-      <h1 className="text-title">امتحانك مفتوح على جهاز آخر</h1>
-      <p className="text-body">
-        تستطيع أن تكمله من هذا الجهاز: المحاولة نفسها والوقت المتبقي نفسه. لا
-        يُضاف وقت للانتقال، ولا يقبل الجهاز الآخر إجابات بعده.
-      </p>
-      <p className="rounded-task bg-info-tint px-3.5 py-2.5 text-body text-info">
-        {savedAt
-          ? `المحفوظ حتى الآن: ${answered === 1 ? "إجابة واحدة" : `${answered} من الإجابات`}، آخرها ${dayAndTime(savedAt)}. ما لم يُحفظ على الجهاز الآخر لا ينتقل.`
-          : "لا إجابات محفوظة حتى الآن. ما لم يُحفظ على الجهاز الآخر لا ينتقل."}
-      </p>
-      <PasswordCheck
-        autoFocus={false}
-        hint="اكتبها للتحقّق أنك صاحب الحساب."
-        label="أكمل الامتحان من هذا الجهاز"
-        busyLabel="جارٍ النقل…"
-        confirm={(password) => keeper.moveHere(password)}
-        onDone={() => {
-          // Study came here with the exam.
-          studyStop.set(undefined)
-          resumeWork()
-          for (const { queryKey } of [studyQuery, devicesQuery, sessionsQuery])
-            queryClient.invalidateQueries({ queryKey })
-        }}
-        onRefused={({ code }) => setNoPlace(code === "device_not_registered")}
-      />
-      {noPlace && (
-        <Button asChild variant="quiet">
-          <Link to="/devices">افتح أجهزتي</Link>
-        </Button>
-      )}
-      <Button asChild variant="quiet">
-        <Link to="/exams">ارجع إلى امتحاناتي</Link>
-      </Button>
-    </div>
+    <AppSheet data-elsewhere>
+      <section aria-label="جهاز آخر" className="app-panel">
+        <Lead
+          state="امتحانك مفتوح على جهاز آخر"
+          title="أكمل من هنا"
+          about={running ? timeWords(running.remaining_ms) : "\u00a0"}
+          more={
+            running?.stopped_by_fault ? "والوقت واقف الآن" : "والوقت محسوب الآن"
+          }
+        />
+        <MoveHere
+          confirm={(password) => keeper.moveHere(password)}
+          onDone={() => queryClient.invalidateQueries(examsQuery)}
+        />
+      </section>
+      <div className="app-canvas">
+        <h2 className="xm-t20">إذا تعطّل جهازك أو تركته</h2>
+        <Facts
+          rows={[
+            [
+              "المحاولة نفسها",
+              answered > 0
+                ? `الأسئلة نفسها، و${replies(answered)} ${ENDING(answered)}. ما لم يُحفظ على الجهاز الأول لا ينتقل.`
+                : "الأسئلة نفسها، ولا إجابات محفوظة حتى الآن. ما لم يُحفظ على الجهاز الأول لا ينتقل.",
+            ],
+            ["الجهاز الأول يتوقف", "لا يقبل إجابات بعد أن تكمل من هنا."],
+            [
+              "لا يُضاف وقت",
+              running && !running.stopped_by_fault
+                ? `ينتهي الامتحان عند ${clockAt(running.ends_at)} كما كان.`
+                : "ينتهي الامتحان في وقته كما كان.",
+            ],
+          ]}
+        />
+        <Link to="/exams" className="xm-link">
+          ارجع إلى امتحاناتي
+        </Link>
+      </div>
+    </AppSheet>
   )
 }
+const ENDING = (count: number) => (count === 2 ? "محفوظتان" : "محفوظة")

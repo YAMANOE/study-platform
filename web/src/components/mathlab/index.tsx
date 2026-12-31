@@ -2,6 +2,8 @@
 // This file fixes the interface between the book page and the sheet.
 // Keep these exported names and props stable; the inside is in sheet.tsx.
 
+import type { ReactNode } from "react"
+
 export type SheetLine = {
   /** Stable id of the explanation step this line came from. */
   id: string
@@ -41,6 +43,14 @@ export type SolutionSheetProps = {
   onChange: (draft: SheetDraft) => void
   /** "saved" | "saving" | "failed": the sheet shows it truthfully and never claims an unconfirmed save. */
   saveState: "idle" | "saving" | "saved" | "failed"
+  /** The question cut out of its page, in place of its text. */
+  picture?: ReactNode
+  /** What the page has to say of the sheet, above everything else beside it. */
+  notes?: ReactNode
+  /** The hints, where the student is trying (D93). */
+  hints?: ReactNode
+  /** Where a solution stands, to look at once the student is done. */
+  compare?: { name: string; where: string; onPress: () => void }
 }
 
 export { SolutionSheet } from "./sheet"

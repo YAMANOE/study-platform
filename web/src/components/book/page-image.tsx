@@ -9,7 +9,10 @@ import { cn } from "@/lib/utils"
  */
 type Picture = Pick<BookPage, "image_url" | "image_widths">
 
-function imageAt({ image_url, image_widths = [] }: Picture, across: number) {
+export function imageAt(
+  { image_url, image_widths = [] }: Picture,
+  across: number,
+) {
   const pixels = across * window.devicePixelRatio
   const width = image_widths.find((one) => one >= pixels) ?? image_widths.at(-1)
   return width ? `${image_url}?width=${width}` : image_url

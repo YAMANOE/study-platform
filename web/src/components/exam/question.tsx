@@ -28,7 +28,10 @@ export function ExamText({
  * The drawing of a question, fixed (D20). As an image it can neither run
  * anything nor fetch anything, and it comes and goes with the paper.
  */
-export function ExamFigure({ figure }: Pick<ExamQuestion, "figure">) {
+export function ExamFigure({
+  figure,
+  className = "mx-auto w-90 max-w-full",
+}: Pick<ExamQuestion, "figure"> & { className?: string }) {
   if (!figure) return null
   return (
     <img
@@ -36,7 +39,7 @@ export function ExamFigure({ figure }: Pick<ExamQuestion, "figure">) {
       src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(figure.svg)}`}
       alt={figure.description ?? "رسم السؤال"}
       draggable={false}
-      className="mx-auto w-90 max-w-full select-none"
+      className={cn("select-none", className)}
     />
   )
 }
@@ -133,25 +136,6 @@ export function Verdict({ right }: { right: boolean }) {
   )
 }
 
-export function Flag({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={cn("flex-none", className)}
-    >
-      <path d="M6 21V4M6 5h12l-3 4 3 4H6" />
-    </svg>
-  )
-}
-
 export function UnreviewedNote() {
   return (
     <p
@@ -161,17 +145,4 @@ export function UnreviewedNote() {
       لم يراجع معلّم هذا المحتوى بعد.
     </p>
   )
-}
-
-/** «3 أسئلة»: the noun follows the number. */
-export function questions(count: number) {
-  if (count === 1) return "سؤال واحد"
-  if (count === 2) return "سؤالان"
-  return `${count} ${count % 100 >= 3 && count % 100 <= 10 ? "أسئلة" : "سؤالًا"}`
-}
-
-export function minutes(count: number) {
-  if (count === 1) return "دقيقة واحدة"
-  if (count === 2) return "دقيقتان"
-  return `${count} ${count % 100 >= 3 && count % 100 <= 10 ? "دقائق" : "دقيقة"}`
 }

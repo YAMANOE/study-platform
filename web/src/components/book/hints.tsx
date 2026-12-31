@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react"
 import { HelpClosed } from "@/components/exam/help-closed"
 import { LockNote } from "@/components/locked"
 import { RichText } from "@/components/rich-text"
-import { Button } from "@/components/ui/button"
 import { getHints, openHint } from "@/lib/api"
 import { examIn } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
@@ -59,51 +58,43 @@ export function Hints({
   if (error && !data)
     return (
       <div role="alert" className="flex flex-wrap items-center gap-x-3">
-        <p className="text-body text-ink-secondary">لم يصل التلميح.</p>
-        <Button variant="quiet" onClick={() => refetch()}>
+        <p>لم يصل التلميح.</p>
+        <button type="button" className="xm-link" onClick={() => refetch()}>
           حاول مرة ثانية
-        </Button>
+        </button>
       </div>
     )
   if (!data || data.prepared === 0) return null
 
   return (
-    <div
-      data-hints
-      className="flex flex-col rounded-task bg-brand-tint px-3.5 py-1"
-    >
+    <div data-hints className="ex-hints">
       {data.opened.map(({ level, text }) => (
-        <div key={level} data-hint={level} className="py-2">
+        <div key={level} data-hint={level}>
           <h3
             ref={level === shown ? last : undefined}
             tabIndex={-1}
-            className="text-section text-brand-link outline-none"
+            className="app-strong outline-none"
           >
             {TITLES[level - 1]}
           </h3>
-          <RichText text={text} fallback={original} className="text-body" />
+          <RichText text={text} fallback={original} />
         </div>
       ))}
-      {lock && (
-        <div className="py-1">
-          <LockNote lock={lock} />
-        </div>
-      )}
+      {lock && <LockNote lock={lock} />}
       {!lock && shown < data.prepared && (
-        <Button
-          variant="quiet"
+        <button
+          type="button"
+          className="app-key app-key-white"
           aria-disabled={opening.isPending}
           onClick={() => {
             if (!opening.isPending) opening.mutate(shown + 1)
           }}
         >
           {TITLES[shown]}
-        </Button>
+        </button>
       )}
       {opening.isError && !lock && (
-        <p role="alert" className="pb-1 text-body">
-          {apiErrorMessage(opening.error)}
-        </p>
+        <p role="alert">{apiErrorMessage(opening.error)}</p>
       )}
     </div>
   )

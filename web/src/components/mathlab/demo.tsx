@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 
+import "@/styles/exams.css"
+import "@/styles/explain.css"
 import { type SheetDraft, SolutionSheet, type SolutionSheetProps } from "."
 
 const PREFILL = [
@@ -31,23 +33,21 @@ export default function MathLabDemo() {
   }, [])
 
   return (
-    <div className="flex h-dvh flex-col bg-surface text-ink">
-      <h1 className="border-b border-border px-4 py-2.5 text-section">
-        MathLab · مثال مصنوع
-      </h1>
-      <div data-scroller className="min-h-0 flex-1 overflow-y-auto">
-        <SolutionSheet
-          activityId="DEMO/p001/ex1"
-          question="أوجد مشتقة الاقتران $f(x)=(5x-2)^3$ عند $x=1$."
-          prefill={location.search.includes("prefill") ? PREFILL : []}
-          draft={draft}
-          onChange={(next) => setCalls((before) => [...before, next])}
-          saveState={saveState}
-        />
-      </div>
+    <main className="app-root ex-full">
+      <header className="ex-top">
+        <h1 className="app-strong">MathLab، مثال مصنوع</h1>
+      </header>
+      <SolutionSheet
+        activityId="DEMO/p001/ex1"
+        question="أوجد مشتقة الاقتران $f(x)=(5x-2)^3$ عند $x=1$."
+        prefill={location.search.includes("prefill") ? PREFILL : []}
+        draft={draft}
+        onChange={(next) => setCalls((before) => [...before, next])}
+        saveState={saveState}
+      />
       <output hidden data-calls={calls.length}>
         {JSON.stringify(calls.at(-1) ?? null)}
       </output>
-    </div>
+    </main>
   )
 }

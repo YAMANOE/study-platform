@@ -48,9 +48,24 @@ const nine = [
   ...[5, 6, 7, 8, 9].map((number) => question(number, "a")),
 ]
 
+/** Of the made-up book: the lessons its two units begin with. */
+const LESSONS = [6, 1].map((first_page) => ({
+  book_id: "TEST_SE1",
+  first_page,
+}))
+
 /** In the shape S07 hands to S09, so the real backend can load them too. */
 export const releases = [
-  { id: "TEST-UNIT", title: "امتحان الوحدة الأولى", kind: "unit" },
+  {
+    id: "TEST-UNIT",
+    title: "امتحان الوحدة الأولى",
+    kind: "unit",
+    lessons: LESSONS,
+    questions: nine.map((one, index) => ({
+      ...one,
+      lesson: LESSONS[Number(index > 3)],
+    })),
+  },
   {
     id: "TEST-SCHOOL",
     title: "امتحان مدرسي تجريبي",
@@ -69,6 +84,7 @@ export const releases = [
   scope: "الوحدة 1",
   counted_by_school: false,
   lesson: null,
+  lessons: [],
   duration_minutes: 60,
   questions: nine,
   ...one,
@@ -179,6 +195,7 @@ function status(attempt) {
       ? null
       : {
           remaining_ms: remaining,
+          ends_at: iso(attempt.heard + remaining),
           allowance_left_ms: allowance,
           stopped_by_fault: !!attempt.student.faults?.some(({ to }) => !to),
           contact_every_ms: CONTACT_EVERY,
@@ -208,7 +225,7 @@ function opened(attempt) {
   }
 }
 
-function result({ exam, answers, receipt }) {
+function result({ exam, answers, receipt, started }) {
   const questions = exam.questions.map((one) => {
     const { option_id = null, spent = 0, changes = [] } = answers[one.id] ?? {}
     return {
@@ -224,6 +241,7 @@ function result({ exam, answers, receipt }) {
       why_wrong:
         one.options.find(({ id }) => id === option_id)?.why_wrong ?? null,
       idea: one.idea,
+      lesson: one.lesson ?? null,
       spent_seconds: Math.round(spent / 1000),
       changes,
     }
@@ -235,6 +253,7 @@ function result({ exam, answers, receipt }) {
     subject: exam.subject,
     kind: exam.kind,
     review_status: "reviewed",
+    started_at: iso(started),
     receipt,
     score: count("correct"),
     total_marks: questions.length,
@@ -251,10 +270,32 @@ const attemptOf = (student, examId) =>
     (one) => one.student === student && one.exam.id === examId,
   )
 
-function known(student, exam) {
+/** Where it stands for the device that looks: a move gives no time. */
+function standing(attempt, session) {
+  const now = nowOf(attempt.student)
+  const here =
+    attempt.device.browser === session?.browser &&
+    attempt.student.study?.device?.browser === session.browser
+  const lost =
+    here && !attempt.away && now - attempt.heard > OUTAGE_FROM
+      ? [attempt.heard, now]
+      : undefined
+  const { remaining = 0, ended } = clockOf(attempt, now, lost)
+  return {
+    remaining_ms: remaining,
+    ends_at: iso(ended ?? now + remaining),
+    stopped_by_fault: !!attempt.student.faults?.some(({ to }) => !to),
+    answered: Object.values(attempt.answers).filter((one) => one.option_id)
+      .length,
+    other_device: !here,
+  }
+}
+
+function known(student, exam, session) {
   const attempt = attemptOf(student, exam.id)
   if (attempt) settle(attempt, nowOf(student), { absent: true })
   const { questions, ...about } = exam
+  const lessons = exam.lesson ? [exam.lesson] : exam.lessons
   const summary = attempt && {
     id: attempt.id,
     state: attempt.receipt ? "submitted" : "in_progress",
@@ -262,9 +303,11 @@ function known(student, exam) {
     submitted_at: attempt.receipt?.submitted_at ?? null,
     score: attempt.receipt ? result(attempt).score : null,
     percentage: attempt.receipt ? result(attempt).percentage : null,
+    running: attempt.receipt ? null : standing(attempt, session),
   }
   return {
     ...about,
+    lessons,
     curriculum_version: null,
     question_count: questions.length,
     total_marks: questions.length,
@@ -326,11 +369,11 @@ export function exams(
             String(lesson.first_page) === searchParams.get("first_page")
           : grade === student.profile.grade,
       )
-      return [200, { exams: found.map((one) => known(student, one)) }]
+      return [200, { exams: found.map((one) => known(student, one, session)) }]
     }
     const exam = releases.find(({ id }) => id === first)
     return exam
-      ? [200, known(student, exam)]
+      ? [200, known(student, exam, session)]
       : [404, { code: "exam_not_found" }]
   }
 

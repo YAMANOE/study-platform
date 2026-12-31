@@ -1,24 +1,31 @@
+import { useQuery } from "@tanstack/react-query"
 import {
   memo,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react"
 
+import { Icon } from "@/components/app/icon"
 import type { FromVideo } from "@/components/book/full-screen"
-import { PrintedRegion } from "@/components/book/page-image"
-import { ShownWith, Statement, Unsettled } from "@/components/book/printed"
+import { ShownWith, Unsettled } from "@/components/book/printed"
+import { Sign } from "@/components/exam/icon"
+import { CutOut } from "@/components/explain/cut-out"
+import { Row, StepPicture, Writing } from "@/components/explain/row"
+import { Tool } from "@/components/explain/tool"
 import { RichText } from "@/components/rich-text"
-import { StepBlock } from "@/components/step-block"
 import { StudyNote } from "@/components/study-device"
-import { Button } from "@/components/ui/button"
-import type { ExplanationStep } from "@/lib/api"
+import { type ExplanationStep, getHints } from "@/lib/api"
 import type { Reading } from "@/lib/library"
 import { type StudyStop, studyStop } from "@/lib/notices"
-import { currentStep, type OpenExplanation, writtenShare } from "@/lib/practice"
+import {
+  currentStep,
+  type OpenExplanation,
+  writtenAt,
+  writtenShare,
+} from "@/lib/practice"
 import { cn } from "@/lib/utils"
 
 const SPEEDS = [1, 1.25, 1.5, 0.75]
@@ -82,34 +89,75 @@ function usePlayback(duration: number, from: number, autoplay: boolean) {
   }
 }
 
+const steps = (count: number) =>
+  count === 1
+    ? "خطوة واحدة"
+    : count === 2
+      ? "خطوتان"
+      : `${count} ${count % 100 >= 3 && count % 100 <= 10 ? "خطوات" : "خطوة"}`
+
+/** Whether the browser itself knows that it has no connection. */
+const watchLine = (changed: () => void) => {
+  window.addEventListener("online", changed)
+  window.addEventListener("offline", changed)
+  return () => {
+    window.removeEventListener("online", changed)
+    window.removeEventListener("offline", changed)
+  }
+}
+const useOnline = () => useSyncExternalStore(watchLine, () => navigator.onLine)
+
+type State = "before" | "playing" | "paused" | "done" | "off"
+
+/**
+ * «فيديو الشرح» on the approved board (J54): the question at the right, every
+ * step in its row, and the one key that plays. There is no recorded video yet,
+ * so the steps written in the book are written here again, one after another.
+ */
 export function Player({
   opened: { explanation, position: from, changed, keeper },
   id,
+  name,
   reading,
+  active,
+  goOn,
+  backName,
   onAlone,
+  onClose,
+  tell,
 }: {
   opened: OpenExplanation
   id: string
+  name: string
   reading: Reading
+  /** Not while MathLab is in its place. */
+  active: boolean
+  /** Grows each time the student comes back to it from MathLab. */
+  goOn: number
+  /** «ارجع إلى صفحة 105». */
+  backName: string
   onAlone: (from: FromVideo) => void
+  onClose: () => void
+  tell: (text: string) => void
 }) {
-  const steps = explanation.steps ?? []
+  const all = explanation.steps ?? []
   const duration = explanation.duration_ms ?? 0
-  const clock = usePlayback(duration, from ?? 0, from === null && duration > 0)
+  const clock = usePlayback(duration, from ?? 0, goOn > 0 && duration > 0)
   const { position, playing, at } = clock
-  const [choosing, setChoosing] = useState(false)
+  const [words, setWords] = useState(true)
   const saving = useSyncExternalStore(
     keeper.outbox.watch,
     () => keeper.outbox.state,
   )
+  const online = useOnline()
   const stop = studyStop.use()
   const ended = position >= duration
-  const step = steps.length > 0 ? currentStep(steps, position) : undefined
+  const step = all.length > 0 ? currentStep(all, position) : undefined
 
   const save = useCallback(() => {
-    if (steps.length === 0) return
-    keeper.save(at.current, currentStep(steps, at.current).index)
-  }, [keeper, steps, at])
+    if (all.length === 0) return
+    keeper.save(at.current, currentStep(all, at.current).index)
+  }, [keeper, all, at])
 
   // At every stop, and every few seconds before it.
   const played = useRef(playing)
@@ -139,29 +187,65 @@ export function Player({
     [save],
   )
   // D122, D228: nothing goes on past a place the server has not confirmed.
+  const lost = !online || (saving === "failed" && !keeper.outbox.refused)
+  const failed = saving === "failed" || !!stop || !online
   useEffect(() => {
-    if (saving === "failed" || stop) clock.pause()
-  }, [saving, stop, clock.pause])
+    if (failed) clock.pause()
+  }, [failed, clock.pause])
+  // Back from MathLab: on from the very point he left it at.
+  const seen = useRef(goOn)
+  useEffect(() => {
+    if (seen.current === goOn) return
+    seen.current = goOn
+    if (!ended && !failed) clock.play()
+  }, [goOn, ended, failed, clock.play])
 
-  if (steps.length === 0 || !step)
+  const state: State =
+    lost && !keeper.elsewhere && !stop
+      ? "off"
+      : playing
+        ? "playing"
+        : ended
+          ? "done"
+          : position > 0
+            ? "paused"
+            : "before"
+  const press = () => {
+    if (stop) return
+    if (state === "off") {
+      keeper.outbox.retry()
+      tell("الشرح يحتاج إلى اتصال.")
+    } else if (playing) clock.pause()
+    else clock.play()
+  }
+  // The space bar plays and stops, unless something else has the keyboard.
+  const pressed = useRef(press)
+  pressed.current = press
+  const none = !step
+  useEffect(() => {
+    if (!active || none) return
+    const space = (event: KeyboardEvent) => {
+      if (event.key !== " " || event.defaultPrevented) return
+      if ((event.target as Element).closest?.("a, button, input, textarea"))
+        return
+      event.preventDefault()
+      pressed.current()
+    }
+    document.addEventListener("keydown", space)
+    return () => document.removeEventListener("keydown", space)
+  }, [active, none])
+
+  if (!step)
     return (
-      <div className="h-full overflow-y-auto">
-        <div className="mx-auto flex max-w-160 flex-col gap-4 p-4">
-          <Statement id={id} reading={reading} />
-          <p
-            data-not-prepared
-            className="rounded-task bg-info-tint p-3.5 text-body"
-          >
-            لم يُجهَّز شرح هذا السؤال بعد.
-          </p>
-          <Button onClick={() => onAlone({ explanation, start: null })}>
-            حلّ لحالك
-          </Button>
-        </div>
-      </div>
+      <NotPrepared
+        {...{ explanation, id, name, reading, backName, onClose }}
+        onAlone={() => onAlone({ explanation, start: null })}
+      />
     )
 
   const alone = () => {
+    if (state === "off") return
+    if (state === "done") return onAlone({ explanation, start: null })
     clock.pause()
     save()
     onAlone({
@@ -173,327 +257,360 @@ export function Player({
       },
     })
   }
+  const goTo = (one: ExplanationStep) => {
+    if (stop) return
+    // Once it has all been seen, one step is looked at again by itself.
+    if (ended) clock.replay(one.start_ms, one.end_ms)
+    else {
+      clock.seek(one.start_ms)
+      clock.play()
+    }
+  }
+  const back = () => {
+    const index = Math.max(0, step.index - 1 - (state === "done" ? 0 : 1))
+    const one = all[index]
+    if (playing) return clock.seek(one.start_ms)
+    // Stopped, it stands there written in full.
+    clock.seek(writtenAt(one))
+    played.current = true
+    save()
+  }
 
   return (
-    <div className="flex h-full flex-col">
-      <Question opened={explanation} step={step} id={id} reading={reading} />
-      <Board
-        steps={steps}
-        position={position}
-        explanation={explanation}
-        id={id}
-        reading={reading}
-      />
-      <div className="flex-none border-t border-border pb-[max(10px,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-224 flex-col px-4 pt-1.5">
-          <Notices
-            stop={stop}
-            changed={changed}
-            failed={saving === "failed"}
-            elsewhere={!!keeper.elsewhere}
-            onTakeOver={() => {
-              const place = keeper.takeOver()
-              if (place !== undefined) clock.seek(place)
-            }}
-          />
-          <Scrubber
-            steps={steps}
-            duration={duration}
-            position={position}
-            step={step}
-            onSeek={(to) => {
-              clock.seek(to)
-              played.current = true
-              if (!playing) save()
-            }}
-          />
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={playing ? clock.pause : clock.play}
-              disabled={!!stop}
-              className="flex min-h-13 flex-none items-center gap-1.5 rounded-button bg-brand-tint ps-3 pe-4 text-section text-brand-link active:text-brand-pressed"
-            >
-              <svg
-                aria-hidden="true"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path
-                  d={
-                    playing
-                      ? "M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"
-                      : "M8 5v14l11-7z"
-                  }
-                />
-              </svg>
-              {playing
-                ? "إيقاف"
-                : ended
-                  ? "من الأول"
-                  : position > 0
-                    ? "متابعة"
-                    : "تشغيل"}
-            </button>
-            {playing ? (
-              <span className="flex-1" />
-            ) : (
-              <Button className="min-h-13 flex-1 px-3" onClick={alone}>
-                بدي أكمّل لحالي
-              </Button>
+    <div
+      data-player={state}
+      data-position={Math.round(position)}
+      className="contents"
+    >
+      <CutOut id={id} name={name} reading={reading} hidden={state === "off"} />
+      {state === "off" ? (
+        <Gone title="لا يوجد إنترنت" label="سبورة الشرح">
+          توقّف الشرح. نكمل من آخر موضع محفوظ عند عودة الاتصال.
+        </Gone>
+      ) : (
+        <Board
+          steps={all}
+          position={position}
+          explanation={explanation}
+          reading={reading}
+          onPress={goTo}
+        />
+      )}
+      <section aria-label="كلام الشرح" className="ex-slot">
+        <Notices
+          stop={stop}
+          changed={changed}
+          refused={saving === "failed" && !lost}
+          elsewhere={!!keeper.elsewhere}
+          onTakeOver={() => {
+            const place = keeper.takeOver()
+            if (place !== undefined) clock.seek(place)
+          }}
+        />
+        {state === "before" && (
+          <>
+            <p className="ex-say">
+              {steps(all.length)}. أوقف الشرح متى أردت وأكمل وحدك.
+            </p>
+            <Later
+              name="شوف فكرة الدرس"
+              onPress={() => tell("مقدمة الدرس غير جاهزة بعد.")}
+            />
+          </>
+        )}
+        {(state === "playing" || state === "paused") && words && (
+          <>
+            <p className="app-t14 app-soft">
+              الخطوة {step.index} من {all.length}
+            </p>
+            {step.reason && !step.unresolved && (
+              <RichText text={step.reason} fallback={null} className="ex-say" />
             )}
-            <button
-              type="button"
-              aria-label={`سرعة التشغيل ${clock.speed}`}
-              onClick={clock.nextSpeed}
-              className="min-h-13 min-w-13 flex-none rounded-chip text-section text-brand-link active:text-brand-pressed"
-            >
-              <bdi dir="ltr">{clock.speed}×</bdi>
-            </button>
-          </div>
-          {ended && !playing && (
-            <div className="flex flex-wrap gap-x-5">
-              <Button
-                variant="quiet"
-                onClick={() => onAlone({ explanation, start: null })}
-              >
-                حلّ لحالك
-              </Button>
-              <Button
-                variant="quiet"
-                aria-expanded={choosing}
-                onClick={() => setChoosing(!choosing)}
-              >
-                راجع خطوة
-              </Button>
-            </div>
-          )}
-          {ended && !playing && choosing && (
-            <ul
-              aria-label="راجع خطوة"
-              className="flex gap-2 overflow-x-auto px-1 py-1"
-            >
-              {steps.map(({ id: key, index, start_ms, end_ms }) => (
-                <li key={key} className="flex-none">
-                  <button
-                    type="button"
-                    aria-label={`الخطوة ${index}`}
-                    onClick={() => {
-                      setChoosing(false)
-                      clock.replay(start_ms, end_ms)
-                    }}
-                    className="size-11 rounded-chip bg-brand-tint text-section text-brand-link active:text-brand-pressed"
-                  >
-                    {index}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+          </>
+        )}
+        {state === "done" && (
+          <>
+            <p className="ex-say">انتهى الشرح. اضغط أي خطوة لتعيدها.</p>
+            <Later
+              name="جرّب سؤال مشابه"
+              onPress={() => tell("السؤال المشابه غير جاهز بعد.")}
+            />
+          </>
+        )}
+        {state === "off" ? (
+          <p className="ex-say">الشرح يحتاج إلى اتصال.</p>
+        ) : (
+          <p className="app-t14 app-soft ex-draft">
+            سبورة تجريبية، بدون صوت المدرّس.
+          </p>
+        )}
+      </section>
+      {/* biome-ignore lint/a11y/useSemanticElements: tools, not a form. */}
+      <div role="group" aria-label="أدوات الشرح" className="ex-tools">
+        <Tool
+          sign="rewind"
+          name="الخطوة السابقة"
+          disabled={state === "off" || state === "before" || !!stop}
+          onClick={back}
+        />
+        <Tool
+          name="السرعة"
+          aria-label={`السرعة ${clock.speed}`}
+          disabled={state === "off"}
+          onClick={clock.nextSpeed}
+        >
+          <bdi dir="ltr" className="ex-speed">
+            {clock.speed}×
+          </bdi>
+        </Tool>
+        <Tool
+          sign="words"
+          name="النص"
+          aria-label="نص الخطوة"
+          aria-pressed={words}
+          disabled={state === "off"}
+          onClick={() => setWords(!words)}
+        />
+      </div>
+      <div className="ex-swap">
+        <button
+          type="button"
+          aria-disabled={state === "off"}
+          className="app-key"
+          onClick={alone}
+        >
+          {state === "done" ? "حلّ لحالك" : "بدي أكمّل لحالي"}
+        </button>
+      </div>
+      <div className="ex-main">
+        {state === "done" ? (
+          <button
+            type="button"
+            className="app-key app-key-main"
+            onClick={onClose}
+          >
+            {backName}
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-disabled={!!stop}
+            className="app-key app-key-main"
+            onClick={press}
+          >
+            {state !== "off" && (
+              <Sign
+                name={playing ? "pause" : "play"}
+                size={24}
+                className="ex-solid"
+              />
+            )}
+            {
+              {
+                off: "حاول مرة ثانية",
+                playing: "أوقف",
+                paused: "متابعة",
+                before: "شغّل الشرح",
+              }[state]
+            }
+          </button>
+        )}
       </div>
     </div>
   )
 }
 
-/** D180: the question stays in sight, with the branch being solved now. */
-const Question = memo(function Question({
-  opened: { question, questions },
-  step,
-  id,
-  reading,
-}: {
-  opened: OpenExplanation["explanation"]
-  step: ExplanationStep
-  id: string
-  reading: Reading
-}) {
-  const branch = questions?.find((one) => one.id === step.question_id)
-  const picture = (of: string) => {
-    const placed = reading.get(of)
-    return placed ? (
-      <PrintedRegion page={placed.page} box={placed.element.bbox} />
-    ) : null
-  }
+/** Something of the plan that is not built yet. */
+function Later({ name, onPress }: { name: string; onPress: () => void }) {
   return (
-    <div
-      data-question
-      className="max-h-[32dvh] flex-none overflow-y-auto border-b border-border bg-brand-tint"
-    >
-      <div className="mx-auto max-w-224 px-4 py-2">
-        <p className="text-meta text-ink-secondary">
-          سبورة تجريبية، بدون صوت المدرّس.
-        </p>
-        {question && (
-          <RichText
-            text={question}
-            fallback={picture(id)}
-            className="text-body font-medium"
-          />
-        )}
-        {branch && branch.text !== question && (
-          <div data-branch className="flex items-center gap-2">
-            {branch.number && (
-              <span className="flex-none text-section text-brand-link">
-                السؤال {branch.number}
-              </span>
+    <button type="button" className="app-act" onClick={onPress}>
+      <Icon name="next" />
+      {name}
+    </button>
+  )
+}
+
+/** In place of the board. */
+export function Gone({
+  title,
+  label,
+  children,
+  ...rest
+}: { title: string; label: string } & React.ComponentProps<"section">) {
+  return (
+    <section aria-label={label} className="ex-board" {...rest}>
+      <div role="status" className="ex-gone">
+        <h3 className="app-t28">{title}</h3>
+        <p>{children}</p>
+      </div>
+    </section>
+  )
+}
+
+/** «لا يوجد شرح بعد»: the question is there all the same, and a clean sheet. */
+function NotPrepared({
+  explanation,
+  id,
+  name,
+  reading,
+  backName,
+  onAlone,
+  onClose,
+}: {
+  explanation: OpenExplanation["explanation"]
+  id: string
+  name: string
+  reading: Reading
+  backName: string
+  onAlone: () => void
+  onClose: () => void
+}) {
+  const example = reading.isExample(id)
+  const solved = !!reading.get(id)?.element.solution
+  const { data: hints } = useQuery({
+    queryKey: ["hints", id],
+    queryFn: () => getHints(id),
+    enabled: !example,
+  })
+  const page = backName.replace("ارجع إلى ", "")
+  const under = [
+    hints?.prepared && (hints.prepared > 1 ? "التلميحان" : "التلميح"),
+    solved && "الحل",
+  ]
+    .filter(Boolean)
+    .join(" و")
+  return (
+    <div data-player="none" className="contents">
+      <CutOut id={id} name={name} reading={reading} />
+      <Gone title="لا يوجد شرح بعد" label="سبورة الشرح" data-not-prepared>
+        {example ? "لم نُجهّز فيديو لهذا المثال." : "لم نُجهّز فيديو لهذا السؤال."}
+      </Gone>
+      <section aria-label="كلام الشرح" className="ex-slot">
+        {example
+          ? explanation.not_prepared_reason === "page_missing" && (
+              <p className="ex-say">حلّ المثال مطبوع في الكتاب.</p>
+            )
+          : under && (
+              <p className="ex-say">
+                {under} تحت السؤال في {page}.
+              </p>
             )}
-            <RichText
-              text={branch.text}
-              fallback={picture(branch.id)}
-              className="min-w-0 text-question"
-            />
-          </div>
-        )}
+      </section>
+      <div className="ex-tools" />
+      <div className="ex-swap">
+        <button type="button" className="app-key" onClick={onAlone}>
+          حلّ لحالك
+        </button>
+      </div>
+      <div className="ex-main">
+        <button
+          type="button"
+          className="app-key app-key-main"
+          onClick={onClose}
+        >
+          {backName}
+        </button>
       </div>
     </div>
   )
-})
+}
+
+const bare = (text: string) => text.replace(/[$\s]/g, "")
 
 function Board({
   steps,
   position,
   explanation,
-  id,
   reading,
+  onPress,
 }: {
   steps: ExplanationStep[]
   position: number
   explanation: OpenExplanation["explanation"]
-  id: string
   reading: Reading
+  onPress: (step: ExplanationStep) => void
 }) {
-  const board = useRef<HTMLDivElement>(null)
-  const begun = steps.filter(({ start_ms }) => start_ms <= position)
+  const board = useRef<HTMLElement>(null)
   const [stillness] = useState(calm)
-  const last = begun.length
-  const finished = writtenShare(steps[steps.length - 1], position) === 1
-  const figures = reading.figures(id)
-  const above = figures.map(({ element }) => element)
+  const now = position > 0 ? currentStep(steps, position).index : 0
 
-  // The board follows the pen.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: when a line begins, and when the result comes.
-  useEffect(() => {
-    board.current?.scrollTo({
-      top: board.current.scrollHeight,
-      behavior: calm() ? "instant" : "smooth",
-    })
-  }, [last, finished])
-  // The controls grow at the end, and must not push the result out of sight.
+  // On a low screen the board follows the pen, with the line before it.
   useEffect(() => {
     const node = board.current
-    if (!node) return
-    const observer = new ResizeObserver(() =>
-      node.scrollTo({ top: node.scrollHeight, behavior: "instant" }),
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
+    const row = node?.querySelector<HTMLElement>(`[data-step="${now}"]`)
+    if (!node || !row) return
+    const end = row.offsetTop + row.offsetHeight + 8 - node.clientHeight
+    if (end > node.scrollTop || row.offsetTop < node.scrollTop)
+      node.scrollTo({
+        top: Math.max(0, end),
+        behavior: calm() ? "instant" : "smooth",
+      })
+  }, [now])
 
+  const several = (explanation.questions?.length ?? 0) > 1
+  const ended = position >= (steps.at(-1)?.end_ms ?? 0)
   return (
-    <div
+    <section
       ref={board}
       data-board
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-squares"
+      aria-label="سبورة الشرح"
+      className="ex-board"
     >
-      <div className="mx-auto flex max-w-224 flex-col px-4 pb-4">
-        {figures.map(({ element, page }) => (
-          <PrintedRegion key={element.id} page={page} box={element.bbox} />
-        ))}
-        <ol className="flex flex-col gap-4 pt-3">
-          {begun.map((step, index) => {
-            const share = writtenShare(step, position)
-            const branch = explanation.questions?.find(
-              (one) => one.id === step.question_id,
-            )
-            const ends = steps[step.index]?.question_id !== step.question_id
-            const several = (explanation.questions?.length ?? 0) > 1
-            return (
-              <li key={step.id}>
-                {several &&
-                  branch?.number &&
-                  begun[index - 1]?.question_id !== step.question_id && (
-                    <h3 className="pb-2 text-section text-brand-link">
-                      السؤال {branch.number}
-                    </h3>
-                  )}
-                <StepBlock
-                  data-step={step.index}
-                  data-written={share === 1}
-                  // A reading in doubt is shown by its picture alone.
-                  reason={step.unresolved ? null : step.reason}
-                  fallback={<StepPicture id={step.id} reading={reading} />}
-                >
-                  <Writing share={share < 1 && stillness ? 0 : share}>
-                    <Line step={step} reading={reading} />
-                  </Writing>
-                  {share === 1 && (
-                    <ShownWith id={step.id} reading={reading} except={above} />
-                  )}
-                </StepBlock>
-                {share === 1 && ends && (
-                  <Result
-                    text={branch ? branch.result : explanation.result}
-                    step={step}
-                    reading={reading}
-                  />
+      <ol
+        className="ex-rows"
+        style={{ "--rows": Math.min(Math.max(steps.length, 3), 4) } as object}
+      >
+        {steps.map((step, index) => {
+          const { id, start_ms, end_ms, question_id } = step
+          const share = writtenShare(step, position)
+          const branch = explanation.questions?.find(
+            (one) => one.id === question_id,
+          )
+          const first = steps[index - 1]?.question_id !== question_id
+          const last = steps[index + 1]?.question_id !== question_id
+          const result = branch ? branch.result : explanation.result
+          const begun = position > start_ms || (index === 0 && position > 0)
+          return (
+            <Row
+              key={id}
+              data-step={step.index}
+              data-written={share === 1}
+              number={step.index}
+              reason={step.unresolved ? null : step.reason}
+              over={
+                several && first && branch?.number
+                  ? `السؤال ${branch.number}`
+                  : undefined
+              }
+              passed={Math.min(
+                Math.max((position - start_ms) / (end_ms - start_ms), 0),
+                1,
+              )}
+              current={!ended && now === step.index}
+              begun={begun}
+              onPress={() => onPress(step)}
+            >
+              <Writing share={share < 1 && stillness ? 0 : share}>
+                <Line step={step} reading={reading} />
+              </Writing>
+              {share === 1 && <ShownWith id={id} reading={reading} />}
+              {share === 1 &&
+                last &&
+                result &&
+                !bare(step.text).endsWith(bare(result)) && (
+                  <div data-result className="ex-result">
+                    <b className="app-strong">الناتج</b>
+                    <RichText
+                      text={result}
+                      fallback={<StepPicture id={id} reading={reading} />}
+                    />
+                  </div>
                 )}
-              </li>
-            )
-          })}
-        </ol>
-      </div>
-    </div>
-  )
-}
-
-/**
- * Shows a line up to where the pen is. A formula appears piece after piece as
- * KaTeX splits it, sign after sign, in the order it is read even over two lines;
- * a line of words comes up as a whole.
- */
-function Writing({
-  share,
-  children,
-}: {
-  share: number
-  children: React.ReactNode
-}) {
-  const line = useRef<HTMLDivElement>(null)
-  const [words, setWords] = useState(true)
-  useLayoutEffect(() => {
-    const formula = line.current?.querySelector<HTMLElement>("[data-formula]")
-    setWords(!formula)
-    const pieces =
-      formula?.querySelectorAll<HTMLElement>(
-        ".katex-base > :not(.katex-strut)",
-      ) ?? []
-    // The last piece comes with the end: a line that looks whole is whole.
-    const shown = Math.floor(share * pieces.length)
-    for (const [index, piece] of pieces.entries())
-      piece.style.visibility = index < shown ? "" : "hidden"
-  }, [share])
-  return (
-    <div
-      ref={line}
-      className="min-w-0 text-question"
-      // Pale until it is whole: «r = 6» of «r = 6 + x» reads like a full line.
-      style={{ opacity: share === 1 ? undefined : words ? share / 2 : 0.5 }}
-    >
-      {children}
-    </div>
-  )
-}
-
-/** The step's own place on the page, when its text is not to be relied on. */
-function StepPicture({ id, reading }: { id: string; reading: Reading }) {
-  const placed = reading.get(id)
-  return placed ? (
-    <PrintedRegion page={placed.page} box={placed.element.bbox} />
-  ) : (
-    <Unsettled />
+            </Row>
+          )
+        })}
+      </ol>
+    </section>
   )
 }
 
@@ -514,125 +631,37 @@ const Line = memo(function Line({
   )
 })
 
-const Result = memo(function Result({
-  text,
-  step,
-  reading,
-}: {
-  text: string | null | undefined
-  step: ExplanationStep
-  reading: Reading
-}) {
-  if (!text) return null
-  return (
-    <div
-      data-result
-      className="mt-3 flex flex-wrap items-center gap-x-4 rounded-task bg-correct-tint px-3.5 py-2"
-    >
-      <span className="text-section text-correct">الناتج</span>
-      <RichText
-        text={text}
-        fallback={<StepPicture id={step.id} reading={reading} />}
-        className="min-w-0 text-question"
-      />
-    </div>
-  )
-})
-
 function Notices({
   stop,
   changed,
-  failed,
+  refused,
   elsewhere,
   onTakeOver,
 }: {
   /** Study is on another device (D160). */
   stop?: StudyStop
   changed: boolean
-  failed: boolean
+  /** The server would not take the place, and a connection is not what lacks. */
+  refused: boolean
   elsewhere: boolean
   onTakeOver: () => void
 }) {
   return (
-    <div role="status" className="text-meta">
+    <div role="status" className={cn("ex-notice", stop && "ex-notice-plain")}>
       {stop ? (
         <StudyNote stop={stop} />
       ) : elsewhere ? (
-        <div className="flex flex-wrap items-center gap-x-3">
+        <>
           <p>تابعت هذا الشرح من مكان ثانٍ، فتوقّف حفظ موضعك هون.</p>
-          <Button variant="quiet" onClick={onTakeOver}>
+          <button type="button" className="xm-link" onClick={onTakeOver}>
             كمّل من آخر موضع
-          </Button>
-        </div>
-      ) : failed ? (
-        <p>لم يُحفظ موضعك. تأكّد من اتصالك بالإنترنت.</p>
+          </button>
+        </>
+      ) : refused ? (
+        <p>لم يُحفظ موضعك.</p>
       ) : changed ? (
         <p>تغيّر هذا الشرح من آخر مرة، فبدأ من أوله.</p>
       ) : null}
-    </div>
-  )
-}
-
-const clockTime = (ms: number) => {
-  const seconds = Math.floor(ms / 1000)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-}
-
-function Scrubber({
-  steps,
-  duration,
-  position,
-  step,
-  onSeek,
-}: {
-  steps: ExplanationStep[]
-  duration: number
-  position: number
-  step: ExplanationStep
-  onSeek: (to: number) => void
-}) {
-  const share = (ms: number) => `${(100 * ms) / duration}%`
-  return (
-    <div className="flex items-center gap-3">
-      <div className="relative h-11 flex-1">
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-brand-line"
-        >
-          <span
-            className="block h-full bg-progress"
-            style={{ width: share(position) }}
-          />
-        </span>
-        {steps.slice(1).map(({ id, start_ms }) => (
-          <span
-            key={id}
-            aria-hidden="true"
-            data-mark
-            className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 bg-brand-link"
-            style={{ insetInlineStart: share(start_ms) }}
-          />
-        ))}
-        <input
-          type="range"
-          aria-label="موضع الشرح"
-          aria-valuetext={`${clockTime(position)} من ${clockTime(duration)}، الخطوة ${step.index}`}
-          min={0}
-          // Its last stop is the end, whatever the end is a fraction of.
-          max={Math.ceil(duration / 100) * 100}
-          step={100}
-          value={position}
-          onChange={(event) => onSeek(Number(event.target.value))}
-          className={cn(
-            "absolute inset-0 size-full cursor-pointer appearance-none bg-transparent",
-            "[&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand",
-            "[&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand",
-          )}
-        />
-      </div>
-      <bdi dir="ltr" className="flex-none text-meta whitespace-nowrap">
-        {clockTime(position)} / {clockTime(duration)}
-      </bdi>
     </div>
   )
 }
