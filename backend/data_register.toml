@@ -1188,7 +1188,7 @@ withdraw = "open (D246, D210): withdrawing consent locks the student's work, and
 
 [table."s09_exams.exam"]
 domain = "التعلّم"
-purpose = "What a student reads of an exam before starting it (D131)."
+purpose = "What a student reads of an exam before starting it, with the lessons it covers (D131)."
 purpose_class = "تعلّم وتقييم"
 other_uses = "none"
 owner = "s09_exams"

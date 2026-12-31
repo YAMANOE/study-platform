@@ -36,6 +36,8 @@ class Exam(Base, TimestampMixin):
     scope: Mapped[str] = mapped_column(String(200))
     lesson_book_id: Mapped[str | None] = mapped_column(String(40))
     lesson_first_page: Mapped[int | None]
+    lessons: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    """A list of ``schemas.LessonRef``: the lessons it covers, as the release names them."""
     curriculum_version: Mapped[str | None] = mapped_column(String(200))
     duration_seconds: Mapped[int]
     counted_by_school: Mapped[bool]

@@ -11,6 +11,8 @@ from src.modules.s07_quality.exam_release import ExamRelease, ReleaseError, read
 from src.modules.s09_exams.schemas import PaperQuestion
 from tests.integration.exams.helpers import SVG, release
 
+LESSON = {"book_id": "MT11_SE1", "first_page": 6}
+
 
 def changed(**question: Any) -> dict[str, Any]:
     made = release()
@@ -37,6 +39,9 @@ def test_a_good_one():
         changed(hint="x"),
         changed(id="q2"),
         release(kind="lesson"),
+        release(kind="lesson", lesson=LESSON, lessons=[LESSON]),
+        release(lessons=[LESSON, LESSON]),
+        changed(lesson=LESSON),
         release(kind="simulation"),
         release(duration_minutes=0),
         release(grade=10),

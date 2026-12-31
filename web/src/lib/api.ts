@@ -309,6 +309,7 @@ export type Explanation = {
   /** Where the activity starts: its position and sheet are kept under it. */
   activity_id: string
   status: "board_draft" | "published" | "not_prepared"
+  not_prepared_reason?: "no_steps" | "page_missing" | null
   version: number | null
   duration_ms: number | null
   question: string | null
@@ -500,10 +501,21 @@ export type GuardianPage = {
 export type AttemptSummary = {
   id: string
   state: "in_progress" | "submitted"
+  started_at: string
   submitted_at: string | null
   score: number | null
   percentage: number | null
+  /** Where one in progress stands for this device. Null once submitted. */
+  running: {
+    /** Of the time that is left when this device goes on with it now. */
+    remaining_ms: number
+    ends_at: string
+    stopped_by_fault: boolean
+    answered: number
+    other_device: boolean
+  } | null
 }
+export type LessonRef = { book_id: string; first_page: number }
 /** What is known of an exam before starting it (D131). */
 export type Exam = {
   id: string
@@ -512,6 +524,8 @@ export type Exam = {
   grade: number
   kind: "lesson" | "unit"
   scope: string
+  /** The lessons it covers, by the sheet each starts on. May be empty. */
+  lessons: LessonRef[]
   duration_minutes: number
   question_count: number
   total_marks: number
@@ -537,6 +551,8 @@ export type Receipt = {
 }
 export type AttemptClock = {
   remaining_ms: number
+  /** If nothing stops the clock from now on. */
+  ends_at: string
   /** Of the five minutes for a lost connection, for the whole attempt. */
   allowance_left_ms: number
   stopped_by_fault: boolean
@@ -560,6 +576,7 @@ export type StoredAnswer = {
 export type Attempt = AttemptStatus & {
   title: string
   subject: string
+  kind: Exam["kind"]
   counted_by_school: boolean
   questions: ExamQuestion[]
   answers: StoredAnswer[]
@@ -570,6 +587,8 @@ export type ReviewedQuestion = ExamQuestion & {
   answer: string
   solution: string[]
   why_wrong: string | null
+  /** Told only here, after the submission. */
+  lesson: LessonRef | null
   spent_seconds: number
   changes: { option_id: string; saved_at: string }[]
 }
@@ -577,7 +596,9 @@ export type ExamResult = {
   exam_id: string
   title: string
   subject: string
+  kind: Exam["kind"]
   review_status: ReviewStatus
+  started_at: string
   receipt: Receipt
   score: number
   total_marks: number

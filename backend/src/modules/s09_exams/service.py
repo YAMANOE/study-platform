@@ -59,6 +59,7 @@ from .schemas import (
     PaperQuestion,
     PresenceWrite,
     Receipt,
+    RunningSummary,
     Started,
     StartRef,
     StoredAnswer,
@@ -294,6 +295,17 @@ async def _elsewhere(db: AsyncSession, attempt: Attempt) -> OtherDeviceError:
     return OtherDeviceError(attempt.id, saved[0], saved[1])
 
 
+async def _may_go_on(db: AsyncSession, caller: SignedInStudent, device_id: uuid.UUID, use: StudyUse) -> StudyDevice | None:
+    """The caller's place of study, when this is the device that holds the attempt and study is on it."""
+    devices = (await list_devices(db, caller.student.id, caller.browser_key)).devices
+    if not any(device.current and device.id == device_id for device in devices):
+        return None
+    try:
+        return await check_study_device(db, caller, use)
+    except StudyElsewhereError:
+        return None
+
+
 async def _reach(
     db: AsyncSession, caller: SignedInStudent, attempt_id: uuid.UUID, use: StudyUse
 ) -> tuple[Attempt, OtherDeviceError | None]:
@@ -314,12 +326,7 @@ async def _reach(
     ).one_or_none()
     study: StudyDevice | None = None
     if row is not None and row.state == IN_PROGRESS:
-        devices = (await list_devices(db, caller.student.id, caller.browser_key)).devices
-        if any(device.current and device.id == row.device_id for device in devices):
-            try:
-                study = await check_study_device(db, caller, use)
-            except StudyElsewhereError:
-                study = None
+        study = await _may_go_on(db, caller, row.device_id, use)
 
     attempt = await _lock(db, caller.student.id, attempt_id)
     if attempt.state == SUBMITTED or (study is not None and study.device_id == attempt.device_id):
@@ -408,28 +415,39 @@ async def exam_of_attempt(db: AsyncSession, student_id: uuid.UUID, attempt_id: u
 # --- before the exam ----------------------------------------------------------------------------------------------
 
 
-async def list_exams(db: AsyncSession, student_id: uuid.UUID, grade: int, now: datetime, lesson: LessonRef | None) -> ExamList:
-    """The exams of the student's grade and any other they have an attempt at, or those of one lesson."""
+async def list_exams(
+    db: AsyncSession,
+    student_id: uuid.UUID,
+    grade: int,
+    now: datetime,
+    lesson: LessonRef | None,
+    caller: SignedInStudent | None = None,
+) -> ExamList:
+    """The exams of the student's grade and any other they have an attempt at, or those of one lesson. With ``caller``,
+    also where a running one stands for that device.
+    """
     wanted = or_(Exam.grade == grade, Attempt.id.is_not(None))
     if lesson is not None:
         wanted = (Exam.lesson_book_id == lesson.book_id) & (Exam.lesson_first_page == lesson.first_page)
 
-    return ExamList(exams=await _read_exams(db, student_id, now, wanted))
+    return ExamList(exams=await _read_exams(db, student_id, now, wanted, caller))
 
 
-async def read_exam(db: AsyncSession, student_id: uuid.UUID, exam_id: str, now: datetime) -> ExamRead:
+async def read_exam(db: AsyncSession, caller: SignedInStudent, exam_id: str, now: datetime) -> ExamRead:
     """
     Raises:
         ExamNotFoundError: No such exam.
     """
-    found = await _read_exams(db, student_id, now, Exam.id == exam_id)
+    found = await _read_exams(db, caller.student.id, now, Exam.id == exam_id, caller)
     if not found:
         raise ExamNotFoundError(f"no exam {exam_id}")
 
     return found[0]
 
 
-async def _read_exams(db: AsyncSession, student_id: uuid.UUID, now: datetime, wanted) -> list[ExamRead]:
+async def _read_exams(
+    db: AsyncSession, student_id: uuid.UUID, now: datetime, wanted, caller: SignedInStudent | None
+) -> list[ExamRead]:
     await _hand_in_due(db, student_id, now)
     found = await db.execute(
         select(Exam, Attempt, Submission)
@@ -440,10 +458,32 @@ async def _read_exams(db: AsyncSession, student_id: uuid.UUID, now: datetime, wa
         .execution_options(populate_existing=True)
     )
 
-    return [_exam_read(*row) for row in found.tuples()]
+    read = []
+    for exam, attempt, submission in found.tuples().all():
+        running = None
+        if caller is not None and attempt is not None and attempt.state == IN_PROGRESS:
+            running = await _running_summary(db, caller, attempt, now)
+        read.append(_exam_read(exam, attempt, submission, running))
+
+    return read
 
 
-def _exam_read(exam: Exam, attempt: Attempt | None, submission: Submission | None) -> ExamRead:
+async def _running_summary(db: AsyncSession, caller: SignedInStudent, attempt: Attempt, now: datetime) -> RunningSummary:
+    """Looking changes nothing. For the holder a lost connection is made good; moving to another device gives no time."""
+    here = await _may_go_on(db, caller, attempt.device_id, StudyUse.READ) is not None
+    lost = _silence(attempt, now) if here else None
+    clock, stopped = await _clock(db, attempt, now, [lost] if lost else [])
+
+    return RunningSummary(
+        remaining_ms=clock.remaining // timedelta(milliseconds=1),
+        ends_at=clock.ended_at or now + clock.remaining,
+        stopped_by_fault=stopped,
+        answered=len(await _choices(db, attempt.id)),
+        other_device=not here,
+    )
+
+
+def _exam_read(exam: Exam, attempt: Attempt | None, submission: Submission | None, running: RunningSummary | None) -> ExamRead:
     summary = None
     if attempt is not None:
         summary = AttemptSummary(
@@ -453,6 +493,7 @@ def _exam_read(exam: Exam, attempt: Attempt | None, submission: Submission | Non
             submitted_at=submission and submission.submitted_at,
             score=submission and submission.score,
             percentage=submission and percentage_of(submission.score, exam.total_marks),
+            running=running,
         )
 
     return ExamRead(
@@ -475,6 +516,7 @@ def _exam_read(exam: Exam, attempt: Attempt | None, submission: Submission | Non
         lesson=LessonRef(book_id=exam.lesson_book_id, first_page=exam.lesson_first_page)
         if exam.lesson_book_id is not None and exam.lesson_first_page is not None
         else None,
+        lessons=[LessonRef.model_validate(one) for one in exam.lessons],
         duration_minutes=exam.duration_seconds // 60,
         outage_allowance_seconds=int(_allowance(exam.counted_by_school).total_seconds()),
         attempt=summary,
@@ -553,6 +595,7 @@ async def _status(db: AsyncSession, attempt: Attempt) -> AttemptStatus:
         read, stopped = await _clock(db, attempt, attempt.last_contact_at)
         clock = ClockRead(
             remaining_ms=read.remaining // timedelta(milliseconds=1),
+            ends_at=attempt.last_contact_at + read.remaining,
             allowance_left_ms=read.allowance_left // timedelta(milliseconds=1),
             stopped_by_fault=stopped,
             contact_every_ms=CONTACT_EVERY // timedelta(milliseconds=1),

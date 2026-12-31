@@ -340,6 +340,13 @@ export class Reading {
     return this.childrenOf(id, "question").length > 0
   }
 
+  /** Whether the book itself prints how it is solved. */
+  hasSteps(id: string) {
+    return [...this.parts(id), ...this.questions(id)].some(
+      ({ element }) => this.childrenOf(element.id, "solution_step").length > 0,
+    )
+  }
+
   isExample(id: string) {
     return this.chain(id).some(({ element }) => element.type === "example")
   }

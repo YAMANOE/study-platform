@@ -1,0 +1,787 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part is written beside its component, as in app-system.css. */
+/*
+ * The exam's own pieces, on the calm system of app-system.css: its colours,
+ * its four text sizes, radii 8 and 16. Its classes begin with `xm-`.
+ */
+@layer components {
+  .xm-t20 {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+  }
+  .xm-link {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-width: 48px;
+    min-height: 48px;
+    color: var(--link);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    &:hover {
+      color: var(--deep);
+    }
+    &[aria-disabled="true"] {
+      color: var(--soft);
+      text-decoration: none;
+      cursor: default;
+    }
+  }
+  .xm-end,
+  .app-act .xm-end.app-icon {
+    color: var(--soft);
+  }
+  .xm-plus {
+    flex: none;
+    padding-inline: 8px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: #ffffff;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .xm-notes {
+    display: grid;
+    gap: 12px;
+    &:not(.app-sheet):not(:empty) {
+      margin-top: 12px;
+    }
+  }
+  .xm-tell {
+    z-index: 20;
+  }
+  .xm-first > .app-key,
+  .xm-root .app-panel > .app-key {
+    width: 100%;
+  }
+  .xm-page .app-canvas .app-part {
+    margin-top: 32px;
+    padding-top: 32px;
+  }
+
+  /* the list */
+  .xm-blocks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+    margin-top: 12px;
+  }
+  .xm-block {
+    display: grid;
+    align-content: start;
+    height: 100%;
+    min-height: 112px;
+    padding: 12px 16px;
+    border-inline-start: 4px solid var(--subject-edge);
+    border-radius: 8px;
+    background: var(--subject-tint);
+    color: var(--subject-text);
+    &:hover {
+      outline: 1px solid var(--subject-edge);
+    }
+  }
+  .xm-block-now {
+    outline: 2px solid var(--blue);
+  }
+  .xm-block-end {
+    margin-top: 8px;
+    font-weight: 600;
+  }
+  .xm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 48px;
+    margin-top: -8px;
+  }
+  .xm-select {
+    position: relative;
+    width: 176px;
+    & > select {
+      width: 100%;
+      height: 48px;
+      padding: 0 12px 0 32px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #ffffff;
+      appearance: none;
+      cursor: pointer;
+      transition: background-color var(--fast);
+      &:hover {
+        background: var(--sky);
+      }
+      &[data-set="true"] {
+        border: 2px solid var(--blue);
+        background: var(--tint);
+        font-weight: 600;
+      }
+    }
+    & > .app-icon {
+      position: absolute;
+      top: 16px;
+      left: 12px;
+      color: var(--link);
+      pointer-events: none;
+    }
+  }
+  .xm-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 64px 112px 16px;
+    align-items: center;
+    gap: 0 8px;
+    min-height: 64px;
+    border-top: 1px solid var(--line);
+    transition: background-color var(--fast);
+    &:is(a):hover {
+      background: var(--sky);
+    }
+  }
+  .xm-row-head {
+    min-height: 48px;
+    border: 0;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .xm-row-name {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: center;
+  }
+  .xm-disc,
+  .xm-ring {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--subject-edge);
+    border-radius: 8px;
+  }
+  .xm-disc {
+    background: var(--subject-edge);
+  }
+
+  /* before the exam */
+  .xm-elsewhere {
+    margin-bottom: 32px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--line);
+    & > p {
+      margin-top: 8px;
+    }
+  }
+  .xm-lessons {
+    margin-top: 12px;
+    & > li {
+      border-top: 1px solid var(--line);
+    }
+    & a {
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0;
+      min-height: 56px;
+      transition: background-color var(--fast);
+      &:hover {
+        background: var(--sky);
+      }
+    }
+  }
+  .xm-facts {
+    margin-top: 16px;
+    & > li {
+      padding-block: 16px;
+      border-top: 1px solid var(--line);
+      &:last-child {
+        border-bottom: 1px solid var(--line);
+      }
+    }
+  }
+  .xm-facts-wide > li {
+    display: grid;
+    grid-template-columns: 176px minmax(0, 1fr);
+    gap: 0 16px;
+    padding-block: 12px;
+  }
+
+  /* the frame of a running exam */
+  .xm-root > .app-top {
+    align-items: center;
+    gap: 16px;
+  }
+  .xm-root > .app-title {
+    justify-content: space-between;
+    gap: 16px;
+    & > h1 {
+      outline: 0;
+    }
+    & > .app-key {
+      flex: none;
+      padding-inline: 24px;
+    }
+  }
+  .xm-name {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    & > .app-dot {
+      flex: none;
+      margin: 0;
+      margin-inline-end: 8px;
+    }
+    & > b {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+  }
+  .xm-who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+
+  /* the paper */
+  .xm-turns {
+    display: grid;
+    gap: 12px;
+  }
+  .xm-numbers {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    & > h2 {
+      min-height: 32px;
+    }
+  }
+  .xm-cells {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .xm-cell {
+    position: relative;
+    height: 48px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #ffffff;
+    font-weight: 600;
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--sky);
+    }
+    &.xm-cell-on {
+      border-color: var(--edge);
+      background: var(--tint);
+    }
+    &[aria-current] {
+      border: 2px solid var(--blue);
+    }
+  }
+  .xm-flag,
+  .xm-outcome {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+  }
+  .xm-flag {
+    fill: currentColor;
+    color: var(--link);
+  }
+  .xm-outcome {
+    color: var(--ink);
+    [data-outcome="correct"] > & {
+      color: #26795f;
+    }
+  }
+  .xm-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    margin-top: 12px;
+    & > span {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+  }
+  .xm-over {
+    margin-bottom: 24px;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--tint);
+  }
+  .xm-over-key {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 56px;
+    padding-block: 4px;
+  }
+  .xm-question-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 48px;
+    .app-canvas > article:first-of-type > &,
+    .xm-given-back & {
+      margin-top: -12px;
+    }
+  }
+  .xm-mark {
+    width: auto;
+    grid-template-columns: 24px auto;
+    &[aria-pressed="true"] {
+      color: var(--link);
+      & > .app-icon {
+        fill: currentColor;
+      }
+    }
+  }
+  .xm-question {
+    max-width: 640px;
+    margin-top: 12px;
+    font-size: 20px;
+    line-height: 32px;
+  }
+  .xm-figure {
+    display: block;
+    height: 192px;
+    max-width: 100%;
+    margin: 12px auto 0;
+    object-fit: contain;
+  }
+  .xm-how {
+    margin-top: 24px;
+  }
+  .xm-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 16px;
+    .xm-how + & {
+      margin-top: 8px;
+    }
+  }
+  .xm-choice {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+    min-height: 56px;
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #ffffff;
+    text-align: start;
+    transition:
+      background-color var(--fast),
+      border-color var(--fast);
+    /* A formula alone begins beside its letter, as words do. */
+    & [data-formula] {
+      text-align: right;
+    }
+    &:not([aria-disabled="true"]) {
+      &:hover {
+        background: var(--sky);
+      }
+      &:active {
+        background: var(--edge);
+      }
+    }
+    &[aria-disabled="true"] {
+      cursor: default;
+    }
+    &[aria-pressed="true"] {
+      border-color: var(--blue);
+      background: var(--tint);
+    }
+    &.xm-right {
+      border: 2px solid #26795f;
+    }
+  }
+  .xm-letter {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    & > b {
+      font-weight: 600;
+    }
+    & > svg {
+      position: absolute;
+      inset: 0;
+    }
+    & path {
+      fill: none;
+      stroke: var(--blue);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      opacity: 0;
+      transition: stroke-dashoffset var(--slow);
+      [aria-pressed="true"] > .xm-letter & {
+        stroke-dashoffset: 0;
+        opacity: 1;
+      }
+    }
+  }
+  .xm-tag {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    white-space: nowrap;
+    .xm-right > & {
+      color: #26795f;
+    }
+  }
+  .xm-saved {
+    min-height: 24px;
+    margin-top: 12px;
+    color: var(--soft);
+    &[data-saving="saved"] {
+      color: #26795f;
+      font-weight: 600;
+    }
+  }
+  .xm-draft {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .xm-draft-end {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .xm-ink {
+    border: 1px solid #83838f;
+    border-radius: 8px;
+    background: #ffffff;
+    color: var(--link);
+    cursor: crosshair;
+  }
+  .xm-code {
+    position: relative;
+    height: 24px;
+    margin-top: 8px;
+    & > span {
+      position: absolute;
+      color: var(--line);
+      font-size: 14px;
+      line-height: 24px;
+    }
+  }
+  .xm-list {
+    position: fixed;
+    z-index: 9;
+    inset: auto 16px calc(16px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 32px);
+    padding: 8px 16px 16px;
+    overflow-y: auto;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: var(--lift);
+    animation: xm-rise 240ms var(--ease);
+  }
+
+  /* handing in, and the receipt */
+  .xm-before > section + section {
+    margin-top: 32px;
+    padding-top: 32px;
+    border-top: 1px solid var(--line);
+  }
+  .xm-back-row {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding-block: 12px;
+    border-top: 1px solid var(--line);
+    text-align: start;
+    transition: background-color var(--fast);
+    & [data-formula] {
+      text-align: right;
+    }
+    &:hover {
+      background: var(--sky);
+    }
+  }
+  .xm-number {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--tint);
+    font-weight: 600;
+  }
+  .xm-bubbles {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 8px 4px;
+    margin-top: 16px;
+  }
+  .xm-bubble {
+    position: relative;
+    display: grid;
+    align-content: space-between;
+    justify-items: center;
+    min-width: 44px;
+    height: 72px;
+    padding-block: 8px;
+    border-radius: 8px;
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--sky);
+    }
+    & > i {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border: 2px solid #83838f;
+      border-radius: 16px;
+      font-style: normal;
+      font-weight: 600;
+    }
+    &.xm-bubble-on > i {
+      border-color: var(--blue);
+      background: var(--tint);
+    }
+    & > .xm-flag {
+      top: 12px;
+      left: 8px;
+    }
+  }
+  .xm-confirm {
+    position: fixed;
+    z-index: 8;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 50%;
+    display: grid;
+    gap: 12px;
+    width: min(560px, calc(100% - 32px));
+    padding: 16px;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: var(--lift);
+    transform: translateX(-50%);
+    animation: xm-up 240ms var(--ease);
+  }
+  .xm-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .xm-receipt {
+    margin-top: 16px;
+    & > div {
+      display: grid;
+      grid-template-columns: 176px minmax(0, 1fr);
+      align-items: center;
+      gap: 16px;
+      min-height: 56px;
+      border-top: 1px solid var(--line);
+      &:last-child {
+        border-bottom: 1px solid var(--line);
+      }
+    }
+    & dt {
+      color: var(--soft);
+    }
+    & dd {
+      font-weight: 600;
+    }
+  }
+  .xm-form {
+    display: grid;
+    gap: 8px;
+    & > label {
+      font-weight: 600;
+    }
+    & > input {
+      width: 100%;
+      height: 48px;
+      padding-inline: 12px;
+      border: 1px solid #83838f;
+      border-radius: 8px;
+      background: #ffffff;
+    }
+    & > .app-key {
+      margin-top: 4px;
+    }
+  }
+
+  /* the result */
+  .xm-yes {
+    color: #26795f;
+  }
+  .xm-given-back {
+    scroll-margin-top: 16px;
+  }
+  .xm-solve {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 24px;
+    margin-top: 16px;
+    & > .app-key {
+      width: 176px;
+    }
+    & > .app-act {
+      width: auto;
+      grid-template-columns: 24px auto;
+    }
+  }
+  .xm-steps {
+    margin-top: 4px;
+    & > li {
+      padding-block: 8px;
+      border-top: 1px solid var(--line);
+      font-size: 20px;
+      line-height: 28px;
+    }
+    & [data-formula] {
+      text-align: right;
+    }
+  }
+  .xm-notebook {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 16px;
+    margin-top: 24px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: var(--sky);
+  }
+  .app-panel > .xm-after {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+
+  @media (max-width: 860px) {
+    .xm-page .app-panel,
+    .xm-paper .app-panel {
+      display: contents;
+    }
+    .xm-page .xm-last,
+    .xm-page .app-panel > .xm-after {
+      order: 3;
+      margin-top: 24px;
+      padding-top: 24px;
+    }
+    .xm-page .app-canvas .app-part {
+      margin-top: 24px;
+      padding-top: 24px;
+    }
+    .xm-start {
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+    .xm-blocks,
+    .xm-choices {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .xm-row {
+      grid-template-columns: minmax(0, 1fr) 48px 88px 16px;
+    }
+    .xm-type {
+      display: none;
+    }
+    .xm-select {
+      width: 144px;
+    }
+    .xm-facts-wide > li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .xm-root > .app-title > .app-key {
+      padding-inline: 16px;
+    }
+    .xm-root > .app-sheet {
+      padding-bottom: calc(32px + env(safe-area-inset-bottom));
+    }
+    .xm-root > .xm-paper {
+      padding-bottom: calc(112px + env(safe-area-inset-bottom));
+    }
+    .xm-paper > .app-canvas {
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    /* The two turns stay under the thumb. */
+    .xm-turns {
+      position: fixed;
+      z-index: 7;
+      inset: auto 0 0;
+      grid-template-columns: 64px minmax(0, 1fr);
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      background: #ffffff;
+      & > .app-key {
+        height: 56px;
+      }
+      & > .app-key-main {
+        order: 2;
+      }
+    }
+    .xm-over-key {
+      flex-wrap: wrap;
+      gap: 0 16px;
+      padding-block: 8px;
+    }
+    .xm-over {
+      margin-bottom: 12px;
+    }
+    .xm-how {
+      margin-top: 16px;
+    }
+    .xm-figure {
+      height: 176px;
+    }
+    .xm-bubbles {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .xm-before > section + section {
+      margin-top: 24px;
+      padding-top: 24px;
+    }
+    .xm-receipt > div {
+      grid-template-columns: 128px minmax(0, 1fr);
+    }
+    .xm-root > .xm-tell {
+      bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+  }
+}
+
+@keyframes xm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes xm-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+
+/* The notes shared with the older screens keep their words and take these keys. */
+.xm-notes .bg-button {
+  border-radius: 8px;
+  background: var(--blue);
+}

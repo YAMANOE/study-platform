@@ -55,6 +55,7 @@ async def read_result(db: AsyncSession, student_id: uuid.UUID, attempt_id: uuid.
         subject=exam.subject,
         kind=cast(Literal["lesson", "unit"], exam.kind),
         review_status=cast(Literal["unreviewed", "reviewed"], exam.review_status),
+        started_at=attempt.started_at,
         receipt=await receipt_of(db, attempt),
         score=submission.score,
         total_marks=total,
@@ -82,6 +83,7 @@ def _review(question: PaperQuestion, key: QuestionKey, answer: Answer | None, ch
         solution=key.solution,
         why_wrong=key.why_wrong.get(chosen) if chosen is not None else None,
         idea=key.idea,
+        lesson=key.lesson,
         spent_seconds=round(answer.spent_ms / 1000) if answer is not None else 0,
         changes=changes,
     )

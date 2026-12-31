@@ -39,6 +39,10 @@ export function writtenShare(step: ExplanationStep, at: number) {
   return Math.min(Math.max((at - step.start_ms) / time, 0), 1)
 }
 
+/** The first moment at which a step stands written in full. */
+export const writtenAt = ({ start_ms, end_ms }: ExplanationStep) =>
+  Math.min(Math.ceil(start_ms + (end_ms - start_ms) * WRITING), end_ms)
+
 /** The steps standing in full on the board (D104): the half-written is left. */
 export const writtenSteps = (steps: ExplanationStep[], at: number) =>
   steps.filter((step) => writtenShare(step, at) === 1)
@@ -96,7 +100,7 @@ class Outbox {
 
   /** The student asks for what was refused to be tried again. */
   retry() {
-    if (this.waiting && !this.stopped) this.run()
+    if ((this.waiting || this.sending) && !this.stopped) this.run()
   }
 
   /** Whether something here has not reached the server. */

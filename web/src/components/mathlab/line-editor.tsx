@@ -1,8 +1,6 @@
 import { MathfieldElement } from "mathlive"
 import { useEffect, useRef, useState } from "react"
 
-import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import { MAX_LINE_LENGTH } from "./ink"
 import "./mathlab.css"
 
@@ -146,17 +144,9 @@ export default function LineEditor({
 
   return (
     <div data-line-editor className="flex flex-col gap-2">
-      <div
-        ref={host}
-        dir="ltr"
-        className="min-h-14 overflow-hidden rounded-answer border border-control px-2 text-title focus-within:border-brand focus-within:ring-2 focus-within:ring-brand"
-      />
+      <div ref={host} dir="ltr" className="ex-field" />
       {tooLong && (
-        <p
-          role="alert"
-          data-line-too-long
-          className="rounded-task bg-warning-tint p-3.5 text-body"
-        >
+        <p role="alert" data-line-too-long className="ex-notice">
           هذا السطر أطول من اللي بنقدر نحفظه. قسّمه على سطرين.
         </p>
       )}
@@ -176,7 +166,7 @@ export default function LineEditor({
             // The caret stays in the field while the keys are tapped.
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => press(key)}
-            className={keyClass}
+            className="ex-sign"
           >
             {key.label}
           </button>
@@ -186,33 +176,27 @@ export default function LineEditor({
           aria-label={letters ? "الأرقام والرموز" : "الأحرف"}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => setLetters(!letters)}
-          className={cn(keyClass, "bg-surface text-brand-link")}
+          className="ex-sign ex-sign-other"
         >
           {letters ? "123" : "abc"}
         </button>
       </div>
-      <div className="flex items-center gap-5">
-        <Button
-          variant="quiet"
+      <div className="xm-pair">
+        <button
+          type="button"
           disabled={blocked}
+          className="app-key app-key-main app-key-low"
           onClick={() => done.current()}
         >
           أضف السطر
-        </Button>
-        <Button
-          variant="quiet"
-          className="min-w-11 justify-center"
-          onClick={onCancel}
-        >
+        </button>
+        <button type="button" className="app-key" onClick={onCancel}>
           إلغاء
-        </Button>
+        </button>
       </div>
     </div>
   )
 }
-
-const keyClass =
-  "grid h-11 min-w-0 place-items-center rounded-chip border border-border bg-brand-tint text-section text-ink disabled:text-ink-disabled"
 
 /** MathLive has commands of its own that KaTeX does not know. */
 const toLatex = (value: string) =>

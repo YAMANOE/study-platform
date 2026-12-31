@@ -22,6 +22,7 @@ export function AppFrame({
   name,
   current,
   menu,
+  assistant = true,
   children,
 }: {
   /** The student's. */
@@ -30,6 +31,8 @@ export function AppFrame({
   current: LinkProps["to"]
   /** The lines under the student's name. */
   menu: React.ReactNode
+  /** Not where an exam is about to begin (D20). */
+  assistant?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -52,7 +55,7 @@ export function AppFrame({
         <Account name={name}>{menu}</Account>
       </header>
       {children}
-      <Assistant />
+      {assistant && <Assistant />}
     </div>
   )
 }

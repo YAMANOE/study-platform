@@ -13,7 +13,7 @@ from ..s07_quality.exam_release import ExamRelease, ReleasedQuestion, ReleaseErr
 from .constants import EXAM_PUBLISHED
 from .ledger import LEDGER
 from .models import Exam, ExamKey, ExamPaper
-from .schemas import Figure, PaperOption, PaperQuestion, QuestionKey
+from .schemas import Figure, LessonRef, PaperOption, PaperQuestion, QuestionKey
 
 
 def _paper(question: ReleasedQuestion) -> dict[str, Any]:
@@ -34,6 +34,7 @@ def _key(question: ReleasedQuestion) -> dict[str, Any]:
         solution=question.solution,
         why_wrong={option.id: option.why_wrong for option in question.options if option.why_wrong},
         idea=question.idea,
+        lesson=question.lesson and LessonRef(book_id=question.lesson.book_id, first_page=question.lesson.first_page),
     ).model_dump(mode="json")
 
 
@@ -52,6 +53,12 @@ async def publish_exam(
         raise ReleaseError(f"{release.id}: every question of an exam needs a teacher's approval first (D115, D244)")
 
     content = release.model_dump(mode="json")
+    # Fields added after the first exams were loaded count only where they are used, so an old file is still unchanged.
+    if not content["lessons"]:
+        del content["lessons"]
+    for one in content["questions"]:
+        if one["lesson"] is None:
+            del one["lesson"]
     content_hash = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
     values: dict[str, Any] = {
         "title": release.title,
@@ -61,6 +68,7 @@ async def publish_exam(
         "scope": release.scope,
         "lesson_book_id": release.lesson and release.lesson.book_id,
         "lesson_first_page": release.lesson and release.lesson.first_page,
+        "lessons": [one.model_dump(mode="json") for one in release.covers],
         "curriculum_version": release.curriculum_version,
         "duration_seconds": release.duration_minutes * 60,
         "counted_by_school": release.counted_by_school,

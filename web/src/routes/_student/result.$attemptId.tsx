@@ -1,24 +1,25 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
-import { Arrow } from "@/components/book/arrow"
-import { Watermark } from "@/components/book/watermark"
-import {
-  ExamFigure,
-  ExamText,
-  OptionButton,
-  UnreviewedNote,
-  Verdict,
-} from "@/components/exam/question"
+import { AppSheet, Lead, TitleRow } from "@/components/app/frame"
+import { Icon } from "@/components/app/icon"
+import { useSmall } from "@/components/app/small"
+import { type ChoiceLook, Choices } from "@/components/exam/choices"
+import { CodeMark } from "@/components/exam/code-mark"
+import { Sign } from "@/components/exam/icon"
+import { Lessons, tallyOf } from "@/components/exam/lessons"
+import { useTell } from "@/components/exam/not-ready"
+import { ExamFigure, ExamText } from "@/components/exam/question"
 import { ExamError } from "@/components/exam/refused"
-import { StepBlock } from "@/components/step-block"
-import { Button } from "@/components/ui/button"
+import { clockAt, dayOf, minutes } from "@/components/exam/words"
+import "@/styles/exams.css"
 import type { ReviewedQuestion } from "@/lib/api"
 import { LETTERS, resultQuery, timeLeft } from "@/lib/exam"
+import { subjectStyle } from "@/lib/library"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
-import { dayAndTime } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 
 /** The result and the review of answers, open from the submission on (D134). */
 export const Route = createFileRoute("/_student/result/$attemptId")({
@@ -30,261 +31,327 @@ export const Route = createFileRoute("/_student/result/$attemptId")({
 
 type Outcome = ReviewedQuestion["outcome"]
 
-/** The four of D126, in its words. */
-const FILTERS: { name: string; of?: Outcome }[] = [
-  { name: "الكل" },
-  { name: "الصحيحة", of: "correct" },
-  { name: "أخطائي", of: "wrong" },
-  { name: "لم أُجب", of: "blank" },
-]
-
 const OUTCOMES: Record<Outcome, string> = {
-  correct: "إجابة صحيحة",
-  wrong: "إجابة خاطئة",
-  blank: "لم تُجب",
+  correct: "صحيحة",
+  wrong: "غير صحيحة",
+  blank: "فارغة",
 }
+const SIGNS = { correct: "yes", wrong: "no", blank: "dash" } as const
+
+const AFTER = [
+  ["time", "الشريط الزمني للمحاولة", "الشريط الزمني غير جاهز بعد."],
+  ["again", "امتحان ثانٍ مكافئ", "الامتحان الثاني المكافئ غير جاهز بعد."],
+  ["tip", "نصيحة على هذه المحاولة", "النصيحة غير جاهزة بعد."],
+] as const
 
 function ResultPage() {
   const { attemptId } = Route.useParams()
   const { data: result } = useSuspenseQuery(resultQuery(attemptId))
   const { data: me } = useQuery(meQuery)
-  const [filter, setFilter] = useState<Outcome>()
-  const { receipt } = result
+  const { tell, line } = useTell()
+  const small = useSmall()
+  const paper = useRef<HTMLDivElement>(null)
+  const { questions, receipt } = result
+  const toReview = questions.flatMap(({ outcome }, index) =>
+    outcome === "correct" ? [] : [index],
+  )
+  const [at, setAt] = useState(toReview[0] ?? 0)
   usePageTitle(`نتيجة ${result.title}`)
-  const count = (of?: Outcome) =>
-    result.questions.filter(({ outcome }) => !of || outcome === of).length
+
+  const go = (index: number) => {
+    setAt(index)
+    if (small)
+      requestAnimationFrame(() =>
+        paper.current?.scrollIntoView({
+          block: "start",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
+        }),
+      )
+  }
+  const next = toReview.find((index) => index > at)
+  const spent = Math.round(
+    (Date.parse(receipt.submitted_at) - Date.parse(result.started_at)) / 60_000,
+  )
+  const lessons = tallyOf(questions)
+
   return (
-    <div className="flex w-full max-w-160 flex-col gap-5 lg:mx-auto">
-      <div>
-        <div className="flex items-center gap-1">
+    <>
+      <TitleRow
+        back={
           <Link
             to="/exams"
-            aria-label="رجوع"
-            className="-ms-2.5 grid size-11 flex-none place-items-center rounded-chip"
+            aria-label="ارجع إلى امتحاناتي"
+            className="app-square"
           >
-            <Arrow d="M4 12h16M14 6l6 6-6 6" />
+            <Icon name="back" size={24} />
           </Link>
-          <h1 className="text-title">النتيجة</h1>
-        </div>
-        <p className="text-section">{result.title}</p>
-        <p className="text-meta text-ink-secondary">
-          {receipt.submitted_by === "time"
-            ? "سُلّم تلقائيًا عند انتهاء الوقت"
-            : "سلّمته"}{" "}
-          · {dayAndTime(receipt.submitted_at)}
-        </p>
-      </div>
-      {result.review_status === "unreviewed" && <UnreviewedNote />}
-      <div className="flex flex-col gap-3 rounded-current-task bg-brand-tint px-5 py-4">
-        <p className="flex flex-wrap items-baseline justify-between gap-x-5">
-          <span data-score className="text-current-task">
-            {result.score} من&nbsp;{result.total_marks}
-          </span>
-          <span data-percentage className="text-title">
-            <bdi dir="ltr">{result.percentage}%</bdi>
-          </span>
-        </p>
-        <div
-          aria-hidden="true"
-          className="h-1.5 overflow-hidden rounded-full bg-surface"
-        >
-          <div
-            className="h-full rounded-full bg-progress"
-            style={{ width: `${result.percentage}%` }}
-          />
-        </div>
-        <p data-tally className="text-body">
-          صحيحة: {result.correct} · خاطئة: {result.wrong} · دون إجابة:&nbsp;
-          {result.blank}
-        </p>
-      </div>
-      <section aria-labelledby="review" className="flex flex-col gap-3">
-        <h2 id="review" className="text-section">
-          مراجعة الإجابات
-        </h2>
-        <fieldset aria-label="أي الأسئلة" className="flex flex-wrap gap-2">
-          {FILTERS.map(({ name, of }) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={filter === of}
-              onClick={() => setFilter(of)}
-              className="min-h-11 rounded-chip bg-brand-tint px-3.5 text-meta text-brand-link aria-pressed:bg-brand aria-pressed:font-bold aria-pressed:text-on-brand"
-            >
-              {name} ({count(of)})
-            </button>
-          ))}
-        </fieldset>
-        {count(filter) === 0 && (
-          <p className="text-body text-ink-secondary">لا أسئلة هنا.</p>
-        )}
-        <ul className="flex flex-col gap-3">
-          {result.questions.map((question, index) =>
-            filter && question.outcome !== filter ? null : (
-              <li key={question.id}>
-                <Review
-                  question={question}
-                  number={index + 1}
-                  watermark={me?.watermark_code}
-                />
-              </li>
-            ),
+        }
+      >
+        {result.title}
+      </TitleRow>
+      <AppSheet className="xm-page">
+        <section aria-label="النتيجة" className="app-panel">
+          <div className="xm-first">
+            <Lead
+              state={`سُلّم ${dayOf(receipt.submitted_at)} عند ${clockAt(receipt.submitted_at)} ${spent < 1 ? "بعد أقل من دقيقة" : `بعد ${minutes(spent)}`}`}
+              title={
+                <span data-score>
+                  {result.score} من&nbsp;{result.total_marks}
+                </span>
+              }
+              about={
+                <>
+                  <bdi dir="ltr" data-percentage>
+                    {result.percentage}%
+                  </bdi>
+                  ، {result.subject}
+                </>
+              }
+              colour={subjectStyle(result.subject)["--subject-edge"]}
+              more={
+                <span data-tally>
+                  {result.correct} صحيحة، {result.wrong} غير صحيحة،{" "}
+                  {result.blank} فارغة
+                </span>
+              }
+            />
+            {next === undefined ? (
+              <Link to="/exams" className="app-key app-key-main">
+                ارجع إلى امتحاناتي
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="app-key app-key-main"
+                onClick={() => go(next)}
+              >
+                راجع السؤال {next + 1}
+              </button>
+            )}
+          </div>
+          <div className="app-part">
+            <h2 className="app-strong mb-3">الأسئلة</h2>
+            <fieldset aria-label="أرقام الأسئلة" className="xm-cells">
+              {questions.map(({ id, outcome }, index) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-outcome={outcome}
+                  aria-current={index === at ? "true" : undefined}
+                  aria-label={`السؤال ${index + 1}، ${OUTCOMES[outcome]}`}
+                  className={cn(
+                    "xm-cell",
+                    outcome !== "correct" && "xm-cell-on",
+                  )}
+                  onClick={() => go(index)}
+                >
+                  {index + 1}
+                  <Sign
+                    name={SIGNS[outcome]}
+                    size={12}
+                    className="xm-outcome"
+                  />
+                </button>
+              ))}
+            </fieldset>
+            <p className="app-t14 app-soft xm-legend">
+              {(["correct", "wrong", "blank"] as const).map((outcome) => (
+                <span key={outcome}>
+                  <Sign name={SIGNS[outcome]} size={12} />
+                  {OUTCOMES[outcome]}
+                </span>
+              ))}
+            </p>
+          </div>
+          <div className="app-part xm-last xm-after">
+            {AFTER.map(([sign, name, said]) => (
+              <button
+                key={name}
+                type="button"
+                className="app-act"
+                onClick={() => tell(said)}
+              >
+                <Sign name={sign} />
+                {name}
+                {sign === "tip" ? (
+                  <bdi className="xm-plus">Plus</bdi>
+                ) : (
+                  <Icon name="next" className="xm-end" />
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+        <div className="app-canvas">
+          <div ref={paper} className="xm-given-back">
+            <Review
+              key={questions[at].id}
+              question={questions[at]}
+              number={at + 1}
+              tell={tell}
+            />
+            {me?.watermark_code && <CodeMark code={me.watermark_code} />}
+          </div>
+          {result.review_status === "unreviewed" && (
+            <p role="note" className="app-t14 app-soft">
+              لم يراجع معلّم هذا المحتوى بعد.
+            </p>
           )}
-        </ul>
-        <p className="text-meta text-ink-secondary">
-          مراجعة الإجابات أو تجربة سؤال تركته لا تغيّر علامتك.
-        </p>
-      </section>
-    </div>
+          {lessons.refs.length > 0 && (
+            <section aria-labelledby="lessons" className="app-part">
+              <h2 id="lessons" className="xm-t20">
+                حسب الدرس
+              </h2>
+              <p className="app-soft">في هذا الامتحان وحده.</p>
+              <Lessons
+                refs={lessons.refs}
+                subject={result.subject}
+                tally={lessons.tally}
+              />
+            </section>
+          )}
+        </div>
+      </AppSheet>
+      {line}
+    </>
   )
 }
 
+/**
+ * The question as it was handed in. A blank one can be tried first, or its
+ * solution shown at once (D134). Neither touches the mark.
+ */
 function Review({
   question,
   number,
-  watermark,
+  tell,
 }: {
   question: ReviewedQuestion
   number: number
-  watermark?: string | null
+  tell: (text: string) => void
 }) {
-  const { outcome, spent_seconds } = question
+  const { outcome, option_id: chosen, answer, options, marks } = question
   const [open, setOpen] = useState(false)
-  return (
-    <details
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      data-review={question.id}
-      data-outcome={outcome}
-      className="group rounded-task border border-border"
-    >
-      <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 px-3.5 py-2.5 [&::-webkit-details-marker]:hidden">
-        <span className="text-section">السؤال {number}</span>
-        <span className="flex items-center gap-1.5 text-meta">
-          {outcome !== "blank" && <Verdict right={outcome === "correct"} />}
-          {OUTCOMES[outcome]}
-        </span>
-        <span className="ms-auto text-meta text-ink-secondary">
-          <span className="sr-only">الوقت على السؤال </span>
-          <time dir="ltr" data-spent>
-            {timeLeft(spent_seconds * 1000)}
-          </time>
-        </span>
-        <span className="flex-none text-brand-link group-open:rotate-180">
-          <Arrow d="M7 10l5 5 5-5" />
-        </span>
-      </summary>
-      {/* Not before it is open: hidden maths has no width to measure. */}
-      {open && (
-        <div className="relative flex flex-col gap-5 border-t border-border px-3.5 py-4">
-          <div className="flex flex-col gap-3">
-            <ExamText text={question.text} className="text-question" />
-            <ExamFigure figure={question.figure} />
-          </div>
-          {outcome === "blank" ? (
-            <LeftBlank question={question} />
-          ) : (
-            <Answered question={question} chosen={question.option_id} />
-          )}
-          {watermark && <Watermark code={watermark} />}
-        </div>
-      )}
-    </details>
-  )
-}
-
-/** The answers side by side, why the chosen one is wrong, and the way (D125). */
-function Answered({
-  question,
-  chosen,
-}: {
-  question: ReviewedQuestion
-  chosen: string | null
-}) {
+  const [tried, setTried] = useState<string>()
+  const blank = outcome === "blank"
+  const shown = !blank || open
   const letter = (id: string) =>
-    LETTERS[question.options.findIndex((one) => one.id === id)]
+    LETTERS[options.findIndex((one) => one.id === id)]
+  const look = (id: string): ChoiceLook => {
+    const mine = id === chosen
+    const right = shown && id === answer
+    const now = id === tried
+    return {
+      circled: mine || now,
+      right,
+      tag:
+        mine && right
+          ? "إجابتك، وهي الصحيحة"
+          : right
+            ? "الإجابة الصحيحة"
+            : mine
+              ? "إجابتك"
+              : now
+                ? "تجربتك الآن"
+                : undefined,
+    }
+  }
+  const minutesHere = Math.round(question.spent_seconds / 60)
   return (
-    <>
-      <div className="flex flex-col gap-4">
-        {question.options.map(({ id, text }, index) => (
-          <OptionButton
-            key={id}
-            letter={LETTERS[index]}
-            text={text}
-            aria-disabled
-            tabIndex={-1}
-            state={
-              id === question.answer
-                ? "correct"
-                : id === chosen
-                  ? "wrong"
-                  : "idle"
-            }
-          />
-        ))}
+    <article data-review={question.id} data-outcome={outcome}>
+      <div className="xm-question-head">
+        <h2 className="xm-t20">السؤال {number}</h2>
+        <p className={cn("app-strong", outcome === "correct" && "xm-yes")}>
+          {OUTCOMES[outcome]}، {outcome === "correct" ? marks : 0} من&nbsp;
+          {marks}
+        </p>
       </div>
-      {question.why_wrong && chosen === question.option_id && (
-        <div className="rounded-task bg-wrong-tint px-3.5 py-2.5">
-          <h3 className="text-meta font-bold text-wrong">
-            لماذا إجابتك خاطئة؟
-          </h3>
-          <ExamText text={question.why_wrong} className="text-body" />
-        </div>
-      )}
-      <div className="flex flex-col gap-2">
-        <h3 className="text-section">طريقة الحل</h3>
-        <div className="flex flex-col gap-4">
-          {question.solution.map((step) => (
-            <StepBlock key={step} fallback={null}>
-              <ExamText text={step} className="text-body" />
-            </StepBlock>
-          ))}
-        </div>
-      </div>
-      {question.changes.length > 1 && (
-        <p data-changes className="text-meta text-ink-secondary">
-          اختياراتك بالترتيب:{" "}
-          {question.changes.map((one) => letter(one.option_id)).join("، ثم ")}
+      <ExamText text={question.text} className="xm-question" />
+      <ExamFigure figure={question.figure} className="xm-figure" />
+      <Choices
+        options={options}
+        look={look}
+        onChoose={shown ? undefined : setTried}
+      />
+      {blank && (
+        <p role="status" data-tried className="app-strong mt-3">
+          {tried
+            ? tried === answer
+              ? "إجابتك الآن صحيحة. علامة الامتحان كما هي."
+              : "إجابتك الآن غير صحيحة. علامة الامتحان كما هي."
+            : open
+              ? "تركته في الامتحان."
+              : "تركته في الامتحان. جرّبه الآن، أو أظهر حلّه مباشرة."}
         </p>
       )}
-    </>
-  )
-}
-
-/** D134: first a try, or the solution at once. Neither touches the mark. */
-function LeftBlank({ question }: { question: ReviewedQuestion }) {
-  const [tried, setTried] = useState<string | null>()
-  if (tried !== undefined)
-    return (
-      <>
-        {tried && (
-          <p role="status" className="text-body">
-            {tried === question.answer
-              ? "إجابتك الآن صحيحة. علامة الامتحان كما هي."
-              : "إجابتك الآن غير صحيحة. علامة الامتحان كما هي."}
-          </p>
+      <p
+        data-spent={timeLeft(question.spent_seconds * 1000)}
+        className="app-t14 app-soft mt-3"
+      >
+        الوقت على هذا السؤال:{" "}
+        {minutesHere ? minutes(minutesHere) : "أقل من دقيقة"}.
+        {question.changes.length > 1 && (
+          <span data-changes>
+            {" "}
+            غيّرت اختيارك:{" "}
+            {question.changes.map((one) => letter(one.option_id)).join("، ثم ")}
+            .
+          </span>
         )}
-        <Answered question={question} chosen={tried} />
-      </>
-    )
-  return (
-    <>
-      <p className="text-body">
-        تركت هذا السؤال في الامتحان. جرّبه الآن، أو أظهر حلّه مباشرة.
       </p>
-      <fieldset aria-label="جرّب السؤال" className="flex flex-col gap-4">
-        {question.options.map(({ id, text }, index) => (
-          <OptionButton
-            key={id}
-            letter={LETTERS[index]}
-            text={text}
-            state="idle"
-            onClick={() => setTried(id)}
-          />
-        ))}
-      </fieldset>
-      <Button variant="quiet" onClick={() => setTried(null)}>
-        إظهار الحل
-      </Button>
-    </>
+      {question.why_wrong && chosen && (
+        <div className="mt-4">
+          <h3 className="app-strong">لماذا ليس الخيار {letter(chosen)}؟</h3>
+          <ExamText text={question.why_wrong} />
+        </div>
+      )}
+      <div className="xm-solve">
+        <button
+          type="button"
+          aria-expanded={open}
+          className="app-key"
+          onClick={() => {
+            // A blank one can be tried again once its solution is put away.
+            if (open) setTried(undefined)
+            setOpen(!open)
+          }}
+        >
+          {open ? "أخفِ الحل" : "أظهر الحل"}
+        </button>
+        <button
+          type="button"
+          className="app-act"
+          onClick={() => tell("فيديو حلّ هذا السؤال غير جاهز بعد.")}
+        >
+          <Sign name="video" />
+          شرح الحل بالفيديو
+        </button>
+      </div>
+      {open && (
+        <div data-solution className="mt-4">
+          <h3 className="app-strong">الحل</h3>
+          <ol className="xm-steps">
+            {question.solution.map((step, index) => (
+              <li key={index}>
+                <ExamText text={step} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {outcome === "wrong" && (
+        <div className="xm-notebook">
+          <div>
+            <h3 className="app-strong">إلى دفتر أخطائي</h3>
+            <p className="app-soft">تُحفظ إجابتك كما هي، وسببها غير معروف.</p>
+          </div>
+          <Link to="/progress/mistakes" className="xm-link">
+            افتح الدفتر
+          </Link>
+        </div>
+      )}
+    </article>
   )
 }

@@ -6,6 +6,7 @@ import {
   useState,
 } from "react"
 
+import { cn } from "@/lib/utils"
 import type { SheetStroke } from "."
 import {
   drawStroke,
@@ -44,6 +45,11 @@ export function InkSurface({
   blocked,
   points,
   label,
+  className,
+  height: fixed,
+  least = MIN_HEIGHT,
+  line,
+  onSize,
   onStroke,
 }: {
   strokes: SheetStroke[]
@@ -52,6 +58,15 @@ export function InkSurface({
   /** How many points the sheet holds already. */
   points: number
   label: string
+  className?: string
+  /** A small paper that never grows. */
+  height?: number
+  /** A paper that grows is never lower than this. */
+  least?: number
+  /** The height of a ruled line, as a share of the width: the paper ends on one. */
+  line?: number
+  /** Told the size of the paper, for what is ruled under it. */
+  onSize?: (width: number, height: number) => void
   onStroke: (stroke: SheetStroke) => void
 }) {
   const paper = useRef<HTMLDivElement>(null)
@@ -64,7 +79,7 @@ export function InkSurface({
   const [width, setWidth] = useState(0)
   const [redraw, setRedraw] = useState(0)
   // Grows and never shrinks: the page must not jump under the pen.
-  const tallest = useRef(MIN_HEIGHT)
+  const tallest = useRef(least)
 
   useLayoutEffect(() => {
     const node = paper.current
@@ -83,13 +98,19 @@ export function InkSurface({
   const measured = useRef(width)
   if (measured.current !== width) {
     measured.current = width
-    tallest.current = MIN_HEIGHT
+    tallest.current = least
   }
   tallest.current = Math.min(
-    Math.max(tallest.current, Math.ceil(lowest * width) + ROOM),
-    Math.max(MIN_HEIGHT, MAX_HEIGHT * width),
+    Math.max(tallest.current, least, Math.ceil(lowest * width) + ROOM),
+    Math.max(least, MAX_HEIGHT * width),
   )
-  const height = tallest.current
+  const step = (line ?? 0) * width
+  const height =
+    fixed ??
+    (step > 0
+      ? Math.ceil(tallest.current / step - 0.01) * step
+      : tallest.current)
+  useLayoutEffect(() => onSize?.(width, height), [onSize, width, height])
 
   const clearOverlay = () => {
     const context = overlay.current?.getContext("2d")
@@ -241,7 +262,10 @@ export function InkSurface({
       onPointerUp={up}
       onPointerCancel={up}
       style={{ height }}
-      className="relative touch-none overflow-hidden rounded-task border border-border bg-surface bg-squares text-ink select-none [-webkit-touch-callout:none]"
+      className={cn(
+        "relative touch-none overflow-hidden select-none [-webkit-touch-callout:none]",
+        className,
+      )}
     >
       {width > 0 &&
         Array.from({ length: Math.ceil(height / TILE) }, (_, index) => (

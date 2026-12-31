@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { type Browser, expect, type Page, test } from "@playwright/test"
+import { leave } from "./explain"
 
 import { call, makeAccount, pressAccount, subscribe } from "./student"
 
@@ -395,7 +396,7 @@ test("another student who signs in here finds nothing of the one before", async 
   await write(page)
   await expect(page.getByText(/انتهى دخولك لحسابك/)).toBeVisible()
   // Inside the app all the way, so that the tab keeps what is in its memory.
-  await page.getByRole("button", { name: "إغلاق" }).click()
+  await leave(page)
   await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
   await page.evaluate(() =>

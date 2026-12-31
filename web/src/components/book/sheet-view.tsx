@@ -1,15 +1,22 @@
 import { useQuery } from "@tanstack/react-query"
 import type * as React from "react"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { flushSync } from "react-dom"
 
 import { Failed, type FromVideo, Loading } from "@/components/book/full-screen"
 import { Hints } from "@/components/book/hints"
 import { PrintedRegion } from "@/components/book/page-image"
+import { CutOut } from "@/components/explain/cut-out"
+import { Tool } from "@/components/explain/tool"
 import { LockNote } from "@/components/locked"
-import { SolutionSheet } from "@/components/mathlab"
+import { SolutionSheet, type SolutionSheetProps } from "@/components/mathlab"
 import { StudyNote } from "@/components/study-device"
-import { Button } from "@/components/ui/button"
 import type { ArchivedSheet } from "@/lib/api"
 import type { Reading } from "@/lib/library"
 import { stopOf, studyStop } from "@/lib/notices"
@@ -28,15 +35,25 @@ import { apiErrorMessage, refusedSheet } from "@/lib/validation"
 export function SheetView({
   id,
   pageId,
+  name,
   reading,
   from,
+  place,
+  swap,
+  onClose,
 }: {
   /** Where the activity starts: its sheet is kept under it. */
   id: string
   /** The activity as it stands on the open page. */
   pageId: string
+  name: string
   reading: Reading
   from?: FromVideo
+  /** «صفحة 105». */
+  place: string
+  /** The way to the explanation. `started`: the sheet goes on from it. */
+  swap: (started: boolean) => React.ReactNode
+  onClose: () => void
 }) {
   const { data, error, refetch } = useQuery({
     queryKey: ["sheet", id],
@@ -64,27 +81,42 @@ export function SheetView({
     ? questionOf(from.explanation)
     : reading.questionText(pageId)
   const placed = reading.get(pageId)
-  return (
-    <>
-      <Figures id={pageId} reading={reading} />
-      <OpenedSheet
-        {...data}
-        id={id}
-        question={question || reading.questionText(pageId)}
-        from={from}
-        hints={
-          placed &&
-          !reading.isExample(pageId) && (
-            <Hints
-              id={pageId}
-              original={
-                <PrintedRegion page={placed.page} box={placed.element.bbox} />
-              }
-            />
-          )
+  const example = reading.isExample(pageId)
+  const printed = example && reading.hasSteps(pageId)
+  const compare = printed
+    ? {
+        name: "قارن بحل الكتاب",
+        where: `حل المثال مطبوع في ${place}.`,
+        onPress: onClose,
+      }
+    : placed?.element.solution
+      ? {
+          name: "قارن بحلّ المنصة",
+          where: `حلّ المنصة تحت السؤال في ${place}.`,
+          onPress: onClose,
         }
-      />
-    </>
+      : undefined
+  return (
+    <OpenedSheet
+      {...data}
+      id={id}
+      picture={<CutOut id={pageId} name={name} reading={reading} />}
+      compare={compare}
+      swap={swap}
+      question={question || reading.questionText(pageId)}
+      from={from}
+      hints={
+        placed &&
+        !example && (
+          <Hints
+            id={pageId}
+            original={
+              <PrintedRegion page={placed.page} box={placed.element.bbox} />
+            }
+          />
+        )
+      }
+    />
   )
 }
 
@@ -95,6 +127,9 @@ function OpenedSheet({
   question,
   from,
   hints,
+  picture,
+  compare,
+  swap,
 }: {
   keeper: SheetKeeper
   /** The student asked for a clean sheet, and this is it. */
@@ -104,6 +139,9 @@ function OpenedSheet({
   from?: FromVideo
   /** Here too, because this is where the student is trying (D93). */
   hints: React.ReactNode
+  picture: React.ReactNode
+  compare?: SolutionSheetProps["compare"]
+  swap: (started: boolean) => React.ReactNode
 }) {
   const { outbox } = keeper
   const state = useSyncExternalStore(outbox.watch, () => outbox.state)
@@ -164,169 +202,162 @@ function OpenedSheet({
   const refusal =
     outbox.refused && !keeper.conflict ? refusedSheet(outbox.error) : undefined
 
-  return (
+  const left = keeper.pending && (
+    <p>كل اللي كتبته باقي هون على الورقة، بس آخر تعديل ما انحفظ.</p>
+  )
+  const again = (
+    <button
+      type="button"
+      className="xm-link"
+      disabled={state === "saving"}
+      onClick={() => outbox.retry()}
+    >
+      حاول مرة ثانية
+    </button>
+  )
+  const fresh = !draft && keeper.previous.length > 0
+  const notes = (
     <>
-      <div
-        role="status"
-        className="mx-auto w-full max-w-160 flex-none px-4 text-body empty:hidden"
-      >
+      <div role="status" className="ex-notice">
         {stop ? (
-          <div className="my-2">
-            <StudyNote stop={stop}>
-              {keeper.pending && (
-                <p className="text-body">
-                  كل اللي كتبته باقي هون على الورقة، بس آخر تعديل ما انحفظ.
-                </p>
-              )}
-            </StudyNote>
-          </div>
+          <StudyNote stop={stop}>{left}</StudyNote>
         ) : keeper.conflict ? (
-          <div
-            data-conflict
-            className="my-2 flex flex-col gap-1 rounded-task bg-warning-tint p-3.5"
-          >
+          <div data-conflict>
             <p>
               في نسخة أحدث من هذه الورقة محفوظة من مكان ثانٍ. كتابتك هون باقية
               وما انمسح منها شي، وحفظها متوقف لحد ما تختار.
             </p>
-            <div className="flex flex-wrap gap-x-5">
-              <Button
-                variant="quiet"
-                onClick={async () => {
-                  if (asked.busy) return
-                  setAsked({ busy: true })
-                  try {
-                    await keeper.keepMine()
-                    setAsked({ busy: false })
-                  } catch (error) {
-                    setAsked({ busy: false, error })
-                  }
-                }}
-              >
-                كمّل على كتابتي هون
-              </Button>
-              <Button
-                variant="quiet"
-                onClick={() => replace(() => keeper.takeStored())}
-              >
-                افتح النسخة الثانية
-              </Button>
-            </div>
+            <button
+              type="button"
+              className="xm-link"
+              onClick={async () => {
+                if (asked.busy) return
+                setAsked({ busy: true })
+                try {
+                  await keeper.keepMine()
+                  setAsked({ busy: false })
+                } catch (error) {
+                  setAsked({ busy: false, error })
+                }
+              }}
+            >
+              كمّل على كتابتي هون
+            </button>
+            <button
+              type="button"
+              className="xm-link"
+              onClick={() => replace(() => keeper.takeStored())}
+            >
+              افتح النسخة الثانية
+            </button>
           </div>
         ) : lock ? (
-          <div data-refused className="my-2">
+          <div data-refused>
             <LockNote lock={lock}>
-              <p className="text-body">
-                كل اللي كتبته باقي هون على الورقة، بس آخر تعديل ما انحفظ.
-              </p>
-              <Button
-                variant="quiet"
-                disabled={state === "saving"}
-                onClick={() => outbox.retry()}
-              >
-                حاول مرة ثانية
-              </Button>
+              {left}
+              {again}
             </LockNote>
           </div>
         ) : refusal ? (
-          <div
-            data-refused
-            className="my-2 flex flex-col gap-1 rounded-task bg-warning-tint p-3.5"
-          >
+          <div data-refused>
             <p>{refusal.message}</p>
-            {!refusal.tooMuch && (
-              <Button
-                variant="quiet"
-                disabled={state === "saving"}
-                onClick={() => outbox.retry()}
-              >
-                حاول مرة ثانية
-              </Button>
-            )}
+            {!refusal.tooMuch && again}
           </div>
-        ) : keeper.previous.length > 0 && !asked.leaving ? (
-          <PreviousSheets
-            key={turn}
-            fresh={!draft}
-            sheets={keeper.previous}
-            onOpen={(id) => replace(() => keeper.backTo(id))}
-          />
-        ) : null}
-        {!!asked.error && !stopOf(asked.error) && (
-          <p role="alert">{apiErrorMessage(asked.error)}</p>
-        )}
-      </div>
-      <div data-sheet className="min-h-0 flex-1 overflow-y-auto">
-        {/* They scroll away with the question, and leave the paper its room. */}
-        <div className="mx-auto w-full max-w-160 px-4 pt-2 empty:hidden">
-          {hints}
-        </div>
-        {asked.leaving ? (
-          <Loading />
         ) : (
-          <SolutionSheet
-            key={turn}
-            activityId={id}
-            question={question}
-            prefill={prefill}
-            draft={draft}
-            onChange={({ strokes, typed }) =>
-              keeper.save({ started_from: start, strokes, typed })
-            }
-            // Too much on the sheet: it must stay open for something to go.
-            saveState={refusal?.tooMuch && state === "failed" ? "idle" : state}
-          />
+          fresh && <p>ورقة جديدة. حلّك السابق محفوظ.</p>
         )}
       </div>
+      {!!asked.error && !stopOf(asked.error) && (
+        <p role="alert" className="ex-notice">
+          {apiErrorMessage(asked.error)}
+        </p>
+      )}
+    </>
+  )
+
+  return (
+    <>
+      {keeper.previous.length > 0 && !asked.leaving && !keeper.conflict && (
+        <PreviousSheets
+          key={`old ${turn}`}
+          sheets={keeper.previous}
+          onOpen={(id) => replace(() => keeper.backTo(id))}
+        />
+      )}
+      {asked.leaving ? (
+        <>
+          {picture}
+          <section className="ex-board">
+            <p role="status" className="ex-gone">
+              جارٍ التحميل…
+            </p>
+          </section>
+        </>
+      ) : (
+        <SolutionSheet
+          key={turn}
+          activityId={id}
+          question={question}
+          prefill={prefill}
+          draft={draft}
+          onChange={({ strokes, typed }) =>
+            keeper.save({ started_from: start, strokes, typed })
+          }
+          // Too much on the sheet: it must stay open for something to go.
+          saveState={refusal?.tooMuch && state === "failed" ? "idle" : state}
+          picture={picture}
+          notes={notes}
+          hints={hints}
+          compare={compare}
+        />
+      )}
+      {swap(!!start)}
     </>
   )
 }
 
-/** The last sheet put away in one tap, and all of them when there are more. */
+/** «ورقتك السابقة»: every sheet put away, the last one first (D180). */
 function PreviousSheets({
-  fresh,
   sheets,
   onOpen,
 }: {
-  /** The sheet on the screen is a clean one. */
-  fresh: boolean
   sheets: ArchivedSheet[]
   onOpen: (id: string) => void
 }) {
   const [listed, setListed] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   const names = sheetNames(sheets)
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <p>{fresh && "ورقة جديدة. "}حلّك السابق محفوظ.</p>
-        <Button variant="quiet" onClick={() => onOpen(sheets[0].id)}>
-          ارجع لحلّي السابق
-        </Button>
-        {sheets.length > 1 && (
-          <Button
-            variant="quiet"
-            aria-expanded={listed}
-            onClick={() => setListed(!listed)}
-          >
-            كل أوراقي السابقة
-          </Button>
-        )}
-      </div>
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away.
+    <div
+      className="ex-old"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !listed) return
+        event.preventDefault()
+        event.stopPropagation()
+        setListed(false)
+        button.current?.focus()
+      }}
+    >
+      <Tool
+        ref={button}
+        sign="sheets"
+        name="ورقتك السابقة"
+        aria-expanded={listed}
+        onClick={() => setListed(!listed)}
+      />
       {listed && (
-        <div className="pb-2">
-          <p className="text-meta text-ink-secondary">
+        <div className="ex-old-list">
+          <p className="app-t14 app-soft">
             اختر ورقة لتفتحها. الورقة المفتوحة الآن تبقى محفوظة مع أوراقك.
           </p>
-          <ul
-            aria-label="كل أوراقي السابقة"
-            className="mt-1 flex max-h-[30dvh] flex-col gap-2 overflow-y-auto"
-          >
+          <ul aria-label="أوراقك السابقة">
             {sheets.map(({ id }, index) => (
               <li key={id}>
                 <button
                   type="button"
                   onClick={() => onOpen(id)}
-                  className="min-h-11 w-full rounded-task bg-brand-tint px-3.5 text-start text-body text-brand-link active:text-brand-pressed"
+                  className="app-menu-line"
                 >
                   ورقة {names[index]}
                 </button>
@@ -335,7 +366,7 @@ function PreviousSheets({
           </ul>
         </div>
       )}
-    </>
+    </div>
   )
 }
 
@@ -354,28 +385,3 @@ function sheetNames(sheets: ArchivedSheet[]) {
 
 const toLines = (steps: ReturnType<typeof writtenSteps>) =>
   steps.map(({ id, text, reason }) => ({ id, text, reason }))
-
-/** D180: the drawings of the question come with it. */
-function Figures({ id, reading }: { id: string; reading: Reading }) {
-  const figures = [
-    ...reading.tables(id),
-    ...reading.figures(id),
-    // An option can be a drawing, and its letter is beside it on the page.
-    ...reading
-      .childrenOf(id, "option")
-      .flatMap(({ element }) => reading.shownWith(element.id)),
-  ]
-  if (figures.length === 0) return null
-  return (
-    <div
-      data-figures
-      className="flex max-h-[30dvh] flex-none justify-center gap-2 overflow-auto border-b border-border p-2"
-    >
-      {figures.map(({ element, page }) => (
-        <div key={element.id} className="w-60 flex-none">
-          <PrintedRegion page={page} box={element.bbox} />
-        </div>
-      ))}
-    </div>
-  )
-}

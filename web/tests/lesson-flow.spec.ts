@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
+import { leave, screen } from "./explain"
 
 import { makeAccount, subscribe } from "./student"
 
@@ -24,7 +25,6 @@ const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true })
 const tile = (page: Page, book: string) => page.locator(`[data-book=${book}]`)
 const panel = (page: Page) => page.locator("[data-panel]")
-const screen = (page: Page) => page.locator("dialog[data-full-screen]")
 
 /** What must hold on every screen, plus the picture of it. */
 async function check(page: Page, name: string) {
@@ -93,7 +93,7 @@ test("each book opens where the student stopped in it", async ({ page }) => {
   await tile(page, "TEST_SE1").click()
   await expect(page).toHaveURL("/book/TEST_SE1/3?mathlab=pr1.q2")
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
-  await screen(page).getByRole("button", { name: "إغلاق" }).click()
+  await leave(page)
   await expect(screen(page)).toHaveCount(0)
 
   // And the workbook is where it was.

@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
+import {
+  practice as api,
+  begun,
+  expectPlayer,
+  leave,
+  positionOf,
+  savePosition,
+  screen,
+  stopAt,
+} from "./explain"
 
 import { makeAccount, subscribe } from "./student"
 
@@ -15,9 +25,6 @@ const LINES = ["ex1.q1.s1", "ex1.q1.s2", "ex1.q1.s3", "ex1.q2.s1", "ex1.q2.s2"]
 /** Two seconds for each step in the stub, and 0.6 of them for writing. */
 const [STEP, WRITING] = [2000, 1200]
 
-const screen = (page: Page) => page.locator("dialog[data-full-screen]")
-const scrubber = (page: Page) =>
-  page.getByRole("slider", { name: "موضع الشرح" })
 const press = (page: Page, name: string) =>
   screen(page).getByRole("button", { name, exact: true }).click()
 const video = (page: Page, name: string) =>
@@ -48,33 +55,20 @@ async function openBook(page: Page, path = "/book/TEST_SE1/1") {
   await page.goto(path)
 }
 
-/** Asks the API itself, as this student. */
-const api = (page: Page, path: string, body?: unknown) =>
-  page.evaluate(
-    async ([to, sent]) => {
-      const csrf = document.cookie.match(/csrf_token=([^;]+)/)?.[1] ?? ""
-      const response = await fetch(`/api/v1/practice/${to}`, {
-        method: sent ? "PUT" : "GET",
-        headers: {
-          "X-CSRF-Token": csrf,
-          "Idempotency-Key": crypto.randomUUID(),
-        },
-        body: sent,
-      })
-      return { status: response.status, body: await response.json() }
-    },
-    [path, body ? JSON.stringify(body) : undefined] as const,
-  )
 const stored = async (page: Page, kind: string, id = EXAMPLE) =>
   (await api(page, `${kind}?activity=${encodeURIComponent(id)}`)).body
 
-/** Puts the explanation, stopped, at a moment of it. */
-async function pauseAt(page: Page, at: number) {
-  await expect(scrubber(page)).toBeVisible()
-  const stop = screen(page).getByRole("button", { name: "إيقاف", exact: true })
-  if (await stop.isVisible()) await stop.click()
-  await scrubber(page).fill(String(at))
-  await expect(scrubber(page)).toHaveValue(String(at))
+/** Puts the explanation of the whole example, stopped, at a moment of it. */
+const pauseAt = (page: Page, at: number) => stopAt(page, EXAMPLE, at)
+
+/** «ورقتك السابقة»: the sheets put away, the last one first. */
+const old = (page: Page) =>
+  screen(page).getByRole("button", { name: "ورقتك السابقة" })
+const sheets = (page: Page) =>
+  screen(page).getByRole("list", { name: "أوراقك السابقة" }).getByRole("button")
+async function takeOld(page: Page, nth = 0) {
+  await old(page).click()
+  await sheets(page).nth(nth).click()
 }
 
 async function picture(page: Page, name: string) {
@@ -108,15 +102,11 @@ test("sheets of the same minute are told apart, the oldest first", async ({
     "data-save",
     "saved",
   )
-  await press(page, "إغلاق")
+  await leave(page)
   await page.reload()
   await whole(page, "mathlab")
-  await press(page, "كل أوراقي السابقة")
-  await expect(
-    screen(page)
-      .getByRole("list", { name: "كل أوراقي السابقة" })
-      .getByRole("button"),
-  ).toHaveText([
+  await old(page).click()
+  await expect(sheets(page)).toHaveText([
     "ورقة 29 كانون الأول، 14:05 (2)",
     "ورقة 29 كانون الأول، 14:05 (1)",
     "ورقة 29 كانون الأول، 13:20",
@@ -141,31 +131,35 @@ test("the video fills the screen, plays, stops, and closes in place", async ({
     height,
   })
   await expect(screen(page).getByText(/^سبورة تجريبية/)).toBeVisible()
+  // The question is cut out of its page, and read out in words.
   await expect(screen(page).locator("[data-question]")).toContainText("أحسب")
+  await expect(screen(page).locator("[data-question] img")).not.toHaveCount(0)
   await expect(screen(page).locator("[data-watermark]")).toBeAttached()
 
-  // It plays by itself, writes the first line, and stops when asked.
+  // Nothing plays before it is asked for. Then it writes, and stops when asked.
+  await expectPlayer(page, "before")
+  await expect(begun(page)).toHaveCount(0)
+  await picture(page, "player-before")
+  await press(page, "شغّل الشرح")
   const first = screen(page).locator('[data-step="1"]')
   await expect(first).toHaveAttribute("data-written", "true")
-  await expect(
-    screen(page).getByRole("button", { name: "بدي أكمّل لحالي" }),
-  ).toHaveCount(0)
-  await press(page, "إيقاف")
-  const at = await scrubber(page).inputValue()
+  await press(page, "أوقف")
+  await expectPlayer(page, "paused")
+  const at = await positionOf(page)
   await page.waitForTimeout(300)
-  await expect(scrubber(page)).toHaveValue(at)
+  expect(await positionOf(page)).toBe(at)
   await picture(page, "player-paused")
 
   // From there to the end: the page after's step, then the result.
   await press(page, "متابعة")
-  await expect(screen(page).locator("[data-step]")).toHaveCount(2)
-  await expect(screen(page).locator("[data-result]")).toBeVisible()
+  await expect(begun(page)).toHaveCount(2)
+  await expectPlayer(page, "done")
   await expect(
-    screen(page).getByRole("button", { name: "من الأول" }),
+    screen(page).getByText("انتهى الشرح. اضغط أي خطوة لتعيدها."),
   ).toBeVisible()
   await picture(page, "player-end")
 
-  await press(page, "إغلاق")
+  await leave(page)
   await expect(screen(page)).toHaveCount(0)
   await expect(page).toHaveURL("/book/TEST_SE1/1")
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
@@ -183,35 +177,76 @@ test("the video fills the screen, plays, stops, and closes in place", async ({
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
 })
 
-test("one video for the whole example, with marks and the question", async ({
+test("one explanation for the whole example, a step seen again by itself", async ({
   page,
 }) => {
   await openBook(page)
   await whole(page, "video")
-  await expect(screen(page).locator("[data-mark]")).toHaveCount(4)
-  const question = screen(page).locator("[data-question]")
-  await pauseAt(page, 2 * STEP + WRITING)
-  await expect(question).toContainText("السؤال 1")
-  await expect(screen(page).locator("[data-step]")).toHaveCount(3)
-  await expect(screen(page).locator("[data-result]")).toHaveCount(1)
-  await pauseAt(page, 5 * STEP)
-  await expect(question).toContainText("السؤال 2")
-  await expect(screen(page).locator("[data-result]")).toHaveCount(2)
-  // A broken formula and an unsure reading show the book's own print.
   const steps = screen(page).locator("[data-step]")
+  await expect(steps).toHaveCount(5)
+  await pauseAt(page, 2 * STEP + WRITING)
+  await expect(begun(page)).toHaveCount(3)
+  await expect(steps.nth(0)).toContainText("السؤال 1")
+  await expect(steps.nth(3)).toContainText("السؤال 2")
+  await expect(steps.nth(2)).toHaveAttribute("aria-current", "step")
+  await pauseAt(page, 5 * STEP)
+  await expectPlayer(page, "done")
+  // A broken formula and an unsure reading show the book's own print.
   await expect(
     steps.nth(3).locator("[data-math-error] img").last(),
   ).toBeVisible()
   await expect(steps.nth(4).locator("[data-unsettled]")).toBeVisible()
   await expect(screen(page).locator(".katex-error")).toHaveCount(0)
 
-  // «راجع خطوة» plays that step again, and stops at its end.
-  await press(page, "راجع خطوة")
-  await press(page, "الخطوة 2")
-  await expect(scrubber(page)).toHaveValue(String(2 * STEP))
+  // A step pressed at the end plays again, and stops at its own end.
+  await steps.nth(1).getByRole("button").first().click()
+  await expectPlayer(page, "playing")
+  await expectPlayer(page, "paused")
+  expect(await positionOf(page)).toBe(2 * STEP)
+  // Before the end it goes on from the step that is pressed.
+  await steps.nth(0).getByRole("button").first().click()
+  await expect(steps.nth(1)).toHaveAttribute("data-begun", "true")
+  await expectPlayer(page, "playing")
+  await page.keyboard.press("Escape")
+  await expect(screen(page)).toHaveCount(0)
+})
+
+test("the keys of the explanation: a step back, the speed, the words, the space bar", async ({
+  page,
+}) => {
+  await openBook(page)
+  await whole(page, "video")
+  await expectPlayer(page, "before")
   await expect(
-    screen(page).getByRole("button", { name: "بدي أكمّل لحالي" }),
+    screen(page).getByRole("button", { name: "الخطوة السابقة" }),
+  ).toBeDisabled()
+  await pauseAt(page, 2 * STEP + 1500)
+  await press(page, "الخطوة السابقة")
+  // The one before stands there written in full.
+  expect(await positionOf(page)).toBe(STEP + WRITING)
+  await expect(begun(page)).toHaveCount(2)
+
+  const words = screen(page).getByText("الخطوة 2 من 5")
+  await expect(words).toBeVisible()
+  await press(page, "نص الخطوة")
+  await expect(words).toHaveCount(0)
+  await press(page, "السرعة 1")
+  await expect(
+    screen(page).getByRole("button", { name: "السرعة 1.25" }),
   ).toBeVisible()
+
+  // The bar plays and stops where no key has the keyboard.
+  await screen(page).getByRole("heading").first().focus()
+  await page.keyboard.press("Space")
+  await expectPlayer(page, "playing")
+  await page.keyboard.press("Space")
+  await expectPlayer(page, "paused")
+  // What is not built yet says so.
+  await pauseAt(page, 5 * STEP)
+  await press(page, "جرّب سؤال مشابه")
+  await expect(screen(page).locator("[data-told]")).toHaveText(
+    "السؤال المشابه غير جاهز بعد.",
+  )
 })
 
 test("it goes on from the place that was saved", async ({ page }) => {
@@ -221,28 +256,24 @@ test("it goes on from the place that was saved", async ({ page }) => {
   await expect
     .poll(async () => (await stored(page, "explanation-position")).position_ms)
     .toBe(5000)
-  await page.reload()
-  await expect(scrubber(page)).toHaveValue("5000")
-  await expect(screen(page).locator("[data-step]")).toHaveCount(3)
+  await expect(begun(page)).toHaveCount(3)
   await expect(
     screen(page).getByRole("button", { name: "متابعة" }),
   ).toBeVisible()
 
   // Another device went further: this one is told, and does not overwrite it.
-  const now = await stored(page, "explanation-position")
-  const further = { ...now, position_ms: 9000, client_sequence: 900 }
-  expect((await api(page, "explanation-position", further)).status).toBe(200)
-  await scrubber(page).fill("1000")
+  await savePosition(page, EXAMPLE, 9000)
+  await press(page, "الخطوة السابقة")
   await expect(
     screen(page).getByText(/^تابعت هذا الشرح من مكان ثانٍ/),
   ).toBeVisible()
   expect((await stored(page, "explanation-position")).position_ms).toBe(9000)
   await press(page, "كمّل من آخر موضع")
-  await expect(scrubber(page)).toHaveValue("9000")
-  await scrubber(page).fill("7000")
+  await expect.poll(() => positionOf(page)).toBe(9000)
+  await press(page, "الخطوة السابقة")
   await expect
     .poll(async () => (await stored(page, "explanation-position")).position_ms)
-    .toBe(7000)
+    .toBe(3 * STEP + WRITING)
 })
 
 test("an explanation that changed since says so and begins again", async ({
@@ -266,21 +297,20 @@ test("an explanation that changed since says so and begins again", async ({
   })
   await page.reload()
   await expect(changed).toBeVisible()
-  await expect(
-    screen(page).getByRole("button", { name: "إيقاف", exact: true }),
-  ).toBeVisible()
-  await expect
-    .poll(async () => Number(await scrubber(page).inputValue()))
-    .toBeLessThan(4000)
+  await expectPlayer(page, "before")
+  expect(await positionOf(page)).toBe(0)
   await picture(page, "player-changed")
 
   // The place in the new version is a new one, and it is said only once.
-  await pauseAt(page, 3000)
+  await press(page, "شغّل الشرح")
+  await expect(begun(page)).toHaveCount(2)
+  await press(page, "أوقف")
+  const at = await positionOf(page)
   await expect
     .poll(() => stored(page, "explanation-position"))
-    .toMatchObject({ explanation_version: 2, position_ms: 3000 })
+    .toMatchObject({ explanation_version: 2, position_ms: at })
   await page.reload()
-  await expect(scrubber(page)).toHaveValue("3000")
+  await expect.poll(() => positionOf(page).catch(() => -1)).toBe(at)
   await expect(changed).toHaveCount(0)
 })
 
@@ -295,10 +325,18 @@ for (const [name, at, lines] of [
     await pauseAt(page, at)
     const written = screen(page).locator('[data-step][data-written="true"]')
     await expect(written).toHaveCount(lines)
+    if (at === 5 * STEP) {
+      // Seen to its end, there is nothing to go on from but a clean sheet.
+      await press(page, "حلّ لحالك")
+      expect(await given(page)).toMatchObject({ prefill: [], draft: null })
+      await press(page, "فيديو الشرح")
+      await expectPlayer(page, "done")
+      return
+    }
     await press(page, "بدي أكمّل لحالي")
 
     await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
-    await expect(scrubber(page)).toBeHidden()
+    await expect(screen(page).locator("[data-board]")).toBeHidden()
     const props = await given(page)
     expect(props.activityId).toBe(EXAMPLE)
     expect(props.prefill.map(({ id }: { id: string }) => id)).toEqual(
@@ -314,11 +352,13 @@ for (const [name, at, lines] of [
     expect(props.draft).toBeNull()
     expect(props.saveState).toBe("idle")
 
-    // Back to the video: the same moment, still stopped.
-    await press(page, "ارجع للفيديو")
+    // «كمّل فيديو الشرح»: on from the very moment it was left at.
+    await press(page, "كمّل فيديو الشرح")
     await expect(screen(page)).toHaveAttribute("data-full-screen", "video")
-    await expect(scrubber(page)).toHaveValue(String(at))
-    await expect(written).toHaveCount(lines)
+    await expectPlayer(page, "playing")
+    await press(page, "أوقف")
+    expect(await positionOf(page)).toBeGreaterThanOrEqual(at)
+    expect(await positionOf(page)).toBeLessThan(at + 2500)
   })
 
 test("the sheet saves, says so, and comes back with its lines", async ({
@@ -352,7 +392,7 @@ test("the sheet saves, says so, and comes back with its lines", async ({
   expect((await stored(page, "sheet")).typed).toEqual(["ثالث"])
 
   // From the page: the same work, under the lines it was written under.
-  await press(page, "إغلاق")
+  await leave(page)
   await whole(page, "mathlab")
   const again = await given(page)
   expect(again.draft).toMatchObject({ revision: 3, typed: ["ثالث"] })
@@ -368,20 +408,25 @@ test("MathLab from the page is a clean sheet", async ({ page }) => {
   expect(props.question).toBe(
     "أحسب قيمة كل مما يأتي:\nالسؤال 1: $a=2+3$\nالسؤال 2: $b=4\\times 2$",
   )
-  await expect(
-    screen(page).getByRole("button", { name: "ارجع للفيديو" }),
-  ).toHaveCount(0)
-  await press(page, "إغلاق")
-  await expect(mathLab(page, "مثال 1، الفرع 1")).toBeFocused()
+  // The explanation takes its place, and one step back still closes both.
+  await press(page, "فيديو الشرح")
+  await expect(page).toHaveURL("/book/TEST_SE1/1?video=ex1")
+  await expectPlayer(page, "playing")
+  await press(page, "أوقف")
+  await leave(page)
+  await expect(page).toHaveURL("/book/TEST_SE1/1")
+  await expect(video(page, "مثال 1، الفرع 1")).toBeFocused()
 
   // On the page after, the same example is the same sheet.
   await page.goto("/book/TEST_SE1/2")
   await mathLab(page, "مثال 2").click()
   expect((await given(page)).activityId).toBe("TEST_SE1/p001/ex2")
-  await press(page, "إغلاق")
+  await leave(page)
   // The drawing of a question comes with it.
   await mathLab(page, "أتدرّب").click()
-  await expect(screen(page).locator("[data-figures] img")).toBeVisible()
+  await expect(
+    screen(page).locator("[data-question] .ex-cut-figure img"),
+  ).toBeVisible()
 })
 
 test("a question with no explanation says so and offers the sheet", async ({
@@ -389,10 +434,13 @@ test("a question with no explanation says so and offers the sheet", async ({
 }) => {
   await openBook(page)
   await video(page, "أتدرّب، الفرع a").click()
+  await expectPlayer(page, "none")
   await expect(
-    screen(page).getByText("لم يُجهَّز شرح هذا السؤال بعد."),
+    screen(page).getByRole("heading", { name: "لا يوجد شرح بعد" }),
   ).toBeVisible()
-  await expect(scrubber(page)).toHaveCount(0)
+  await expect(screen(page)).toContainText("لم نُجهّز فيديو لهذا السؤال.")
+  // Its own cut-out from the page, and the way back to the page.
+  await expect(screen(page).locator("[data-question] img")).not.toHaveCount(0)
   await picture(page, "not-prepared")
   await press(page, "حلّ لحالك")
   const props = await given(page)
@@ -444,7 +492,7 @@ test("two copies of a sheet: the student chooses, and both are kept", async ({
   await expect(field).toHaveValue("مرة ثانية")
   await expect(notice).toHaveCount(0)
   // The first of the two copies was put away, and can be opened.
-  await press(page, "ارجع لحلّي السابق")
+  await takeOld(page)
   await expect(field).toHaveValue("من جهاز ثانٍ")
 })
 
@@ -453,14 +501,15 @@ test("«حلّ لحالك» is a clean sheet, and the last work comes back", asy
 }) => {
   await openBook(page)
   await whole(page, "video")
-  await pauseAt(page, 5 * STEP)
+  await pauseAt(page, 5 * STEP - 500)
   await press(page, "بدي أكمّل لحالي")
   await page.getByLabel("double").fill("حل قديم")
   await expect(page.locator("[data-double]")).toHaveAttribute(
     "data-save",
     "saved",
   )
-  await press(page, "ارجع للفيديو")
+  await press(page, "كمّل فيديو الشرح")
+  await expectPlayer(page, "done")
   await press(page, "حلّ لحالك")
   expect(await given(page)).toMatchObject({ prefill: [], draft: null })
   await expect(screen(page).getByText(/حلّك السابق محفوظ/)).toBeVisible()
@@ -469,7 +518,7 @@ test("«حلّ لحالك» is a clean sheet, and the last work comes back", asy
     .poll(async () => (await stored(page, "sheet")).typed)
     .toEqual(["حل جديد"])
   expect((await stored(page, "sheet")).started_from).toBeNull()
-  await press(page, "ارجع لحلّي السابق")
+  await takeOld(page)
   const back = await given(page)
   expect(back.draft.typed).toEqual(["حل قديم"])
   expect(back.prefill).toHaveLength(5)
@@ -482,7 +531,7 @@ test("«حلّ لحالك» is a clean sheet, and the last work comes back", asy
   ] as const) {
     await page.goto("/book/TEST_SE1/1?mathlab=ex1")
     await given(page)
-    await press(page, "ارجع لحلّي السابق")
+    await takeOld(page)
     const other = await given(page)
     expect(other.draft.typed).toEqual([typed])
     expect(other.prefill).toHaveLength(lines)
@@ -497,7 +546,7 @@ test("another sheet is never written over, however slow the server is", async ({
   await page.getByLabel("double").fill("حل قديم")
   const shown = page.locator("[data-double]")
   await expect(shown).toHaveAttribute("data-save", "saved")
-  await press(page, "إغلاق")
+  await leave(page)
   await video(page, "أتدرّب، الفرع a").click()
   await press(page, "حلّ لحالك")
   await expect(screen(page).getByText(/^ورقة جديدة/)).toBeVisible()
@@ -511,7 +560,7 @@ test("another sheet is never written over, however slow the server is", async ({
     await waiting
     await route.continue()
   })
-  await press(page, "ارجع لحلّي السابق")
+  await takeOld(page)
   // Neither sheet is there to read or write on until the right one has come.
   await expect(shown).toHaveCount(0)
   await expect(screen(page).getByText("جارٍ التحميل…")).toBeVisible()
@@ -523,11 +572,11 @@ test("another sheet is never written over, however slow the server is", async ({
 
   // It did not work: the sheet that was there is back, with what was on it.
   await page.route("**/practice/sheet/restore", (route) => route.abort())
-  await press(page, "ارجع لحلّي السابق")
+  await takeOld(page)
   await expect(screen(page).getByRole("alert")).toHaveText(/لم يصل الطلب/)
   expect((await given(page)).draft.typed).toEqual(["حل قديم"])
   await page.unroute("**/practice/sheet/restore")
-  await press(page, "ارجع لحلّي السابق")
+  await takeOld(page)
   await expect(page.getByLabel("double")).toHaveValue("حل جديد")
 })
 
@@ -537,46 +586,45 @@ test("every sheet put away can be opened, not the last one alone", async ({
   await openBook(page)
   const field = page.getByLabel("double")
   const shown = page.locator("[data-double]")
-  const all = screen(page).getByRole("button", { name: "كل أوراقي السابقة" })
-  const sheets = screen(page)
-    .getByRole("list", { name: "كل أوراقي السابقة" })
-    .getByRole("button")
   for (const [index, work] of ["أولى", "ثانية", "ثالثة"].entries()) {
     await video(page, "أتدرّب، الفرع a").click()
     await press(page, "حلّ لحالك")
-    // With one sheet put away there is nothing to choose among.
-    if (index === 1) await expect(all).toHaveCount(0)
+    await expect(shown).toBeVisible()
+    await expect(old(page)).toHaveCount(index > 0 ? 1 : 0)
     await field.fill(work)
     await expect(shown).toHaveAttribute("data-save", "saved")
-    await press(page, "إغلاق")
+    await leave(page)
   }
 
   await mathLab(page, "أتدرّب، الفرع a").click()
   await expect(field).toHaveValue("ثالثة")
-  await expect(all).toHaveAttribute("aria-expanded", "false")
-  await all.click()
-  await expect(sheets).toHaveCount(2)
+  await expect(old(page)).toHaveAttribute("aria-expanded", "false")
+  await old(page).click()
+  await expect(sheets(page)).toHaveCount(2)
   // Of one minute here, or of two when the clock turned between them.
-  await expect(sheets.first()).toHaveText(
+  await expect(sheets(page).first()).toHaveText(
     /^ورقة \d+ .+، \d{2}:\d{2}( \(\d\))?$/,
   )
-  expect(new Set(await sheets.allTextContents()).size).toBe(2)
+  expect(new Set(await sheets(page).allTextContents()).size).toBe(2)
   await picture(page, "sheets-put-away")
+  // Escape puts the list away, and not the sheet.
+  await page.keyboard.press("Escape")
+  await expect(sheets(page)).toHaveCount(0)
+  await expect(field).toHaveValue("ثالثة")
 
   // The oldest, which nothing could bring back before.
-  await sheets.nth(1).click()
+  await takeOld(page, 1)
   await expect(field).toHaveValue("أولى")
   // The one that was open is among them now, and none is lost.
-  await all.click()
-  await expect(sheets).toHaveCount(2)
-  await sheets.first().click()
+  await old(page).click()
+  await expect(sheets(page)).toHaveCount(2)
+  await sheets(page).first().click()
   await expect(field).toHaveValue("ثالثة")
-  await all.click()
-  await sheets.nth(1).click()
+  await takeOld(page, 1)
   await expect(field).toHaveValue("ثانية")
 
   // The choice lasts after closing.
-  await press(page, "إغلاق")
+  await leave(page)
   await mathLab(page, "أتدرّب، الفرع a").click()
   await expect(field).toHaveValue("ثانية")
 })
@@ -607,7 +655,7 @@ test("a refused save keeps the writing and leaves a way out", async ({
   await expect.poll(() => asked).toBe(2)
   await expect(refused).toBeVisible()
   // Closing and opening the sheet does not lose it.
-  await press(page, "إغلاق")
+  await leave(page)
   await whole(page, "mathlab")
   await expect(field).toHaveValue("محفوظ وزيادة")
   await page.unroute("**/practice/sheet")
@@ -656,14 +704,28 @@ test("a lost connection stops the board and says so", async ({ page }) => {
   })
   await page.unroute("**/library/explanation?**")
   await press(page, "حاول مرة ثانية")
-  await expect(scrubber(page)).toBeVisible()
+  await expectPlayer(page, "before")
 
+  // D122: nothing of the board or of the page while nothing arrives.
   await page.route("**/practice/explanation-position", (route) => route.abort())
-  await pauseAt(page, 3000)
-  await expect(screen(page).getByText(/^لم يُحفظ موضعك/)).toBeVisible()
+  await press(page, "شغّل الشرح")
+  await expect(begun(page)).toHaveCount(2)
+  await press(page, "أوقف")
+  const at = await positionOf(page)
+  await expectPlayer(page, "off")
+  await expect(
+    screen(page).getByRole("heading", { name: "لا يوجد إنترنت" }),
+  ).toBeVisible()
+  await expect(screen(page).locator("[data-board]")).toHaveCount(0)
+  await expect(screen(page).locator("[data-question] img:visible")).toHaveCount(
+    0,
+  )
+  await picture(page, "player-offline")
   await page.unroute("**/practice/explanation-position")
-  await expect(screen(page).getByText(/^لم يُحفظ موضعك/)).toHaveCount(0, {
-    timeout: 9000,
-  })
-  expect((await stored(page, "explanation-position")).position_ms).toBe(3000)
+  await press(page, "حاول مرة ثانية")
+  await expectPlayer(page, "paused")
+  expect(await positionOf(page)).toBe(at)
+  await expect
+    .poll(async () => (await stored(page, "explanation-position")).position_ms)
+    .toBe(at)
 })

@@ -11,15 +11,17 @@ All paths start with `/api/v1`. A signed-in student session is required. Writes 
 ```json
 {
   "id": "TEST-1", "title": "…", "subject": "الرياضيات", "grade": 11, "kind": "unit", "scope": "الوحدة 1",
-  "lesson": null, "curriculum_version": null,
+  "lesson": null, "lessons": [{"book_id": "MT11_SE1", "first_page": 6}], "curriculum_version": null,
   "duration_minutes": 60, "question_count": 20, "total_marks": 20,
   "counted_by_school": false, "outage_allowance_seconds": 300, "review_status": "unreviewed",
-  "attempt": {"id": "…", "state": "submitted", "started_at": "…", "submitted_at": "…", "score": 15, "percentage": 75}
+  "attempt": {"id": "…", "state": "submitted", "started_at": "…", "submitted_at": "…", "score": 15, "percentage": 75, "running": null}
 }
 ```
 
 - `GET /exams` answers `{"exams": [...]}`: those of the student's grade and any other they have an attempt at. `?book=ID&first_page=6` gives the exams of the lesson that starts on that sheet.
 - `kind` is `lesson` (then `lesson` names it) or `unit`. A custom exam and the ministerial simulation (D131) are not built.
+- `lessons` are the ones it covers, in the order of the book, each by the sheet it starts on (`docs/api-library.md` has its name and its printed page). A lesson exam has its own one. Empty when the release did not say: the web then shows `scope`.
+- `attempt.running` is there while the attempt is in progress: `{"remaining_ms", "ends_at", "stopped_by_fault", "answered", "other_device"}`. `other_device` is true when this device may not go on with it before section 6. The time is what would be left if this device went on now: for the holder a lost connection is made good, and for another device it is not (D160). Reading it changes nothing.
 - `attempt` is null before the start. `score` and `percentage` are null until the submission.
 - Reading either starts nothing. 404 `exam_not_found`.
 
@@ -36,7 +38,7 @@ All paths start with `/api/v1`. A signed-in student session is required. Writes 
 ```json
 {
   "id": "…", "exam_id": "TEST-1", "state": "in_progress",
-  "clock": {"remaining_ms": 2460000, "allowance_left_ms": 0, "stopped_by_fault": false, "contact_every_ms": 5000},
+  "clock": {"remaining_ms": 2460000, "ends_at": "…", "allowance_left_ms": 0, "stopped_by_fault": false, "contact_every_ms": 5000},
   "receipt": null,
   "title": "…", "subject": "…", "kind": "unit", "counted_by_school": false,
   "questions": [{"id": "q1", "text": "كم يساوي $1+1$؟", "figure": {"svg": "<svg …>", "description": null}, "options": [{"id": "a", "text": "$2$"}], "marks": 1}],
@@ -58,6 +60,7 @@ The server keeps it. The page shows what the server last said and counts down be
 - **A lost connection** is a silence of more than 10 seconds between two contacts from the same device. It counts from the last contact, the last moment the connection is known to have worked, so it can be up to 5 seconds longer than the real one.
 - The clock stops for it while there is allowance: five minutes for the whole attempt. Past that it runs, connected or not. **A counted school exam has none.**
 - `away: true` says that the student left the page while connected. The silence after it is not a lost connection, and the clock runs. The page sends it when it is hidden or closed.
+- `ends_at` is when the time ends if nothing stops the clock from now on. It is the server's moment, so the page never works it out from its own clock.
 - `viewing` is the question on the screen. The time on each question (section 7) is measured from it.
 - **When the time ends** the last confirmed answers are submitted, once. Whoever looks first does it: the student, or a job that runs every minute (`exams:submit_due`; it needs the worker and the scheduler of `backend/README.md`). The receipt has the moment the time ended and not the moment it was noticed. A student who is offline then has the rest of the allowance first.
 - **A proven fault of the platform** stops the clock for its whole length and takes nothing from the allowance, also in a counted exam. It is recorded with `backend/scripts/exam_fault.py`: `open` before the API starts again, `close` after, or `record` for one that is over. While one is open no attempt runs out of time and `stopped_by_fault` is true: the page then says that the clock stands still and why, from its next contact, at most 5 seconds later, until the first contact after `close`. An attempt handed in before the fault was recorded is not opened again; the script says how many there are.
@@ -100,7 +103,7 @@ Between the two steps neither device answers, and the clock runs as for any sile
 - One receipt for each attempt, whatever arrives and however often: a second press, a retry, or a press after the time ended (`submitted_by` is then `time`). The table's key makes a second one impossible.
 - When no answer comes, read the attempt: `submitted` means that it arrived. Do not send it again before the student says so.
 
-`GET /exams/attempts/{attempt_id}/result`, from any device, is 409 `not_submitted` until then, and 409 `exam_in_progress` while another exam of the student runs, because its solutions would help there. It answers `score`, `total_marks`, `percentage` (to the nearest whole number), `correct`, `wrong`, `blank`, `review_status`, the `receipt`, and `questions`: each as on the paper, with `option_id` (null when blank), `outcome` (`correct`, `wrong`, `blank`), `answer`, `solution` (a list of steps), `why_wrong` (of the option chosen, or null), `idea`, `spent_seconds` and `changes` (every confirmed choice in order).
+`GET /exams/attempts/{attempt_id}/result`, from any device, is 409 `not_submitted` until then, and 409 `exam_in_progress` while another exam of the student runs, because its solutions would help there. It answers `started_at`, `score`, `total_marks`, `percentage` (to the nearest whole number), `correct`, `wrong`, `blank`, `review_status`, the `receipt`, and `questions`: each as on the paper, with `option_id` (null when blank), `outcome` (`correct`, `wrong`, `blank`), `answer`, `solution` (a list of steps), `why_wrong` (of the option chosen, or null), `idea`, `lesson` (which of the exam's it is from, or null; it is never told before), `spent_seconds` and `changes` (every confirmed choice in order).
 
 - The solution of a blank question comes with it. The web shows it only when asked (D134).
 - Trying a blank question in the review is not stored and changes nothing.
@@ -133,6 +136,7 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 
 - `approved_by` names the teacher. A question without one stops the load. `--unreviewed` takes it for local use, and the student is told.
 - A lesson exam has `"kind": "lesson"` and `"lesson": {"book_id", "first_page"}`. `"counted_by_school": true` makes a counted school exam. Who may see one waits for S02: today it is listed like any other.
+- A unit exam may name its lessons: `"lessons": [{"book_id", "first_page"}]`, and each question may then name one of them in `"lesson"`. Both are optional. An exam loaded before 2026-12-31 without them is still "unchanged" when its file is loaded again.
 - A figure is SVG of at most 256 KiB that points at nothing outside itself. `description` must not give the answer away.
 - Checked whole before anything is written. The same content changes nothing; changed content is a new version, and attempts keep theirs.
 
@@ -145,15 +149,17 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 | Address | For |
 |---|---|
 | `/exams` | «امتحاناتي»: running, not started, submitted. Reached from «تقدّمي» and «موادي» |
-| `/exams/{exam_id}` | the rules and «ابدأ الامتحان» |
+| `/exams/{exam_id}` | what it covers, the rules and «ابدأ الامتحان», or where a running one stands |
 | `/exam/{attempt_id}` | the paper, outside the shell of the other pages: no way to a book, a hint or the plan |
 | `/result/{attempt_id}` | the result and the review |
+
+These follow the approved boards J70 to J74 (31 Dec 2026). The time is shown in minutes and as the hour it ends; `data-time-left` has it to the second. The draft beside a question (D132) is in the page's memory alone: it goes with the page, and is not on the server.
 
 Offline the paper is not covered but gone: the page keeps none of it and reads it again at the return. An answer that takes more than 5 seconds, or a 5xx, counts as a lost connection. A choice that was never confirmed is sent again at the return with its operation id.
 
 ## 12. Not built
 
-The custom exam, the ministerial simulation with its review time, leaving out questions the student has seen, the second equivalent form and its comparison (D131); the pen draft of each question and the printed bubble sheet (D132); filters, progress chart and timeline in «امتحاناتي» (D135); video, performance analysis and new exercises in the result (D134); a corrected key after scoring (D43, D114).
+The custom exam, the ministerial simulation with its review time, leaving out questions the student has seen, the second equivalent form and its comparison (D131); keeping the pen draft of each question on the server, and the printed bubble sheet (D132); a school exam that opens at an hour; progress chart and timeline in «امتحاناتي» (D135); video, performance analysis and new exercises in the result (D134); a corrected key after scoring (D43, D114).
 
 ## 13. No help while an exam runs (D20, D131, D132)
 

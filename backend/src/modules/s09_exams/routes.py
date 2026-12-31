@@ -80,7 +80,7 @@ RUNNING = require_feature("exam.session", trial_lesson=_trial_attempt, after_end
 )
 async def list_exams(lesson: LessonDep, caller: CurrentStudentDep, db: AsyncSessionDep, now: NowDep) -> ExamList:
     """Of my grade, each with my attempt at it. With ``book`` and ``first_page``, those of one lesson."""
-    return await service.list_exams(db, caller.student.id, caller.student.grade, now, lesson)
+    return await service.list_exams(db, caller.student.id, caller.student.grade, now, lesson, caller)
 
 
 @router.get(
@@ -91,7 +91,7 @@ async def list_exams(lesson: LessonDep, caller: CurrentStudentDep, db: AsyncSess
 )
 async def read_exam(exam_id: ExamPath, caller: CurrentStudentDep, db: AsyncSessionDep, now: NowDep) -> ExamRead:
     """Its scope, length and number of questions (D131). Reading it starts nothing."""
-    return await service.read_exam(db, caller.student.id, exam_id, now)
+    return await service.read_exam(db, caller, exam_id, now)
 
 
 @router.post(

@@ -2,9 +2,11 @@ import { useQueryClient } from "@tanstack/react-query"
 import { type ErrorComponentProps, Link } from "@tanstack/react-router"
 import { useEffect } from "react"
 
+import { AppSheet } from "@/components/app/frame"
 import { HelpClosed } from "@/components/exam/help-closed"
 import { Locked } from "@/components/locked"
 import { Button } from "@/components/ui/button"
+import "@/styles/exams.css"
 import { examIn } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
 import { meQuery } from "@/lib/student"
@@ -15,10 +17,14 @@ import { apiErrorMessage } from "@/lib/validation"
 export function ExamError({ error }: Pick<ErrorComponentProps, "error">) {
   const lock = lockOf(error)
   usePageTitle("امتحاناتي")
-  return lock ? (
-    <Locked lock={lock} title="الامتحانات مقفلة" />
-  ) : (
-    <Refused error={error} />
+  return (
+    <AppSheet className="app-sheet-plain xm-notes">
+      {lock ? (
+        <Locked lock={lock} title="الامتحانات مقفلة" />
+      ) : (
+        <Refused error={error} />
+      )}
+    </AppSheet>
   )
 }
 
@@ -31,7 +37,15 @@ const REFUSALS: Record<string, [title: string, text: string]> = {
   ],
 }
 
-export function Refused({ error }: { error: unknown }) {
+export function Refused({
+  error,
+  level = 1,
+}: {
+  error: unknown
+  /** Two where the screen has its own title. */
+  level?: 1 | 2
+}) {
+  const Heading = `h${level}` as const
   const { code = "", status } = (error ?? {}) as {
     code?: string
     status?: number
@@ -57,13 +71,13 @@ export function Refused({ error }: { error: unknown }) {
   if (exam)
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-title">{REFUSALS.not_submitted[0]}</h1>
+        <Heading className="text-title">{REFUSALS.not_submitted[0]}</Heading>
         <HelpClosed exam={exam} />
       </div>
     )
   return (
     <div className="flex flex-col gap-3">
-      <h1 className="text-title">{title}</h1>
+      <Heading className="text-title">{title}</Heading>
       <p role="alert" className="text-body">
         {text}
       </p>

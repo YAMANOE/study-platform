@@ -225,7 +225,14 @@ function BookRoute() {
     entered.current = true
     show({ [what]: elementKey(id) }, false)
   }
+  // MathLab and the explanation take each other's place: one step back closes both.
+  const [goOn, setGoOn] = useState(false)
+  const toVideo = () => {
+    setGoOn(true)
+    show({ video: mathlab, mathlab: undefined }, true)
+  }
   const leave = () => {
+    setGoOn(false)
     if (entered.current) router.history.back()
     else show({ video: undefined, mathlab: undefined }, true)
   }
@@ -322,9 +329,12 @@ function BookRoute() {
           view={video ? "video" : "sheet"}
           id={activity.id}
           name={activity.name}
+          short={activity.short}
           reading={reading}
           waiting={previous.isLoading || next.isLoading}
           watermark={me?.watermark_code}
+          goOn={goOn}
+          onVideo={toVideo}
           onClose={leave}
         />
       )}

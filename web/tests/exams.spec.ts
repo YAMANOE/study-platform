@@ -97,7 +97,28 @@ const option = (page: Page, letter: string) =>
     .getByRole("group")
     .getByRole("button", { name: new RegExp(`^${letter}`) })
 const saving = (page: Page) => page.locator("[data-saving]")
-const left = (page: Page) => page.locator("[data-time-left]")
+/** The screen says minutes; the page itself knows the second. */
+const left = (page: Page) => page.locator("[data-time-left]").first()
+const expectLeft = (page: Page, time: string | RegExp) =>
+  expect(left(page)).toHaveAttribute("data-time-left", time)
+const small = (page: Page) => (page.viewportSize()?.width ?? 0) <= 860
+/** The numbers are beside the paper, and on a phone over it when asked for. */
+async function numbers(page: Page) {
+  if (small(page)) await press(page, "الأسئلة")
+}
+async function goTo(page: Page, name: string | RegExp) {
+  await numbers(page)
+  await page.getByRole("button", { name, exact: true }).click()
+}
+async function review(page: Page) {
+  await numbers(page)
+  // After the last question the blue key leads there too.
+  const all = page.getByRole("button", { name: "راجع وسلّم", exact: true })
+  await (small(page) ? all.last() : all.first()).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "قبل التسليم",
+  )
+}
 const lost = (page: Page) => page.locator("[data-lost]")
 const receipt = (page: Page) => page.locator("[data-receipt]")
 const press = (page: Page, name: string) =>
@@ -140,8 +161,10 @@ async function check(page: Page, name: string) {
       )
         found.push(`text under 14px: ${node.outerHTML}`)
     if (
-      [...document.querySelectorAll(".bg-button")].filter(
-        (one) => one.getBoundingClientRect().width > 0,
+      [...document.querySelectorAll(".bg-button, .app-key-main")].filter(
+        (one) =>
+          one.getBoundingClientRect().width > 0 &&
+          !one.closest("[role=alertdialog]"),
       ).length > 1
     )
       found.push("more than one primary button")
@@ -162,18 +185,34 @@ test("the rules come first, and reading them starts nothing", async ({
   await page.goto("/progress")
   await page.getByRole("link", { name: "امتحاناتي" }).click()
   await expect(page.locator("[data-exam]")).toHaveCount(3)
+  await expect(page.locator(".app-lead")).toContainText("أول امتحان لك")
+  await expect(page.getByText("كل امتحان تسلّمه تبقى نتيجته هنا.")).toBeVisible()
+  // What is not built says so, and leads nowhere.
+  await press(page, "محاكاة وزارية كاملة")
+  await expect(page.locator("[data-told]")).toHaveText(
+    "تجهيز امتحان جديد غير جاهز بعد.",
+  )
   await check(page, "list")
   await page.locator("[data-exam=TEST-UNIT]").click()
 
-  const rules = page.getByRole("listitem")
-  await expect(rules).toHaveCount(6)
+  // The tabs stay, and the assistant is not here any more (D20).
+  await expect(page.locator("[data-assistant]")).toHaveCount(0)
+  await expect(page.locator(".app-lead")).toContainText("60 دقيقة")
+  await expect(page.locator(".app-lead")).toContainText("9 أسئلة، 9 علامات")
+  // Its lessons, by the names and the pages of the book.
+  const lessons = page.locator(".xm-lessons").getByRole("link")
+  await expect(lessons).toHaveCount(2)
+  await expect(lessons.first()).toContainText("كتاب الطالب")
+  const rules = page.locator(".xm-facts").getByRole("listitem")
+  await expect(rules).toHaveCount(5)
   await expect(rules.nth(2)).toContainText("حتى 5 دقائق للامتحان كله")
-  await expect(rules.nth(4)).toContainText("لك محاولة واحدة")
-  await expect(page.getByText("60 دقيقة")).toBeVisible()
+  await expect(page.getByText("لك محاولة واحدة.")).toBeVisible()
   await check(page, "rules")
   await page.goto("/exams/TEST-SCHOOL")
   await expect(rules.nth(2)).toContainText("امتحان مدرسي محسوب")
-  await expect(rules.nth(2)).not.toContainText("يتوقّف")
+  await expect(rules.nth(2)).not.toContainText("يقف")
+  // Without lessons in the release its scope stands in words.
+  await expect(page.getByText("الوحدة 1", { exact: true })).toBeVisible()
 
   const { body } = await call(page, "GET", "exams")
   expect(body.exams.map((one: { attempt: null }) => one.attempt)).toEqual([
@@ -193,7 +232,7 @@ test("the paper: a choice, its saved state, the marks and the numbers", async ({
   })
   await signUp(page)
   await start(page)
-  await expect(left(page)).toHaveText("1:00:00")
+  await expectLeft(page, "1:00:00")
   await expect(page.locator("[data-watermark]")).toBeVisible()
   await expect(page.locator("[data-exam-figure]")).toBeVisible()
   await expect(question(page).locator("bdi .katex").first()).toBeVisible()
@@ -212,7 +251,7 @@ test("the paper: a choice, its saved state, the marks and the numbers", async ({
   })
   await option(page, "ب").click()
   await expect(option(page, "ب")).toHaveAttribute("aria-pressed", "true")
-  await expect(saving(page)).toHaveText("جارٍ حفظ اختيارك… لم يُحفظ بعد.")
+  await expect(saving(page)).toHaveText("جارٍ الحفظ، لم يُحفظ بعد")
   await check(page, "saving")
   release()
   await expect(saving(page)).toHaveText("حُفظ اختيارك")
@@ -225,6 +264,7 @@ test("the paper: a choice, its saved state, the marks and the numbers", async ({
   await choose(page, "ب")
 
   // Answered and marked at once, and a marked blank is still blank (D132).
+  await numbers(page)
   const number = (name: string) =>
     page.getByRole("button", { name, exact: true })
   await expect(number("السؤال 1، مُجاب، معلّم للمراجعة")).toBeVisible()
@@ -239,7 +279,7 @@ test("the paper: a choice, its saved state, the marks and the numbers", async ({
   )
 
   // A number and its unit are one formula from left to right (D102).
-  await number("السؤال 4، فارغ").click()
+  await goTo(page, "السؤال 4، فارغ")
   await expect(question(page).locator("bdi[dir=ltr]").first()).toHaveText(
     /12\s?cm$/,
   )
@@ -250,13 +290,30 @@ test("the paper: a choice, its saved state, the marks and the numbers", async ({
   // Leaving the page and coming back is the same attempt.
   await page.reload()
   await expect(option(page, "أ")).toHaveAttribute("aria-pressed", "true")
-  await number("السؤال 3، مُجاب").click()
+  await goTo(page, "السؤال 3، مُجاب")
   await expect(option(page, "ب")).toHaveAttribute("aria-pressed", "true")
 
-  await page.getByRole("button", { name: "تسليم الامتحان" }).click()
-  await expect(count(page, "blank")).toHaveText("فارغة: 7 أسئلة")
-  await expect(count(page, "marked")).toHaveText("معلّمة للمراجعة: سؤالان")
+  await review(page)
+  await expect(page.locator(".app-lead")).toContainText("أجبت عن 2 من 9")
+  await expect(page.locator(".app-lead")).toContainText("7 أسئلة بلا إجابة")
+  await expect(page.locator(".app-lead")).toContainText(
+    "معلّمة للمراجعة: سؤالان",
+  )
+  await expect(number("السؤال 1، اختيارك أ، معلّم للمراجعة")).toBeVisible()
   await check(page, "summary")
+  // One clear yes, and the first key in reach is the one that changes nothing.
+  await press(page, "سلّم الامتحان")
+  await expect(page.getByRole("alertdialog")).toContainText(
+    "تسلّم الآن و7 أسئلة بلا إجابة؟",
+  )
+  await expect(page.getByRole("button", { name: "ليس بعد" })).toBeFocused()
+  await check(page, "summary-sure")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "سلّم الامتحان" })).toBeFocused()
+  await number("السؤال 9، فارغ").click()
+  await expect(question(page)).toHaveAttribute("data-question", "q9")
+  await review(page)
   await press(page, "ارجع للأسئلة")
   await expect(question(page)).toBeVisible()
   expect(heard.join("")).not.toContain("SECRET")
@@ -272,26 +329,29 @@ test("two minutes offline and then four: D130's own example", async ({
   const other = await helper(browser, context)
   await choose(page, "ب")
   await step(page, 10)
-  await expect(left(page)).toHaveText("59:50")
+  await expectLeft(page, "59:50")
 
   await context.setOffline(true)
   await expect(lost(page)).toHaveAttribute("data-lost", "stopped")
   await expectHidden(page)
   await away(page, other, 120)
   await page.clock.runFor(300)
-  await expect(page.locator("[data-allowance]")).toHaveText("03:00")
-  await expect(left(page)).toHaveText("59:50")
+  await expect(page.locator("[data-allowance]")).toHaveAttribute(
+    "data-allowance",
+    "03:00",
+  )
+  await expectLeft(page, "59:50")
   await expectHidden(page)
   await check(page, "offline-stopped")
 
   await context.setOffline(false)
   await expect(question(page)).toBeVisible()
-  await expect(left(page)).toHaveText("59:50")
+  await expectLeft(page, "59:50")
   await expect(option(page, "ب")).toHaveAttribute("aria-pressed", "true")
   await expect(saving(page)).toHaveText("حُفظ اختيارك")
   await page.clock.runFor(100)
   await step(page, 10)
-  await expect(left(page)).toHaveText("59:40")
+  await expectLeft(page, "59:40")
 
   await context.setOffline(true)
   await expect(lost(page)).toBeVisible()
@@ -300,13 +360,14 @@ test("two minutes offline and then four: D130's own example", async ({
   // Three of the four minutes were stopped. The fourth ran.
   await expect(lost(page)).toHaveAttribute("data-lost", "running")
   await expect(lost(page)).toContainText("انتهت مهلة الانقطاع")
-  await expect(left(page)).toHaveText("58:40")
+  await expect(lost(page)).toContainText("الوقت مستمر")
+  await expectLeft(page, "58:40")
   await expectHidden(page)
   await check(page, "offline-running")
 
   await context.setOffline(false)
   await expect(question(page)).toBeVisible()
-  await expect(left(page)).toHaveText("58:40")
+  await expectLeft(page, "58:40")
   await expect(option(page, "ب")).toHaveAttribute("aria-pressed", "true")
   await other.context().close()
 })
@@ -341,12 +402,12 @@ test("the line dies under a choice: it is not said to be saved, and counts once"
   await page.unroute("**/api/v1/**")
   await page.clock.runFor(2100)
   await expect(question(page)).toBeVisible()
-  await page.getByRole("button", { name: "السؤال 1، مُجاب" }).click()
+  await goTo(page, "السؤال 1، مُجاب")
   await expect(option(page, "أ")).toHaveAttribute("aria-pressed", "true")
   await press(page, "السؤال التالي")
   await expect(option(page, "ج")).toHaveAttribute("aria-pressed", "true")
   await expect(saving(page)).toHaveText("حُفظ اختيارك")
-  await expect(left(page)).toHaveText(/^(1:00:00|59:5\d)$/)
+  await expectLeft(page, /^(1:00:00|59:5\d)$/)
   expect(sent).toHaveLength(1)
 
   await submit(page)
@@ -355,8 +416,9 @@ test("the line dies under a choice: it is not said to be saved, and counts once"
 })
 
 async function submit(page: Page) {
-  await page.getByRole("button", { name: "تسليم الامتحان" }).click()
-  await press(page, "أكّد التسليم")
+  await review(page)
+  await press(page, "سلّم الامتحان")
+  await press(page, "سلّم الآن")
   await expect(receipt(page)).toBeVisible()
 }
 
@@ -373,17 +435,17 @@ test("a counted school exam gives no allowance", async ({
   await context.setOffline(true)
   await expect(lost(page)).toHaveAttribute("data-lost", "running")
   await expect(lost(page)).toContainText(
-    "هذا امتحان مدرسي محسوب، فالوقت مستمر أثناء الانقطاع.",
+    "هذا امتحان مدرسي محسوب، فلا مهلة للانقطاع.",
   )
   await away(page, other, 120)
   await page.clock.runFor(300)
-  await expect(left(page)).toHaveText("58:00")
+  await expectLeft(page, "58:00")
   await expectHidden(page)
   await check(page, "offline-school")
   await context.setOffline(false)
 
   await expect(question(page)).toBeVisible()
-  await expect(left(page)).toHaveText("58:00")
+  await expectLeft(page, "58:00")
   await other.context().close()
 })
 
@@ -402,12 +464,13 @@ test("the time ends while offline: handed in once, and seen at the return", asyn
   await away(page, other, 65 * 60)
   await page.clock.runFor(300)
   await expect(lost(page)).toHaveAttribute("data-lost", "over")
-  await expect(left(page)).toHaveText("00:00")
-  await expect(lost(page)).toContainText("تُسلَّم آخر إجاباتك المحفوظة تلقائيًا")
+  await expectLeft(page, "00:00")
+  await expect(lost(page)).toContainText("انتهى الوقت")
+  await expect(lost(page)).toContainText("يُسلَّم الامتحان وحده بما وصل")
   await check(page, "offline-over")
   await context.setOffline(false)
 
-  await expect(receipt(page)).toContainText("انتهى وقت الامتحان")
+  await expect(receipt(page)).toHaveAttribute("data-by", "time")
   await expect(receipt(page)).toContainText(/1 من\s9/)
   await check(page, "time-over")
   const id = await receipt(page).getAttribute("data-receipt")
@@ -423,11 +486,11 @@ test("the time ends on the open paper", async ({ page }) => {
   // All but the last five seconds, as if the page had been silent.
   await server(page, 60 * 60 - 5)
   await page.clock.runFor(5000)
-  await expect(left(page)).toHaveText("00:05")
+  await expectLeft(page, "00:05")
   await server(page, 5)
   await page.clock.runFor(5100)
 
-  await expect(receipt(page)).toContainText("انتهى وقت الامتحان")
+  await expect(receipt(page)).toHaveAttribute("data-by", "time")
   await expectHidden(page)
 })
 
@@ -448,18 +511,17 @@ test("«تسليم» twice, and one whose answer is lost: one receipt", async ({
   await page.route(`**/attempts/${attempt}`, (route) =>
     through ? route.continue() : route.abort(),
   )
-  await page.getByRole("button", { name: "تسليم الامتحان" }).click()
+  await review(page)
+  await press(page, "سلّم الامتحان")
   await page
-    .getByRole("button", { name: "أكّد التسليم" })
+    .getByRole("button", { name: "سلّم الآن" })
     .dblclick({ noWaitAfter: true })
-  await expect(
-    page.getByRole("heading", { name: "نتحقّق من وصول التسليم" }),
-  ).toBeVisible()
+  await expect(page.getByText("نتحقّق من وصوله")).toBeVisible()
   await check(page, "submit-checking")
   through = true
   await page.clock.runFor(2100)
 
-  await expect(receipt(page)).toContainText("سُلّم امتحانك")
+  await expect(receipt(page)).toHaveAttribute("data-by", "student")
   await check(page, "receipt")
   const id = await receipt(page).getAttribute("data-receipt")
   await page.unroute("**/submit")
@@ -474,8 +536,9 @@ test("a submission that never arrived returns to the same attempt", async ({
   await start(page)
   await choose(page, "أ")
   await page.route("**/submit", (route) => route.abort())
-  await page.getByRole("button", { name: "تسليم الامتحان" }).click()
-  await press(page, "أكّد التسليم")
+  await review(page)
+  await press(page, "سلّم الامتحان")
+  await press(page, "سلّم الآن")
   await expect(lost(page)).toBeVisible()
   await page.clock.runFor(2100)
 
@@ -502,7 +565,7 @@ test("a second device goes on with the same attempt, without more time", async (
   await away(page, other, 120)
   await context.setOffline(false)
   await expect(question(page)).toBeVisible()
-  await expect(left(page)).toHaveText("1:00:00")
+  await expectLeft(page, "1:00:00")
 
   const tablet = await (await browser.newContext()).newPage()
   await tablet.clock.install()
@@ -513,13 +576,18 @@ test("a second device goes on with the same attempt, without more time", async (
   await expect(tablet).toHaveURL("/")
   await call(tablet, "POST", "students/me/devices", { name: "التابلت" })
   await tablet.goto("/exams/TEST-UNIT")
-  await tablet.getByRole("link", { name: "أكمل الامتحان" }).click()
+  // The page before it says where the exam is, and how much time is left.
+  await expect(tablet.locator(".app-lead")).toContainText(
+    "مفتوح على جهاز آخر منذ",
+  )
+  await check(tablet, "start-other-device")
+  await tablet.getByRole("link", { name: "أكمل من هذا الجهاز" }).click()
 
   // Looking takes nothing from the first one, and shows nothing of the paper.
   await expect(tablet.locator("[data-elsewhere]")).toContainText("إجابة واحدة")
   await expect(
     tablet.getByLabel("كلمة المرور", { exact: true }),
-  ).toHaveAccessibleDescription("اكتبها للتحقّق أنك صاحب الحساب.")
+  ).toHaveAccessibleDescription("نتأكد أنك صاحب الحساب.")
   await expectHidden(tablet)
   await check(tablet, "elsewhere")
   await choose(page, "ب")
@@ -527,10 +595,10 @@ test("a second device goes on with the same attempt, without more time", async (
   // Three minutes to move: none of them comes back, and the allowance stays.
   await server(other, 180)
   const asked = tablet.getByLabel("كلمة المرور", { exact: true })
-  await press(tablet, "أكمل الامتحان من هذا الجهاز")
-  await expect(asked).toHaveAccessibleDescription("اكتب كلمة المرور.")
+  await press(tablet, "أكمل الامتحان")
+  await expect(asked).toHaveAccessibleDescription("اكتب كلمة المرور أولًا.")
   await asked.fill("not it")
-  await press(tablet, "أكمل الامتحان من هذا الجهاز")
+  await press(tablet, "أكمل الامتحان")
   await expect(asked).toHaveAccessibleDescription(
     "كلمة المرور غير صحيحة. اكتبها مرة ثانية.",
   )
@@ -539,11 +607,14 @@ test("a second device goes on with the same attempt, without more time", async (
   await expectHidden(tablet)
   await choose(page, "ب")
   await asked.fill(PASSWORD)
-  await press(tablet, "أكمل الامتحان من هذا الجهاز")
+  await press(tablet, "أكمل الامتحان")
   await expect(option(tablet, "ب")).toHaveAttribute("aria-pressed", "true")
-  await expect(left(tablet)).toHaveText("57:00")
+  await expectLeft(tablet, "57:00")
   await tablet.context().setOffline(true)
-  await expect(tablet.locator("[data-allowance]")).toHaveText(/^0[23]:\d\d$/)
+  await expect(tablet.locator("[data-allowance]")).toHaveAttribute(
+    "data-allowance",
+    /^0[23]:\d\d$/,
+  )
   await tablet.context().setOffline(false)
   await expect(question(tablet)).toBeVisible()
 
@@ -591,36 +662,58 @@ test("the result, the review and a question left blank", async ({ page }) => {
   await expect(page.locator("[data-score]")).toHaveText(/1 من\s9/)
   await expect(page.locator("[data-percentage]")).toHaveText("11%")
   await expect(page.locator("[data-tally]")).toHaveText(
-    /صحيحة: 1 · خاطئة: 1 · دون إجابة:\s7/,
+    "1 صحيحة، 1 غير صحيحة، 7 فارغة",
   )
-  const review = (id: string) => page.locator(`[data-review=${id}]`)
-  await expect(review("q1").locator("[data-spent]")).toHaveText("00:10")
-  await review("q1").locator("summary").click()
-  await expect(review("q1").locator("[data-changes]")).toHaveText(
-    "اختياراتك بالترتيب: ب، ثم أ",
-  )
-  await review("q2").locator("summary").click()
-  await expect(review("q2").locator("[data-state=wrong]")).toContainText(
-    "إجابتك",
-  )
-  await expect(review("q2").locator("[data-state=correct]")).toContainText(
-    "الإجابة الصحيحة",
-  )
-  await expect(review("q2")).toContainText("لماذا إجابتك خاطئة؟")
-  await expect(review("q2")).toContainText("طريقة الحل")
+  // The first question to look at is open: the wrong one.
+  const shown = page.locator("[data-review]")
+  await expect(shown).toHaveAttribute("data-review", "q2")
+  await expect(shown.locator("[data-option=c]")).toContainText("إجابتك")
+  await expect(shown.locator("[data-right]")).toContainText("الإجابة الصحيحة")
+  await expect(shown).toContainText("لماذا ليس الخيار ج؟")
+  await expect(shown).toContainText("إلى دفتر أخطائي")
+  await expect(shown.locator("[data-solution]")).toHaveCount(0)
+  await press(page, "أظهر الحل")
+  await expect(shown.locator("[data-solution]")).toBeVisible()
   await check(page, "result")
 
+  await press(page, "السؤال 1، صحيحة")
+  await expect(shown).toHaveAttribute("data-review", "q1")
+  await expect(shown.locator("[data-spent]")).toHaveAttribute(
+    "data-spent",
+    "00:10",
+  )
+  await expect(shown.locator("[data-changes]")).toHaveText(
+    "غيّرت اختيارك: ب، ثم أ.",
+  )
+  await expect(shown.locator("[data-right]")).toContainText(
+    "إجابتك، وهي الصحيحة",
+  )
+  await check(page, "result-right")
+
   // The solution of a blank one waits to be asked for (D134).
-  await press(page, "لم أُجب (7)")
-  await expect(page.locator("[data-review]")).toHaveCount(7)
-  await review("q3").locator("summary").click()
-  await expect(review("q3")).not.toContainText("طريقة الحل")
-  await review("q3").getByRole("button", { name: /^أ/ }).click()
-  await expect(review("q3")).toContainText("إجابتك الآن صحيحة.")
-  await review("q4").locator("summary").click()
-  await review("q4").getByRole("button", { name: "إظهار الحل" }).click()
-  await expect(review("q4")).toContainText("طريقة الحل")
+  await press(page, "السؤال 3، فارغة")
+  await expect(shown).toHaveAttribute("data-review", "q3")
+  await expect(shown.locator("[data-right]")).toHaveCount(0)
+  await shown.locator("[data-option=b]").click()
+  await expect(shown.locator("[data-tried]")).toHaveText(
+    "إجابتك الآن غير صحيحة. علامة الامتحان كما هي.",
+  )
+  await shown.locator("[data-option=a]").click()
+  await expect(shown.locator("[data-tried]")).toHaveText(
+    "إجابتك الآن صحيحة. علامة الامتحان كما هي.",
+  )
+  await expect(shown.locator("[data-right]")).toHaveCount(0)
+  await press(page, "راجع السؤال 4")
+  await expect(shown).toHaveAttribute("data-review", "q4")
+  await press(page, "أظهر الحل")
+  await expect(shown.locator("[data-solution]")).toBeVisible()
+  await expect(shown.locator("[data-right]")).toHaveCount(1)
   await expect(page.locator("[data-score]")).toHaveText(/1 من\s9/)
+  // By lesson, with the names of the book.
+  await expect(page.locator("[data-lesson-tally]")).toHaveText([
+    /0 من\s5/,
+    /1 من\s4/,
+  ])
   await check(page, "result-blank")
 
   await page.goto("/exams")
@@ -644,7 +737,7 @@ test("leaving the page while connected is no lost connection", async ({
   await expect(page.getByRole("link", { name: "أكمل الامتحان" })).toBeVisible()
   await server(page, 120)
   await page.getByRole("link", { name: "أكمل الامتحان" }).click()
-  await expect(left(page)).toHaveText("58:00")
+  await expectLeft(page, "58:00")
 })
 
 test("a student without a plan, and a fourth device", async ({
@@ -715,7 +808,11 @@ test("an exam starts where the student studies", async ({ page, browser }) => {
   await password.fill(PASSWORD)
   await press(tablet, "نعم، انقلها إلى هنا")
   await expect(tablet.getByText("الدراسة على هذا الجهاز")).toBeVisible()
-  await option(page, "أ").click()
+  // It is told by its next word with the server: this choice, or a contact that
+  // was faster and has taken the paper away already.
+  await option(page, "أ")
+    .click({ timeout: 3000 })
+    .catch(() => {})
   await expect(page.locator("[data-elsewhere]")).toBeVisible()
   await expectHidden(page)
   await tablet.context().close()
@@ -796,7 +893,7 @@ test("a fault of the platform: the clock stands still, and the page says why", a
   await start(page)
   const fault = page.locator("[data-fault]")
   await step(page, 10)
-  await expect(left(page)).toHaveText("59:50")
+  await expectLeft(page, "59:50")
   await expect(fault).toHaveCount(0)
 
   await call(page, "POST", "stub/fault", { open: true })
@@ -804,7 +901,7 @@ test("a fault of the platform: the clock stands still, and the page says why", a
   await expect(fault).toHaveText(
     "عندنا عطل في المنصة، فالوقت متوقّف الآن. لا ينقص من وقتك شيء، ويعود العدّ عندما ينتهي العطل.",
   )
-  await expect(left(page)).toHaveText("59:50")
+  await expectLeft(page, "59:50")
   await check(page, "fault")
   // The student can go on answering.
   await choose(page, "أ")
@@ -813,7 +910,7 @@ test("a fault of the platform: the clock stands still, and the page says why", a
   await contact(page)
   await expect(fault).toHaveCount(0)
   await step(page, 10)
-  await expect(left(page)).toHaveText("59:40")
+  await expectLeft(page, "59:40")
 })
 
 test("too many requests cut nobody off: the paper stays and the choice waits", async ({
@@ -832,7 +929,7 @@ test("too many requests cut nobody off: the paper stays and the choice waits", a
     })
   })
   await option(page, "ب").click()
-  await expect(saving(page)).toHaveText("جارٍ حفظ اختيارك… لم يُحفظ بعد.")
+  await expect(saving(page)).toHaveText("جارٍ الحفظ، لم يُحفظ بعد")
   await page.clock.runFor(12_000)
   await expect.poll(() => refused).toBeGreaterThan(3)
   await expect(question(page)).toBeVisible()
@@ -843,9 +940,9 @@ test("too many requests cut nobody off: the paper stays and the choice waits", a
   await expect(saving(page)).toHaveText("حُفظ اختيارك")
   await submit(page)
   await page.getByRole("link", { name: "افتح النتيجة" }).click()
-  await page.locator("[data-review=q1] summary").click()
+  await page.getByRole("button", { name: /^السؤال 1، / }).click()
   await expect(page.locator("[data-review=q1] [data-changes]")).toHaveText(
-    "اختياراتك بالترتيب: أ، ثم ب",
+    "غيّرت اختيارك: أ، ثم ب.",
   )
 })
 
@@ -857,4 +954,84 @@ test("the exam of a lesson opens from the lesson's end", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "امتحان الدرس الأول" }),
   ).toBeVisible()
+})
+
+test("the last five minutes are said once, with the way to what is blank", async ({
+  page,
+}) => {
+  await signUp(page)
+  await start(page)
+  await choose(page, "أ")
+  const near = page.locator("[data-near]")
+  await expect(near).toHaveCount(0)
+  await server(page, 55 * 60 - 5)
+  // Silent for so long: five of these minutes were made good.
+  await contact(page)
+  await server(page, 5)
+  await contact(page)
+  await server(page, 5 * 60 + 10)
+  await contact(page)
+  await expect(near).toContainText("يُسلَّم الامتحان وحده بآخر ما حُفظ.")
+  await expect(near).toContainText("بقي 8 أسئلة بلا إجابة.")
+  await expect(page.getByRole("status").getByText("باقي 5 دقائق.")).toHaveCount(
+    1,
+  )
+  await check(page, "five-minutes")
+  await near.getByRole("button", { name: "أول سؤال فارغ" }).click()
+  await expect(question(page)).toHaveAttribute("data-question", "q2")
+})
+
+test("the draft beside a question: his own, kept from question to question", async ({
+  page,
+}) => {
+  await signUp(page)
+  await start(page)
+  const sent: string[] = []
+  page.on("request", (request) => sent.push(request.url()))
+  const pad = page.getByRole("img", { name: "مسوّدة السؤال" })
+  if (small(page)) {
+    await expect(pad).toHaveCount(0)
+    await press(page, "مسوّدة السؤال")
+  }
+  const wipe = page.getByRole("button", { name: "امسح المسوّدة" })
+  await expect(wipe).toHaveAttribute("aria-disabled", "true")
+  await pad.scrollIntoViewIfNeeded()
+  const box = await pad.boundingBox()
+  if (!box) throw new Error("no paper")
+  await page.mouse.move(box.x + 40, box.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 140, box.y + 90, { steps: 8 })
+  await page.mouse.up()
+  await expect(wipe).not.toHaveAttribute("aria-disabled", "true")
+  await press(page, "السؤال التالي")
+  if (small(page)) await press(page, "مسوّدة السؤال")
+  await expect(wipe).toHaveAttribute("aria-disabled", "true")
+  await press(page, "السؤال السابق")
+  if (small(page)) await press(page, "مسوّدة السؤال")
+  await expect(wipe).not.toHaveAttribute("aria-disabled", "true")
+  // Nothing of it goes to the server: only the contacts of the open paper.
+  expect(sent.filter((url) => !url.endsWith("/presence"))).toEqual([])
+})
+
+test("one under way stands first in the list, with its time", async ({
+  page,
+}) => {
+  await signUp(page)
+  await start(page)
+  await choose(page, "أ")
+  await page.goto("/exams")
+  const lead = page.locator(".app-lead")
+  await expect(lead).toContainText("امتحان جارٍ، والوقت محسوب")
+  await expect(lead).toContainText("باقي 60 دقيقة")
+  await expect(lead).toContainText("أجبت عن 1 من 9")
+  await expect(page.locator("[data-exam=TEST-UNIT]")).toContainText("جارٍ الآن")
+  await check(page, "list-running")
+  await page.getByRole("link", { name: "أكمل الامتحان" }).click()
+  await expect(question(page)).toBeVisible()
+  await submit(page)
+  await page.goto("/exams")
+  await expect(lead).toContainText("آخر امتحان سلّمته")
+  await page.getByLabel("المادة").selectOption("الرياضيات")
+  await expect(page.locator(".xm-row[data-exam]")).toHaveCount(1)
+  await check(page, "list-done")
 })

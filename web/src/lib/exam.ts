@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query"
 
+import type { SheetStroke } from "@/components/mathlab"
 import {
   ApiError,
   type Attempt,
@@ -135,7 +136,13 @@ export class ExamKeeper {
   /** Only while the connection works: a hidden paper is not even here. */
   attempt?: Attempt
   title = ""
+  subject = ""
+  kind: Attempt["kind"] = "unit"
   countedBySchool = false
+  /** The questions by their ids alone, which also stay while they are hidden. */
+  order: string[] = []
+  /** What the student scribbled beside each question (D132): of this page alone. */
+  readonly drafts = new Map<string, SheetStroke[]>()
   current = 0
   /** «تسليم» was pressed, and no receipt has come yet. */
   submitting = false
@@ -222,6 +229,12 @@ export class ExamKeeper {
     this.changed()
   }
 
+  /** Asked by the student. Says whether the server answered. */
+  async tryNow() {
+    if (this.phase.is === "lost") await this.reopen()
+    return this.phase.is !== "lost"
+  }
+
   private again(ms: number) {
     clearTimeout(this.timer)
     if (this.running)
@@ -245,10 +258,13 @@ export class ExamKeeper {
   }
 
   private take(attempt: Attempt) {
-    this.title = `${attempt.subject} · ${attempt.title}`
+    this.title = attempt.title
+    this.subject = attempt.subject
+    this.kind = attempt.kind
     this.countedBySchool = attempt.counted_by_school
     if (attempt.receipt) return this.handedIn(attempt.receipt)
     this.attempt = attempt
+    this.order = attempt.questions.map(({ id }) => id)
     this.answers = new Map(attempt.answers.map((one) => [one.question_id, one]))
     for (const [question, { sequence }] of this.pending)
       if ((this.answers.get(question)?.sequence ?? 0) >= sequence)
@@ -366,6 +382,19 @@ export class ExamKeeper {
     }
   }
 
+  /**
+   * When the time ends, or undefined while it stands still. An outage moved it
+   * by as much of the allowance as was used since the server was last heard.
+   */
+  get endsAt() {
+    const { clock, left } = this
+    if (!clock || !left || this.fault) return undefined
+    if (this.phase.is === "lost" && left.allowance > 0) return undefined
+    return new Date(
+      Date.parse(clock.ends_at) + clock.allowance_left_ms - left.allowance,
+    )
+  }
+
   /** The clock stands still for a fault of the platform (D130). */
   get fault() {
     return !!this.clock?.stopped_by_fault
@@ -394,6 +423,18 @@ export class ExamKeeper {
       saving: pending ? "saving" : stored?.option_id ? "saved" : "none",
       marked: stored?.marked ?? false,
     }
+  }
+
+  /** How many choices the server confirmed, also while the paper is hidden. */
+  get confirmedCount() {
+    return this.order.filter((id) => this.answers.get(id)?.option_id).length
+  }
+
+  /** The numbers of the questions with a choice that is still on this device. */
+  get waiting() {
+    return this.order.flatMap((id, index) =>
+      this.pending.has(id) ? [index + 1] : [],
+    )
   }
 
   /** How many choices the server has not confirmed. */
@@ -493,6 +534,12 @@ export class ExamKeeper {
       show(known?.marked ?? false)
       this.failed(error)
     }
+  }
+
+  /** Of this page alone: it is not sent anywhere. */
+  draft(question: string, strokes: SheetStroke[]) {
+    this.drafts.set(question, strokes)
+    this.changed()
   }
 
   // --- the end

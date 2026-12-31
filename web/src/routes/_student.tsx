@@ -12,6 +12,7 @@ import { lazy, Suspense, useEffect } from "react"
 
 import { AppFrame } from "@/components/app/frame"
 import { AuthScreen } from "@/components/auth-screen"
+import { useExamPlace } from "@/components/exam/place"
 import { TabBar, TopNavigation } from "@/components/navigation"
 import { Sheet, Sky } from "@/components/screen"
 import { Button } from "@/components/ui/button"
@@ -82,6 +83,7 @@ function StudentShell() {
   const subjects = useMatches({
     select: (all) => all.some(({ routeId }) => SUBJECTS.includes(routeId)),
   })
+  const exam = useExamPlace()
   const logoutMutation = useMutation({
     mutationFn: logout,
     onSuccess: () => forgetStudent(queryClient),
@@ -108,11 +110,12 @@ function StudentShell() {
     logoutMutation.isError &&
     `ما زلت داخل حسابك. ${apiErrorMessage(logoutMutation.error)}`
 
-  if (page || index || place || subjects)
+  if (page || index || place || subjects || exam)
     return (
       <AppFrame
         name={me.name}
-        current={place ?? "/subjects"}
+        current={exam ? "/progress" : (place ?? "/subjects")}
+        assistant={!exam?.start}
         menu={
           <>
             {ACCOUNT.map(({ to, label }) => (

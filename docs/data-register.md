@@ -463,7 +463,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | What a student reads of an exam before starting it (D131). |
+| Purpose | What a student reads of an exam before starting it, with the lessons it covers (D131). |
 | Kind of purpose | learning and assessment (تعلّم وتقييم) |
 | Owner | s09_exams |
 | Readers | Students whose plan opens exams, and anyone signed in for the trial lesson's exam. |

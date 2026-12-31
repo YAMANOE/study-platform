@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
+import { expectPlayer } from "./explain"
 
 import { drawn, layer } from "./leaf"
 import { makeAccount, subscribe } from "./student"
@@ -78,7 +79,7 @@ test("a question without a video shows its table as a table, a wide one in its o
   page,
 }) => {
   await openAs(page, "/book/TEST_H11/3?video=q1")
-  const shown = page.locator("dialog [data-statement]")
+  const shown = page.locator("dialog [data-question]")
   const table = shown.getByRole("table")
   await expect(table).toBeVisible()
   await expect(table).toHaveCSS("direction", "rtl")
@@ -96,23 +97,21 @@ test("options that are drawings show them, beside their letters", async ({
   page,
 }) => {
   await openAs(page, "/book/TEST_H11/3?video=q2")
-  const options = page.locator("dialog [data-options] > li")
-  await expect(options).toHaveCount(2)
-  for (const [index, letter] of ["a", "b"].entries()) {
-    await expect(options.nth(index)).toHaveText(letter)
-    await expect(options.nth(index).getByRole("img")).toBeVisible()
+  const options = page.locator("dialog [data-choice]")
+  for (const face of ["video", "mathlab"]) {
+    await page.goto(`/book/TEST_H11/3?${face}=q2`)
+    await expect(options).toHaveText(["a", "b"])
+    for (const index of [0, 1])
+      await expect(options.nth(index).locator("img")).toBeVisible()
   }
-  await page.goto("/book/TEST_H11/3?mathlab=q2")
-  await expect(page.locator("[data-figures] img")).toHaveCount(2)
 })
 
 test("the board shows the table and the figure a step points at", async ({
   page,
 }) => {
   await openAs(page, "/book/TEST_H11/3?video=ex1")
-  const slider = page.getByRole("slider")
-  await slider.focus()
-  await page.keyboard.press("End")
+  await page.getByRole("button", { name: "شغّل الشرح" }).click()
+  await expectPlayer(page, "done", 40_000)
   const step = (index: number) => page.locator(`[data-step="${index}"]`)
   await expect(step(1).getByRole("table")).toHaveCSS("direction", "ltr")
   await expect(step(1).getByRole("cell")).toHaveText([/7/, /8/])

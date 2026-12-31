@@ -125,7 +125,7 @@ The list, the last one put away first:
 - It carries no strokes, because every sheet can be 2 MiB. An empty list when there are none.
 - `saved_at` is the last save of that work, `archived_at` the last time it was put away, `restored_at` the last time it was brought back, or null.
 - A restored sheet stays in the list. While `restored_at` is not earlier than `archived_at` the student is going on from it. Work put away again unchanged is the same entry with a new `archived_at`; changed work is an entry of its own.
-- The web offers the last one put away that the student is not going on from, «ارجع لحلّي السابق». When there are more, «كل أوراقي السابقة» lists them all by day and time of their last save, and any of them can be opened. Those saved within the same minute are numbered too, «(1)» for the oldest.
+- The web lists the ones put away that the student is not going on from under «ورقتك السابقة», by day and time of their last save, and any of them can be opened. Those saved within the same minute are numbered too, «(1)» for the oldest.
 - No limit on how many are kept.
 
 Events: `SheetCleared` and `SheetRestored`, with the sheet's id and its new revision.
