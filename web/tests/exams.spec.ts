@@ -6,7 +6,7 @@ import {
   type Page,
   test,
 } from "@playwright/test"
-
+import { smallTargets } from "./keys"
 import { call, consent, makeAccount, subscribe } from "./student"
 
 // The done-test of build step 5 in the browser: D122, D130, D133 and D160.
@@ -146,13 +146,6 @@ async function check(page: Page, name: string) {
     const root = document.documentElement
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
     if (document.querySelectorAll("h1").length !== 1) found.push("not one h1")
-    for (const node of document.querySelectorAll("a, button, input, summary")) {
-      // On the page itself the sizes are those the design measured (D257).
-      if (node.closest("[data-leaf=wide], [data-leaf=whole]")) continue
-      const { width, height } = node.getBoundingClientRect()
-      if (width > 0 && (height < 44 || width < 44))
-        found.push(`small target ${width}x${height}: ${node.outerHTML}`)
-    }
     for (const node of document.querySelectorAll("body *"))
       if (
         !node.closest(".katex, [data-watermark]") &&
@@ -170,6 +163,13 @@ async function check(page: Page, name: string) {
       found.push("more than one primary button")
     return found
   })
+  problems.push(
+    ...(await smallTargets(
+      page,
+      "a, button, input, summary",
+      "[data-leaf=wide], [data-leaf=whole]",
+    )),
+  )
   expect(problems).toEqual([])
   if (!REAL)
     await page.screenshot({

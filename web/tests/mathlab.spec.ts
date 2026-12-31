@@ -4,6 +4,7 @@ import { type CDPSession, expect, type Page, test } from "@playwright/test"
 import type { SheetDraft } from "../src/components/mathlab"
 
 import { leave } from "./explain"
+import { smallTargets } from "./keys"
 import { makeAccount } from "./student"
 
 // The sheet on its own page, /dev/mathlab. That page is not in the production
@@ -161,14 +162,11 @@ async function checkScreen(page: Page, name: string) {
     const found: string[] = []
     const root = document.documentElement
     if (root.scrollWidth > root.clientWidth) found.push("scrolls sideways")
-    for (const node of document.querySelectorAll("button")) {
-      const { width, height } = node.getBoundingClientRect()
-      if (width < 44 || height < 44)
-        found.push(`small target ${width}x${height}: ${node.outerHTML}`)
+    for (const node of document.querySelectorAll("button"))
       if (!node.textContent?.trim() && !node.ariaLabel) found.push("no name")
-    }
     return found
   })
+  problems.push(...(await smallTargets(page, "button")))
   expect(problems).toEqual([])
   await page.screenshot({
     path: `.screenshots/mathlab-${name}-${test.info().project.name}.png`,
