@@ -250,6 +250,7 @@ async def test_help_and_exams_of_a_lesson_stand_under_it(
         "hints": 1,
         "solutions": 1,
     }
+    assert lesson["ideas"] == [one["idea"] for one in subject["ideas"]]
     listed = (await get(plus, "mistakes", book=BOOK, first_page=10)).json()
     assert len(listed["mistakes"]) == 2
     assert listed["mistakes"][0]["lesson"]["unit_name"] == "وحدة"

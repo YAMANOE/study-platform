@@ -84,7 +84,7 @@ test("sign up, move around, log out", async ({ page }, info) => {
   await expect(page.getByText(username)).toHaveCount(0)
   await checkScreen(page, "plan-empty")
 
-  const nav = page.getByRole("navigation")
+  const nav = page.getByRole("navigation", { name: "التنقّل" })
   await expect(nav.getByRole("link")).toHaveText(["خطتي", "موادي", "تقدّمي"])
   const box = await nav.boundingBox()
   if (info.project.name === "phone") expect(box?.y).toBeGreaterThan(700)
