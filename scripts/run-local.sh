@@ -337,6 +337,8 @@ start() {
     load_books
   fi
   welcome
+  say "" "LOG IN with a ready student (development only):"
+  demo || true
 }
 
 welcome() {
@@ -380,6 +382,15 @@ need_running() {
 
 last_code() {
   in_db 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F " " -c "select code, destination, extract(epoch from now() - created_at)::int / 60 from s01_identity.development_message order by id desc limit 1"'
+}
+
+# Ready students to log in with: made through the real sign-up, consent and plan functions, in development only.
+demo() {
+  need_running
+  need_development
+  dc exec -T -e LOG_LEVEL=ERROR api python -m scripts.demo_students ||
+    die "PROBLEM: the demo students were not made. The reason is in the line above." \
+      "Send it to Claude, or create an account from the site:  ${SITE}/signup"
 }
 
 code() {
@@ -466,6 +477,7 @@ usage() {
   say "الأوامر:" \
     "  bash scripts/run-local.sh                      تشغيل المنصة" \
     "  bash scripts/run-local.sh --data FOLDER        تشغيل، ومجلد الكتب في مكان آخر" \
+    "  bash scripts/run-local.sh demo                 ready students to log in with (username and password are printed)" \
     "  bash scripts/run-local.sh code                 آخر رمز لإنشاء الحساب" \
     "  bash scripts/run-local.sh plan USERNAME        فتح كل الصفحات لحساب" \
     "  bash scripts/run-local.sh status               ما الذي يعمل الآن" \
@@ -512,7 +524,7 @@ case "${COMMAND}" in
     plan "${1:-}" "${2:-}"
     ;;
   logs) logs "$@" ;;
-  code | status | stop | usage)
+  code | demo | status | stop | usage)
     set_addresses
     "${COMMAND}"
     ;;
