@@ -59,7 +59,8 @@ async def test_a_plan_follows_the_books_and_the_hours_the_student_gave(plus: Pla
     assert max(Counter(one["day"] for one in preview["sessions"]).values()) == 2
     assert {one["reason"] for one in preview["sessions"]} == {"next_in_book"}
     sums, tales = preview["subjects"]
-    assert (sums["lessons_finished"], sums["lessons_after"], sums["finished_on"]) == (5, 0, "2027-01-02")
+    # A lesson and its page of the workbook are one lesson.
+    assert (sums["lessons_finished"], sums["lessons_after"], sums["finished_on"]) == (3, 0, "2027-01-02")
     assert (tales["lessons_finished"], tales["finished_on"], tales["exam_on"]) == (2, TOMORROW, None)
 
 
@@ -77,7 +78,7 @@ async def test_less_time_a_day_shows_what_it_costs(plus: Planner):
     # Wednesday and Thursday twice, one session a day: four sessions, and the rest is said.
     assert [one["day"] for one in hour["sessions"]] == [TOMORROW, "2026-12-31", "2027-01-06", "2027-01-07"]
     sums, tales = hour["subjects"]
-    assert (sums["lessons_finished"], sums["lessons_after"]) == (1, 4)
+    assert (sums["lessons_finished"], sums["lessons_after"]) == (0, 3)
     assert (tales["lessons_finished"], tales["lessons_after"]) == (2, 0)
     assert sums["finished_on"] > "2027-01-09"
     nothing = await plus.preview(free=[])
@@ -95,7 +96,7 @@ async def test_an_exam_comes_first_and_what_will_not_be_ready_is_said(plus: Plan
     ]
     assert preview["subjects"][1] | {"lessons_after_exam": 0, "exam_on": "2026-12-31"} == preview["subjects"][1]
     soon = await plus.preview(exams=[{"subject": "جمع", "day": TOMORROW}])
-    assert soon["subjects"][0]["lessons_after_exam"] == 4
+    assert soon["subjects"][0]["lessons_after_exam"] == 3
 
 
 async def test_the_student_chooses_the_subjects_and_where_each_begins(plus: Planner):

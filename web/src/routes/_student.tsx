@@ -184,9 +184,13 @@ function StudentShell() {
 /** The tab of a screen of «خطتي» or «تقدّمي», both in the calm frame. */
 function calmPlace(route = "") {
   if (route.startsWith("/_student/progress")) return "/progress"
-  return ["/_student/", "/_student/week", "/_student/left/$bookId"].includes(
-    route,
-  )
+  return [
+    "/_student/",
+    "/_student/week",
+    "/_student/left/$bookId",
+    "/_student/task/$taskId",
+    "/_student/arrange",
+  ].includes(route)
     ? "/"
     : undefined
 }

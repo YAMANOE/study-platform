@@ -25,15 +25,16 @@ def upgrade() -> None:
         "plan_round",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("student_id", sa.Uuid(), nullable=False),
+        sa.Column("number", sa.Integer(), nullable=False),
         sa.Column("first_day", sa.Date(), nullable=False),
         sa.Column("last_day", sa.Date(), nullable=False),
         sa.Column("applied_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("undone_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_plan_round")),
+        sa.UniqueConstraint("student_id", "number", name=op.f("uq_plan_round_student_id")),
         schema="s11_progress",
     )
-    op.create_index("ix_plan_round_student_id", "plan_round", ["student_id", "applied_at"], unique=False, schema="s11_progress")
     op.create_table(
         "plan_setting",
         sa.Column("student_id", sa.Uuid(), nullable=False),
@@ -93,5 +94,4 @@ def downgrade() -> None:
     op.drop_index("ix_plan_task_student_day", table_name="plan_task", schema="s11_progress")
     op.drop_table("plan_task", schema="s11_progress")
     op.drop_table("plan_setting", schema="s11_progress")
-    op.drop_index("ix_plan_round_student_id", table_name="plan_round", schema="s11_progress")
     op.drop_table("plan_round", schema="s11_progress")

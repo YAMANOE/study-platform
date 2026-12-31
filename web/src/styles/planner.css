@@ -1,0 +1,673 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * The plan itself: the hours, its tasks, moving them, and making a plan. Inside
+ * the calm frame of app-system.css and with its tokens only, after the approved
+ * boards J40 to J42. The rest of «خطتي» is in plan.css.
+ */
+@layer components {
+  /* the hours: 64 px each, and above them the tasks without one */
+  .pl-grid {
+    position: relative;
+    height: calc(var(--above) + var(--hours) * 64px + 24px);
+  }
+  .pl-hour {
+    position: absolute;
+    inset-inline: 0;
+    height: 0;
+    border-top: 1px solid var(--line);
+    & > * {
+      position: absolute;
+      right: 0;
+      top: 4px;
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+  .pl-hour-none {
+    top: 0;
+    border: 0;
+  }
+  .pl-now {
+    position: absolute;
+    z-index: 3;
+    inset-inline: 0;
+    height: 0;
+    pointer-events: none;
+    & > i {
+      position: absolute;
+      right: 56px;
+      left: 0;
+      height: 1px;
+      background: #c50220;
+    }
+    & > time {
+      position: absolute;
+      right: 0;
+      top: -10px;
+      background: #ffffff;
+      color: #c50220;
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 700;
+    }
+  }
+
+  /* a task: a block of its subject, as high as it is long */
+  .pl-block {
+    position: absolute;
+    z-index: 2;
+    top: var(--y);
+    height: var(--h);
+    min-width: 0;
+    padding: 2px 8px;
+    overflow: hidden;
+    border-inline-start: 4px solid var(--subject-edge);
+    border-radius: 8px;
+    background: var(--subject-tint);
+    color: var(--subject-text);
+    line-height: 20px;
+    text-align: start;
+    & > b {
+      font-weight: 600;
+    }
+    & .app-icon {
+      display: inline-block;
+      vertical-align: -3px;
+    }
+    &:is(a, button):hover {
+      outline: 1px solid var(--subject-edge);
+    }
+    &[aria-pressed="true"],
+    &.pl-block-now,
+    &.pl-asked {
+      outline: 2px solid var(--blue);
+    }
+    &:focus-visible {
+      z-index: 4;
+    }
+  }
+  .pl-block-over {
+    border: 1px solid var(--line);
+    border-inline-start: 4px solid var(--subject-edge);
+    background: #ffffff;
+    color: var(--soft);
+    & .app-icon {
+      color: #26795f;
+    }
+  }
+  .pl-block-missed > :nth-child(2) {
+    color: #8a5700;
+  }
+  .pl-block-plain {
+    --subject-edge: #83838f;
+    --subject-tint: var(--sky);
+    --subject-text: var(--ink);
+  }
+  .pl-cut {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pl-block-end {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .pl-block-name {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pl-block-day {
+    right: 56px;
+    left: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    gap: 0 8px;
+  }
+
+  /* seven days of it */
+  .pl-grid-week {
+    --column: calc((100% - 56px) / 7);
+    & .pl-now > i {
+      right: calc(56px + var(--now) * var(--column));
+      left: auto;
+      width: var(--column);
+    }
+  }
+  .pl-column {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: calc(56px + var(--d) * var(--column));
+    width: 1px;
+    background: var(--line);
+  }
+  .pl-block-week {
+    right: calc(56px + var(--d) * var(--column) + 2px);
+    display: flex;
+    flex-direction: column;
+    width: calc(var(--column) - 4px);
+    padding-inline: 4px;
+    font-size: 14px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    &[data-state="planned"],
+    &[data-state="started"],
+    &[data-state="missed"] {
+      cursor: grab;
+    }
+    & > * {
+      flex: none;
+      width: 100%;
+    }
+    & .app-icon {
+      margin-inline-end: 4px;
+    }
+  }
+  /* in the hand it floats. The dashed place says where it will land */
+  .pl-held {
+    z-index: 9;
+    box-shadow: var(--lift);
+    opacity: 0.95;
+    cursor: grabbing;
+  }
+  .pl-slot {
+    position: absolute;
+    z-index: 5;
+    right: calc(56px + var(--d) * var(--column) + 2px);
+    top: var(--y);
+    width: calc(var(--column) - 4px);
+    height: var(--h);
+    border: 2px dashed var(--blue);
+    border-radius: 8px;
+    pointer-events: none;
+    & > b {
+      position: absolute;
+      right: 0;
+      bottom: 100%;
+      margin-bottom: 4px;
+      padding-inline: 8px;
+      border-radius: 8px;
+      background: var(--blue);
+      color: #ffffff;
+      font-size: 14px;
+      line-height: 20px;
+      white-space: nowrap;
+    }
+    &:not([data-slot="free"]) {
+      border-color: #8a5700;
+      background: #fff1d0;
+      & > b {
+        background: #8a5700;
+      }
+    }
+  }
+
+  /* the lists beside it */
+  .pl-lists {
+    margin-top: 12px;
+    padding-top: 12px;
+    & .pl-line {
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  }
+  .pl-list-head {
+    line-height: 48px;
+    font-weight: 600;
+  }
+  .pl-fold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    & > h2 {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  .pl-waiting {
+    margin-top: 24px;
+  }
+  .pl-exams {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-block: 12px;
+    font-weight: 600;
+    & > .app-icon {
+      color: var(--link);
+    }
+  }
+  .pl-nothing {
+    padding-block: 12px;
+  }
+  .pl-reason {
+    margin-top: 12px;
+    & > h2 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+  }
+  .pl-actions {
+    margin-top: 12px;
+    padding-top: 12px;
+    & [aria-pressed="true"] .app-icon {
+      fill: var(--link);
+    }
+  }
+
+  /* the week of a phone, and the plan before it is one: a list of the same blocks */
+  .pl-agenda {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    & .pl-fold:not(:first-child) {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+  }
+  .pl-agenda-day {
+    margin-top: 12px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .pl-block-row {
+    position: relative;
+    top: 0;
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 8px;
+    width: 100%;
+    height: 48px;
+    & > .pl-block-end {
+      font-size: 14px;
+    }
+  }
+
+  /* another time: a day, an hour, what it does, and the yes */
+  .pl-mover {
+    display: grid;
+    gap: 12px;
+    padding-block: 4px 16px;
+  }
+  .pl-days {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    gap: 4px;
+    & > .app-choice {
+      min-width: 0;
+      height: 48px;
+      padding-inline: 4px;
+      white-space: nowrap;
+    }
+  }
+  .pl-stepper {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    align-items: center;
+    text-align: center;
+    & > :is(output, select) {
+      height: 48px;
+      border-radius: 8px;
+      background: transparent;
+      font-size: 20px;
+      line-height: 48px;
+      font-weight: 600;
+      text-align: center;
+      text-align-last: center;
+    }
+    & > select {
+      appearance: none;
+      cursor: pointer;
+      &:hover {
+        background: var(--sky);
+      }
+    }
+    & > [aria-disabled="true"] {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+  .pl-keys {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  /* what floats: a question, and a word with its way back */
+  .pl-answer,
+  .pl-told {
+    position: fixed;
+    left: 50%;
+    z-index: 8;
+    transform: translateX(-50%);
+    border-radius: 16px;
+  }
+  .pl-answer {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    display: grid;
+    gap: 12px;
+    width: min(560px, calc(100% - 64px));
+    max-height: calc(100dvh - 32px);
+    padding: 16px;
+    overflow-y: auto;
+    background: #ffffff;
+    box-shadow: var(--lift);
+    animation: pl-up 240ms var(--ease);
+    & > .pl-go {
+      justify-self: start;
+    }
+    .app-root &:focus-visible {
+      outline: none;
+    }
+  }
+  /* the assistant leaves while a question waits */
+  .app-root:has(.pl-answer) .app-helper {
+    visibility: hidden;
+  }
+  .pl-told {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: max-content;
+    max-width: calc(100% - 32px);
+    min-height: 48px;
+    padding: 4px 16px;
+    background: var(--ink);
+    color: #ffffff;
+    &[data-told="false"] {
+      min-height: 0;
+      padding: 0;
+    }
+    & > button {
+      min-width: 48px;
+      min-height: 48px;
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      &:focus-visible {
+        outline-color: #ffffff;
+      }
+    }
+  }
+
+  /* a task by hand: at the side of a wide screen, at the foot of a phone */
+  .pl-form {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(432px, 100%);
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 16px 0 0 16px;
+    background: #ffffff;
+    color: var(--ink);
+    box-shadow: var(--lift);
+    &::backdrop {
+      background: rgb(31 30 36 / 0.32);
+    }
+    & :focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    & h2:focus {
+      outline: none;
+    }
+    & > form {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    & header {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 32px 8px;
+      & > .app-square {
+        margin-inline-end: -12px;
+      }
+    }
+    & footer {
+      display: grid;
+      flex: none;
+      gap: 8px;
+      padding: 12px 32px calc(16px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      & > .app-key {
+        width: 100%;
+      }
+    }
+  }
+  .pl-fields {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 16px;
+    min-height: 0;
+    padding: 8px 32px 16px;
+    overflow-y: auto;
+  }
+  .pl-field {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  /* «أنشئ خطتي» */
+  .pl-setup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .pl-setup-part {
+    & > .app-soft {
+      margin-top: 4px;
+    }
+    & > :is(ul, div) {
+      margin-top: 12px;
+    }
+    & .pl-plus {
+      margin-inline-start: 8px;
+    }
+    &:not(:first-child) {
+      padding-top: 32px;
+      border-top: 1px solid var(--line);
+    }
+  }
+  .pl-rows > li {
+    display: grid;
+    gap: 8px 16px;
+    align-items: center;
+    padding-block: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .pl-row-day {
+    grid-template-columns: 80px minmax(0, 1fr);
+    & > :first-child {
+      align-self: start;
+      line-height: 48px;
+    }
+    & > :last-child {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 24px;
+    }
+  }
+  .pl-row-hours {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .pl-between {
+    display: grid;
+    grid-template-columns: minmax(88px, 104px) auto minmax(88px, 104px);
+    align-items: center;
+    gap: 8px;
+  }
+  .pl-row-subject {
+    grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  }
+  .pl-check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    cursor: pointer;
+    & > input {
+      width: 24px;
+      height: 24px;
+      accent-color: var(--blue);
+    }
+  }
+  .pl-row-kept {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .pl-row-exam {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px;
+  }
+  .pl-input {
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    padding-inline: 12px;
+    border: 1px solid #83838f;
+    border-radius: 8px;
+    background: #ffffff;
+  }
+  .pl-two-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 32px;
+  }
+  .pl-outlook {
+    display: grid;
+    gap: 16px;
+  }
+  .pl-weigh {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    & button {
+      display: grid;
+      align-content: start;
+      gap: 4px;
+      width: 100%;
+      height: 100%;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      text-align: start;
+      transition: background-color var(--fast);
+      &:hover {
+        background: var(--sky);
+      }
+      &[aria-pressed="true"] {
+        padding: 11px;
+        border: 2px solid var(--blue);
+        background: var(--tint);
+      }
+    }
+    & b {
+      font-weight: 600;
+    }
+  }
+
+  @media (min-width: 861px) and (max-width: 1100px) {
+    .app-canvas:has(> .pl-wide) {
+      overflow-x: auto;
+    }
+    .pl-wide {
+      min-width: 784px;
+    }
+  }
+  @media (max-width: 860px) {
+    /* the panel gives its parts to the sheet, so that the last one goes under the hours */
+    .app-panel:has(> .pl-after) {
+      display: contents;
+    }
+    .pl-after {
+      order: 3;
+    }
+    .pl-answer {
+      bottom: calc(72px + env(safe-area-inset-bottom));
+      width: calc(100% - 32px);
+      max-height: calc(100dvh - 88px);
+    }
+    .pl-told {
+      bottom: calc(136px + env(safe-area-inset-bottom));
+    }
+    .app-sheet:has(.pl-answer) {
+      padding-bottom: 440px;
+    }
+    .pl-form {
+      inset: auto 0 0;
+      width: 100%;
+      height: auto;
+      max-height: 92dvh;
+      border-radius: 16px 16px 0 0;
+      &[open] {
+        display: flex;
+      }
+      & > form {
+        flex: 1;
+        min-width: 0;
+        height: auto;
+      }
+      & header {
+        padding-inline: 16px;
+      }
+      & footer {
+        padding-inline: 16px;
+      }
+    }
+    .pl-fields {
+      padding-inline: 16px;
+    }
+    .pl-row-day {
+      grid-template-columns: 72px minmax(0, 1fr);
+      gap: 4px;
+    }
+    .pl-between {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      flex: 1;
+    }
+    .pl-row-hours {
+      width: 100%;
+    }
+    .pl-row-subject,
+    .pl-row-kept,
+    .pl-two-fields,
+    .pl-weigh {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+@keyframes pl-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}

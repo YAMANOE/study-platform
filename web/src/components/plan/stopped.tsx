@@ -28,7 +28,11 @@ export const placeLink = ({ book_id, page, activity_id, view }: StoredPlace) =>
   }) as const
 
 /** The printed name of what was open: «مثال 3», «السؤال 14». */
-export function usePlaceName({ book_id, page, activity_id }: StoredPlace) {
+export function usePlaceName({
+  book_id,
+  page,
+  activity_id,
+}: Pick<StoredPlace, "book_id" | "page" | "activity_id">) {
   const { data } = useQuery({
     ...bookPageQuery(book_id, page),
     enabled: activity_id !== null,

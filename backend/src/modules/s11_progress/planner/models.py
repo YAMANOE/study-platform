@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, SmallInteger, String, Uuid
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, SmallInteger, String, UniqueConstraint, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,10 +28,12 @@ class PlanRound(Base):
     """One time the student applied a plan of the planner. Kept so that all of it can be taken back at once (D143)."""
 
     __tablename__ = "plan_round"
-    __table_args__ = (Index("ix_plan_round_student_id", "student_id", "applied_at"), {"schema": SCHEMA})
+    __table_args__ = (UniqueConstraint("student_id", "number"), {"schema": SCHEMA})
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     student_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    number: Mapped[int]
+    """1 for the student's first plan. The last one is the only one that can be taken back."""
     first_day: Mapped[date] = mapped_column(Date)
     last_day: Mapped[date] = mapped_column(Date)
     applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

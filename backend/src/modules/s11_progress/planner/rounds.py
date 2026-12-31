@@ -4,11 +4,11 @@ import hashlib
 import json
 import uuid
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 
 from pydantic import BaseModel
-from sqlalchemy import insert, or_, select
+from sqlalchemy import func, insert, or_, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -305,6 +305,7 @@ async def _lines(
         named = (choice.book_id, choice.first_page) if choice and choice.book_id and choice.first_page else None
         begin = _begins_at(one, named, stopped, behind)
         sessions: list[Session] = []
+        before: tuple[str | None, str | None] | None = None
         pages_of = {book.id: await list_pages(db, book.id) for book in {book.id: book for book, _ in one.lessons}.values()}
         for book, lesson in one.lessons[begin:] if begin is not None else []:
             if (book.id, lesson.first_page) in behind:
@@ -317,10 +318,14 @@ async def _lines(
                 if lesson.first_page <= page.page <= lesson.last_page and page.page not in covered
             ]
             spans = share(pages, MINUTES_OF_A_PAGE[book.kind], settings.session_minutes)
+            if sessions and spans and _number(lesson) == before:
+                # The workbook's part belongs to the lesson, which is not over before it.
+                sessions[-1] = replace(sessions[-1], ends_lesson=False)
             sessions += [
                 Session(book.id, lesson.first_page, first, last, ends_lesson=index == len(spans) - 1)
                 for index, (first, last) in enumerate(spans)
             ]
+            before = _number(lesson)
         exams = tuple(sorted(exam.day for exam in settings.exams if exam.subject == one.subject))
         lines.append(Line(one.subject, sessions, exams))
 
@@ -429,8 +434,14 @@ async def apply(
         if not seen.sessions:
             raise EmptyPlanError
         settings_version = await _write_settings(db, student_id, asked, moment)
+        rounds_before = await db.scalar(select(func.max(PlanRound.number)).where(PlanRound.student_id == student_id))
         this = PlanRound(
-            id=uuid.uuid4(), student_id=student_id, first_day=seen.first_day, last_day=seen.last_day, applied_at=moment
+            id=uuid.uuid4(),
+            student_id=student_id,
+            number=(rounds_before or 0) + 1,
+            first_day=seen.first_day,
+            last_day=seen.last_day,
+            applied_at=moment,
         )
         db.add(this)
         await db.flush()

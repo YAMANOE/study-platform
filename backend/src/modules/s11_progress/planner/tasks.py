@@ -261,7 +261,7 @@ async def last_round(db: AsyncSession, student_id: uuid.UUID) -> uuid.UUID | Non
     newest = await db.scalar(
         select(PlanRound)
         .where(PlanRound.student_id == student_id)
-        .order_by(PlanRound.applied_at.desc(), PlanRound.id)
+        .order_by(PlanRound.number.desc())
         .limit(1)
         .execution_options(populate_existing=True)
     )
