@@ -1,0 +1,126 @@
+"""A book cut into the pieces the assistant reads and cites, each with the page and the element it came from."""
+
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from ..s05_library.material import MaterialBook, MaterialPage
+from . import scripture
+
+MAX_PASSAGE = 1_400
+"""Characters. A longer element is cut at a sentence or a line."""
+
+
+@dataclass(frozen=True)
+class Passage:
+    book_id: str
+    page: int
+    printed_page_number: str | None
+    page_version: int
+    element_id: str
+    kind: str
+    """``text``, ``law``, ``example``, ``question``, ``figure`` or ``table``."""
+    heading: str | None
+    lesson_name: str | None
+    text: str
+    """Safe to send: a verse's or a hadith's words are taken out and their place is marked."""
+    has_scripture: bool
+    unsettled: bool
+    """The reader could not settle something in it."""
+
+
+KINDS = {
+    "paragraph": "text",
+    "equation": "text",
+    "definition_law": "law",
+    "example": "example",
+    "question": "question",
+    "practice": "question",
+    "figure": "figure",
+    "table": "table",
+}
+
+
+def passages_of(book: MaterialBook) -> list[Passage]:
+    """Everything from the first unit on. What stands before it speaks of the book and not of the subject."""
+    begins = next((at for at, page in enumerate(book.pages) if page.in_a_part), 0)
+
+    return [passage for page in book.pages[begins:] for passage in _of_page(book.id, page)]
+
+
+def _of_page(book_id: str, page: MaterialPage) -> Iterator[Passage]:
+    children: dict[str | None, list[Mapping[str, Any]]] = {}
+    for element in page.elements:
+        children.setdefault(element.get("parent_id"), []).append(element)
+    loaded = {element["id"] for element in page.elements}
+    heading: str | None = None
+    if any(element["type"] == "heading" and "المحتويات" in (element.get("text") or "") for element in page.elements):
+        return  # A list of titles answers nothing.
+
+    for element in page.elements:
+        kind = element["type"]
+        if kind == "heading":
+            heading = element.get("text") or heading
+            continue
+        # A part is read with what it belongs to, unless that is on the page before.
+        if element.get("parent_id") in loaded and kind != "question":
+            continue
+        if kind not in KINDS and kind != "solution_step":
+            continue
+        text = "\n".join(_lines(element, children)).strip()
+        if not text:
+            continue
+        safe, held = scripture.withhold(text)
+        for piece in _cut(safe):
+            yield Passage(
+                book_id=book_id,
+                page=page.page,
+                printed_page_number=page.printed_page_number,
+                page_version=page.version,
+                element_id=element["id"],
+                kind=KINDS.get(kind, "example"),
+                heading=heading,
+                lesson_name=page.lesson_name,
+                text=piece,
+                has_scripture=held,
+                unsettled=element.get("unresolved") is not None,
+            )
+
+
+def _lines(element: Mapping[str, Any], children: Mapping[str | None, list[Mapping[str, Any]]]) -> Iterator[str]:
+    """The element's words and its parts'. A question's branches are passages of their own."""
+    label = element.get("printed_label") or element.get("number")
+    text = element.get("text") or ""
+    if text and label and not text.startswith(str(label)):
+        text = f"{label}: {text}"
+    if element["type"] == "figure":
+        text = " ".join(part for part in (element.get("title"), text, *(element.get("visible_relations") or [])) if part)
+    if element["type"] == "table":
+        text = _table(element)
+    if text:
+        yield text
+    if element.get("reason"):
+        yield f"({element['reason']})"
+    for child in children.get(element["id"], ()):
+        if child["type"] == "question" and element["type"] != "example":
+            continue
+        yield from _lines(child, children)
+    if element.get("result"):
+        yield f"الناتج: {element['result']}"
+
+
+def _table(element: Mapping[str, Any]) -> str:
+    rows: dict[int, list[str]] = {}
+    for cell in sorted(element.get("cells") or [], key=lambda cell: (cell["row"], cell["column"])):
+        rows.setdefault(cell["row"], []).append(cell.get("text") or "")
+
+    return "\n".join(" | ".join(row) for row in rows.values())
+
+
+def _cut(text: str) -> Iterator[str]:
+    while len(text) > MAX_PASSAGE:
+        at = max(text.rfind(mark, 0, MAX_PASSAGE) for mark in ("\n", ". ", "؛ ", "، "))
+        at = at if at > MAX_PASSAGE // 2 else MAX_PASSAGE
+        yield text[:at].strip()
+        text = text[at:].strip()
+    yield text
