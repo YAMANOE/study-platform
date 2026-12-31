@@ -57,7 +57,6 @@ class GeneratedRecord(_Read):
     model: int | None = None
     parallels: list[PatternId] | PatternId | None = None
     level_analogue: PatternId | None = None
-    placed_after: PatternId | None = None
     book: str
     book_page: str
     difficulty: Label
@@ -88,10 +87,11 @@ class GeneratedRecord(_Read):
 
     @property
     def pattern_ids(self) -> list[str]:
-        """The place it follows, or for an addition the one it stands after."""
+        """The places it follows, and for a mixed paper the like one in the lessons. An addition for a skill the bank lacks
+        follows none."""
         named = self.parallels if isinstance(self.parallels, list) else [self.parallels]
 
-        return list(dict.fromkeys(one for one in (*named, self.level_analogue, self.placed_after) if one))
+        return list(dict.fromkeys(one for one in (*named, self.level_analogue) if one))
 
     @property
     def elements(self) -> list[str]:

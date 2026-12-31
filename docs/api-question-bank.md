@@ -88,10 +88,10 @@ A signed-in student. Writes need `X-CSRF-Token`, `Idempotency-Key` and the activ
 
 - `solution`, once opened: `{"label": "حلّ المنصة", "answer": "c", "steps": ["…"], "why_wrong": [{"option": "a", "text": "…"}], "pages": [10, 11]}`. Show the reason of `last_option` first and the others when asked (D99).
 - Until then nothing says which option is right. A wrong answer can be tried again. A right one, or opening the solution, finishes the attempt.
-- `next` gives back the question left open in the lesson. `"skip": true` goes past it; it comes back later. Then come new questions in the teacher's order, the deeper additions, the mixed papers, and last those met and not solved. One solved in the last 30 days does not come. `question: null` means that is all for now.
+- `next` gives back the question left open in the lesson. `"skip": true` goes past it; it comes back later. Then come new questions in the teacher's order, the deeper additions, the mixed papers, and last those met and not solved. One solved in the last 30 days does not come. `question: null` means that is all for now; `tried` can then stay under `questions`, because a question another gave away is never given.
 - `seen_before`: the student had it before. Show it as a review, never as new (D75).
 - A question whose answer one the student met gives away is not given to them, and neither is one that gives away a question still ahead.
-- `similar` gives a question on the same place of the reference bank, else on the same skill, from this lesson or an earlier one. The first question stays open.
+- `similar` gives a question on the same place of the reference bank, else on the same skill, from this lesson or an earlier one. The first question stays open. Most questions have none like them yet, so expect `no_similar_question` and offer `next`.
 - `figure`: `{"svg", "description"}` as in an exam. `description` is null: the generator writes none.
 - A repeated request with the same `Idempotency-Key` takes effect once, and answers with the question as it stands now.
 

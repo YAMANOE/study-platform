@@ -67,7 +67,8 @@ class GeneratedQuestionVersion(Base):
     position: Mapped[int]
     """Its place in that sequence (D66)."""
     pattern_ids: Mapped[list[str]] = mapped_column(JSONB)
-    """Places in the reference bank whose depth it follows. Pointers: no word of the bank is stored (D06)."""
+    """Places in the reference bank whose depth it follows. Pointers: no word of the bank is stored (D06). Empty for a
+    skill the bank lacks (D70)."""
     skill: Mapped[str] = mapped_column(String(LABEL_MAX_LENGTH))
     difficulty: Mapped[str] = mapped_column(String(LABEL_MAX_LENGTH))
     """The generator's estimate (D77)."""
