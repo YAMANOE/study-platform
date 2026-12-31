@@ -35,6 +35,7 @@ from ..modules.s08_practice.routes import router as practice_router
 from ..modules.s09_exams.access import has_running_exam
 from ..modules.s09_exams.routes import router as exams_router
 from ..modules.s10_assistant.routes import router as assistant_router
+from ..modules.s11_progress.planner.routes import router as plan_router
 from ..modules.s11_progress.routes import router as progress_router
 
 # Study does not leave an exam under way without the password (D160).
@@ -59,6 +60,7 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(practice_router, "/practice", throttled=True),
     RouterMount(exams_router, "/exams", throttled=True),
     RouterMount(progress_router, "/progress", throttled=True),
+    RouterMount(plan_router, "/plan", throttled=True),
     RouterMount(question_bank_router, "/question-bank", throttled=True),
     RouterMount(bank_practice_router, "/practice/bank", throttled=True),
     RouterMount(assistant_router, "/assistant", throttled=True),

@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 87 | 14 |
-| How long to keep it is open | 77 | 9 |
-| How to delete it is open | 76 | 5 |
+| With a card | 90 | 14 |
+| How long to keep it is open | 80 | 9 |
+| How to delete it is open | 79 | 5 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
@@ -731,6 +731,69 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | If it is down | can wait (يقبل الانتظار) |
 | Kept | **Open** (D210): no period is decided |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s11_progress.plan_task`
+
+| | |
+|---|---|
+| Purpose | One thing the student plans to study: its place in a book, its day and hour, whether it was begun and done, and what it was before their last change, so that it can be taken back (D143, D144, D233). |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s11_progress |
+| Readers | The student reads their own. |
+| Writers | The student, on the device they study on, by hand or by applying a plan. S11, when the exam of the lesson is handed in or a question of it is answered. |
+| Source | The student's own choice, or the planner's rule from their hours and the library's lessons. |
+| Relations | `s01_identity.student`, `s05_library.book_page`, `s11_progress.plan_round` |
+| Original or copy | original (أصلية) |
+| Version | `version`: a change names the one it was made on, and an older one is refused (D212) |
+| When corrected | The student changes, moves or removes it. Only the state before the last change is kept. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): a task the student removes is hidden, so that it can be taken back, and nothing deletes the row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s11_progress.plan_round`
+
+| | |
+|---|---|
+| Purpose | One time the student applied a plan of the planner, so that all of it can be taken back at once (D143). |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s11_progress |
+| Readers | The student sees whether their last one can be taken back. |
+| Writers | The student, when they apply a plan or take it back. |
+| Source | The planner. |
+| Relations | `s01_identity.student` |
+| Original or copy | original (أصلية) |
+| Version | `version`: 1, and 2 once it was taken back |
+| When corrected | Nothing to correct: another plan is another row. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s11_progress.plan_setting`
+
+| | |
+|---|---|
+| Purpose | The student's time as they gave it: free hours, the day's limit, protected times with a short name such as a private lesson, exam days, and the lesson each subject begins with (D143, D144). |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s11_progress |
+| Readers | The student reads their own. |
+| Writers | The student, on the device they study on. |
+| Source | The student. Nothing is assumed of an hour they did not describe. |
+| Relations | `s01_identity.student`, `s05_library.book_edition` |
+| Original or copy | original (أصلية) |
+| Version | `version`: a save names the one it was made on, and an older one is refused (D212) |
+| When corrected | The student saves it again. What was there before is not kept. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): the student can empty it, and no erasure step is designed |
 | Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
 
 #### `s10_assistant.conversation`
@@ -1773,7 +1836,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer to saving a note holds the note and the card. |
+| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer to saving a note holds the note and the card, and the answer to a change of the plan holds the task or the times. |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s11_progress |
 | Readers | Only the code that repeats an answer to the same actor with the same operation id. No screen shows it. |
@@ -1794,7 +1857,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the attempt or the card, by id. |
+| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the attempt, the card, the task, the plan or, for saved times, the student, by id. |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s11_progress |
 | Readers | The scheduled delivery job. The receiving module gets the seven fields of the event and asks the owner for the rest. |
@@ -2199,7 +2262,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | A teacher's or a specialist's review, and corrected keys | `s07_quality` | D43, D171, D244 |
 | Photos of a student's solution, and its correction | `s08_practice` | D26, D111, D235 |
 | Conversations with the assistant | `s10_assistant` | D136, D213, D246 |
-| The study plan, its tasks and its reviews | `s11_progress` | D143, D144, D145 |
+| The plan's periodic reviews, and the permission to move flexible tasks without asking | `s11_progress` | D141, D143, D145 |
 | The learning summary kept when a student stops | `s11_progress` | D211 |
 | Progress at school and outside it, as the student reports it | `s11_progress` | D87 |
 | Agents' tasks, attempts, limits and spending | `s12_agent_ops` | D165, D167 |

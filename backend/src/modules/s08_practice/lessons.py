@@ -2,10 +2,11 @@
 
 import uuid
 from collections import defaultdict
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, union
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -162,3 +163,32 @@ async def _explanations(
             reached[position.activity_id] = "finished" if finished else "opened"
 
     return reached
+
+
+async def lessons_worked_through(
+    db: AsyncSession, student_id: uuid.UUID, book_id: str, lessons: Collection[tuple[int, int]]
+) -> set[int]:
+    """The first pages of the lessons, of these, on whose every activity the student wrote or saw the whole explanation.
+
+    Opened hints and solutions are no work. For the plan, which does not give such a lesson again.
+    """
+    touched = await db.scalars(
+        union(
+            *(
+                select(table.activity_id).where(
+                    table.student_id == student_id, table.activity_id.startswith(f"{book_id}/", autoescape=True)
+                )
+                for table in (Sheet, ExplanationPosition)
+            )
+        )
+    )
+    pages = {int(activity_id.split("/")[1][1:]) for activity_id in touched}
+    through = set()
+    for first, last in lessons:
+        if not any(first <= page <= last for page in pages):
+            continue
+        work = (await read_lesson_work(db, student_id, book_id, first)).activities
+        if work and all(one.sheet_written or one.explanation == "finished" for one in work):
+            through.add(first)
+
+    return through

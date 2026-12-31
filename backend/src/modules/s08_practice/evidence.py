@@ -86,3 +86,15 @@ async def solutions_opened(db: AsyncSession, student_id: uuid.UUID, activity_ids
     )
 
     return set(found)
+
+
+async def practised_lesson(db: AsyncSession, attempt_id: uuid.UUID) -> tuple[uuid.UUID, str, int, datetime] | None:
+    """Who answered a question of the bank, the lesson it is of, and when. For the plan. ``None`` when nothing was answered."""
+    found = await db.execute(
+        select(BankAttempt.student_id, BankAttempt.book_id, BankAttempt.lesson_first_page, BankAttempt.touched_at).where(
+            BankAttempt.id == attempt_id, BankAttempt.first_correct.is_not(None)
+        )
+    )
+    row = found.one_or_none()
+
+    return (row.student_id, row.book_id, row.lesson_first_page, row.touched_at) if row is not None else None
