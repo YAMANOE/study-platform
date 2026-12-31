@@ -15,9 +15,10 @@ from ..s08_practice.evidence import solutions_opened
 from ..s08_practice.hints import read_hints
 from . import wording
 from .arabic import terms
-from .constants import MAX_SOURCES, RELEVANT, SAME_QUESTION
+from .constants import MAX_SOURCES, RELEVANT, RELEVANT_WORDS, SAME_QUESTION
 from .intent import pages_named
 from .passages import Passage
+from .private import without_private
 from .schemas import Citation, Place
 from .search import BookIndex, Hit, index_of, search_all
 
@@ -66,6 +67,9 @@ class Situation:
     words: list[str] = field(default_factory=list)
     """Those questions as printed, with what stands over them."""
     hits: list[Hit] = field(default_factory=list)
+    """What the student's own words find."""
+    about: list[Hit] = field(default_factory=list)
+    """What the open question's words find: for «مش فاهم», which finds nothing."""
     solutions: dict[str, StoredSolution] = field(default_factory=dict)
     opened: set[str] = field(default_factory=set)
     near: dict[str, StoredSolution] = field(default_factory=dict)
@@ -99,13 +103,23 @@ class Situation:
         if self.place is not None and len(set(terms(self.text, typed=True))) <= 2:
             return True  # «ليش هون؟» is about the open page
 
-        return bool(self.hits) and self.hits[0].matched >= RELEVANT
+        return any(_speaks_of_it(hit) for hit in self.hits[:3])
+
+
+def _speaks_of_it(hit: Hit) -> bool:
+    return hit.matched >= RELEVANT or hit.words >= RELEVANT_WORDS
 
 
 async def look(
-    db: AsyncSession, student_id: uuid.UUID, text: str, place: Place | None, subject: tuple[str, int] | None
+    db: AsyncSession,
+    student_id: uuid.UUID,
+    text: str,
+    place: Place | None,
+    subject: tuple[str, int] | None,
+    *,
+    first_book: str | None = None,
 ) -> Situation:
-    """Gather the place, the question and the pages that speak of it.
+    """Gather the place, the question and the pages that speak of it. ``first_book`` names a book without a page.
 
     Raises:
         BookNotFoundError, PageNotPreparedError, ActivityNotFoundError: The place is not in the library.
@@ -119,6 +133,9 @@ async def look(
             raise PageNotPreparedError(f"no record for page {place.page} of {place.book_id}")
         indexes[index.id] = index
         subject = (index.title, index.grade)
+    if first_book is not None and (index := await index_of(db, first_book)) is not None:
+        indexes[index.id] = index
+        subject = (index.title, index.grade)
     if subject is not None:
         for book_id in await books_of_subject(db, *subject):
             if book_id not in indexes and (other := await index_of(db, book_id)) is not None:
@@ -129,10 +146,16 @@ async def look(
         return seen
 
     lesson = seen.index.lesson_of.get(place.page) if place is not None else None
-    asked = f"{text}\n{place.selected_text}" if place is not None and place.selected_text else text
+    asked = without_private(text, mark=False)
+    if place is not None and place.selected_text:
+        asked = f"{asked}\n{place.selected_text}"
     seen.hits = search_all(indexes.values(), asked, lesson=lesson, limit=MAX_SOURCES * 2)
     _add_named_pages(seen)
     await _find_question(db, seen)
+    if seen.words:
+        own = {*seen.question_ids, seen.activity["id"] if seen.activity else None}
+        found = search_all(indexes.values(), "\n".join(seen.words), lesson=lesson, limit=MAX_SOURCES * 2)
+        seen.about = [hit for hit in found if hit.passage.element_id not in own and _speaks_of_it(hit)]
     await _read_ladder(db, student_id, seen)
 
     return seen
@@ -235,15 +258,17 @@ def sources_of(seen: Situation, carried: Iterable[str] = ()) -> list[Source]:
             take(one for one in page if one.element_id == place.selected_element)
         own = {*seen.question_ids, place.activity_id}
         take(one for index in seen.indexes.values() for one in index.passages if one.element_id in own)
-    take(hit.passage for hit in seen.hits[:3])
-    if carried and not (seen.hits and seen.hits[0].matched >= RELEVANT):
+    good = [hit for hit in seen.hits if _speaks_of_it(hit)]
+    take(hit.passage for hit in good[:3])
+    take([hit.passage for hit in seen.about if hit.passage.kind != "question"][:3])
+    if carried and not good:
         wanted = set(carried)
         take(one for index in seen.indexes.values() for one in index.passages if one.element_id in wanted)
     if place is not None:
         scored = {hit.passage: hit.score for hit in seen.hits}
         nearest = sorted((one for one in page if one.kind != "question"), key=lambda one: -scored.get(one, 0.0))
         take(nearest[:NEAR_THE_PLACE])
-    take(hit.passage for hit in seen.hits)
+    take(hit.passage for hit in good)
 
     found = [Source(n, passage) for n, passage in enumerate(chosen.values(), 1)]
     for key in seen.question_ids:

@@ -33,6 +33,8 @@ class Hit:
     score: float
     matched: float
     """The part of the question's weight found in the passage, from 0 to 1."""
+    words: int = 0
+    """How many different words of the question it holds."""
 
 
 class BookIndex:
@@ -65,6 +67,7 @@ class BookIndex:
 
         scores: dict[int, float] = defaultdict(float)
         matched: dict[int, float] = defaultdict(float)
+        words: dict[int, int] = defaultdict(int)
         # Pieces of a formula count together about as much as one word.
         shares = {term: 0.25 if term.startswith("~") else 1.0 for term in asked}
         whole = sum(self._weight(term) * shares[term] for term in asked)
@@ -74,6 +77,7 @@ class BookIndex:
                 length = self._lengths[number] / self._average
                 scores[number] += weight * times * (K1 + 1) / (times + K1 * (1 - B + B * length))
                 matched[number] += weight
+                words[number] += term[0] not in "~="
         for number in scores:
             passage = self.passages[number]
             scores[number] *= KIND_WEIGHT.get(passage.kind, 1.0)
@@ -81,7 +85,7 @@ class BookIndex:
                 scores[number] *= SAME_LESSON
         best = sorted(scores, key=lambda number: (-scores[number], number))[:limit]
 
-        return [Hit(self.passages[number], scores[number], matched[number] / whole) for number in best]
+        return [Hit(self.passages[number], scores[number], matched[number] / whole, words[number]) for number in best]
 
     def on_page(self, page: int) -> list[Passage]:
         return [passage for passage in self.passages if passage.page == page]

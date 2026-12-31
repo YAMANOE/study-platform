@@ -24,6 +24,7 @@ from .schemas import (
     ConversationStart,
     Done,
     MessageRead,
+    OpenPlace,
     Place,
     Ref,
 )
@@ -31,22 +32,24 @@ from .schemas import (
 LISTED = 100
 
 
-def _place(row: Conversation | Message) -> Place | None:
+def _place(row: Message) -> Place | None:
     if row.book_id is None or row.pdf_page is None:
         return None
-    asked = row.asked if isinstance(row, Message) else {}
+    pointed = {name: row.asked.get(name) for name in ("view", "selected_element", "selected_text")}
 
-    return Place(
-        book_id=row.book_id,
-        page=row.pdf_page,
-        activity_id=row.activity_id,
-        **{name: asked.get(name) for name in ("view", "selected_element", "selected_text")},
-    )
+    return Place(book_id=row.book_id, page=row.pdf_page, activity_id=row.activity_id, **pointed)
+
+
+def _open_place(row: Conversation) -> OpenPlace | None:
+    if row.book_id is None or row.pdf_page is None:
+        return None
+
+    return OpenPlace(book_id=row.book_id, page=row.pdf_page, activity_id=row.activity_id, view=row.view)
 
 
 def read_conversation_row(row: Conversation) -> ConversationRead:
     return ConversationRead(
-        id=row.id, mode=Mode(row.mode), place=_place(row), created_at=row.created_at, last_message_at=row.last_message_at
+        id=row.id, mode=Mode(row.mode), place=_open_place(row), created_at=row.created_at, last_message_at=row.last_message_at
     )
 
 
@@ -84,6 +87,7 @@ async def start(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID
             book_id=place.book_id if place else None,
             pdf_page=place.page if place else None,
             activity_id=place.activity_id if place else None,
+            view=place.view if place else None,
         )
         db.add(row)
         await db.flush()

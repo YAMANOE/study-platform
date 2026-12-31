@@ -57,9 +57,11 @@ def digest(words: list[str]) -> bytes:
 
 def _is_known(words: list[str]) -> bool:
     kept, wanted = _digests(), digest(words)
-    place = bisect_left(range(len(kept) // DIGEST_BYTES), wanted, key=lambda at: kept[at * DIGEST_BYTES :][:DIGEST_BYTES])
 
-    return kept[place * DIGEST_BYTES :][:DIGEST_BYTES] == wanted
+    def at(place: int) -> bytes:
+        return kept[place * DIGEST_BYTES : (place + 1) * DIGEST_BYTES]
+
+    return at(bisect_left(range(len(kept) // DIGEST_BYTES), wanted, key=at)) == wanted
 
 
 def _verse_spans(text: str) -> list[tuple[int, int]]:

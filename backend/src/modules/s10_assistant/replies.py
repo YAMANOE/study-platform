@@ -59,6 +59,7 @@ async def begin(
         place = asked.place
         if place is not None:
             row.book_id, row.pdf_page, row.activity_id = place.book_id, place.page, place.activity_id
+            row.view = place.view
         row.last_message_at = now
         last = await db.scalar(select(func.max(Message.position)).where(Message.conversation_id == row.id)) or 0
         danger = intent.in_danger(asked.text)

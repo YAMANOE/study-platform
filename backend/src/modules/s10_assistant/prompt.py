@@ -6,33 +6,19 @@ conversation; and their question, with phone numbers, emails, links and long num
 """
 
 import json
-import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from ..s12_agent_ops.model.port import Prompt, Turn
 from .constants import HISTORY_TURN_LENGTH, HISTORY_TURNS, MAX_OUTPUT_TOKENS, Mode
 from .context import Situation, Source
+from .private import without_private
 
 NO_SOURCE = "NO_SOURCE"
 
 HERE = Path(__file__).parent
 RULES = (HERE / "rules_ar.txt").read_text().strip()
 EXPLAIN_BACK = (HERE / "rules_explain_back_ar.txt").read_text().strip()
-
-PRIVATE = (
-    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "[بريد محذوف]"),
-    (re.compile(r"(?:https?://|www\.)\S+"), "[رابط محذوف]"),
-    (re.compile(r"(?<![\d.])\+?[\d٠-٩](?:[ -]?[\d٠-٩]){8,}(?![\d.])"), "[رقم محذوف]"),
-)
-
-
-def without_private(text: str) -> str:
-    """The text without what could name or reach a person: an email, a link, a phone or an identity number."""
-    for pattern, instead in PRIVATE:
-        text = pattern.sub(instead, text)
-
-    return text
 
 
 def build(

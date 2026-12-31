@@ -16,6 +16,7 @@ from ..s09_exams.service import list_exams
 from ..s11_progress.mistakes import list_mistakes
 from ..s11_progress.record import catch_up, read_record
 from . import wording
+from .constants import RELEVANT
 from .context import Situation
 from .intent import StepName
 from .schemas import OpenPage, StartExam, Step
@@ -33,12 +34,13 @@ class Request:
     seen: Situation
     subject: str
     idea: str | None = None
-    """What the parts after are about, once a part before found it."""
+    """What the parts are about: what the student named, until the last exam names another."""
 
     def places(self, kinds: set[str]) -> list[OpenPage]:
         hits: list[Hit] = self.seen.hits
         if self.idea is not None:
             hits = search_all(self.seen.indexes.values(), self.idea, limit=20)
+        hits = [hit for hit in hits if hit.matched >= RELEVANT]
         pages: dict[tuple[str, int], OpenPage] = {}
         for hit in hits:
             one = hit.passage
@@ -84,7 +86,7 @@ async def _last_exam(request: Request) -> Step:
 
 async def _explain(request: Request) -> Step:
     places = request.places({"text", "law", "example"})
-    if not places or not (request.idea or request.seen.relevant):
+    if not places:
         return Step(what="explain", state="not_done", message=wording.MISSING_BOOK)
     printed = places[0].printed_page_number or str(places[0].page)
 
@@ -142,6 +144,4 @@ async def carry_out(request: Request, names: list[StepName]) -> list[Step]:
 
 
 def summary(steps: list[Step]) -> str:
-    titles = {"done": wording.REQUEST_DONE, "waits_for_student": wording.REQUEST_WAITS, "not_done": wording.REQUEST_LEFT}
-
-    return "\n".join(f"{titles[step.state]}: {step.message}" for step in steps)
+    return "\n".join(step.message for step in steps)

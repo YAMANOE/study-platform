@@ -29,6 +29,7 @@ def upgrade() -> None:
         sa.Column("book_id", sa.String(length=40), nullable=True),
         sa.Column("pdf_page", sa.Integer(), nullable=True),
         sa.Column("activity_id", sa.String(length=100), nullable=True),
+        sa.Column("view", sa.String(length=20), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("last_message_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint("mode IN ('ask', 'explain_back')", name=op.f("ck_conversation_mode")),

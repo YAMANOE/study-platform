@@ -45,7 +45,6 @@ from .schemas import (
     MemoryRead,
     MessageRead,
     MessageSend,
-    Place,
     PreferenceForget,
     PreferenceWrite,
     Ref,
@@ -107,19 +106,16 @@ async def read_allowance(caller: CurrentStudentDep, db: AsyncSessionDep, choose:
     "/find",
     summary="Find a place in my books",
     dependencies=[require_feature(FIND_FEATURE), no_exam_running],
-    responses={**CLOSED, 404: {"description": "No such book, or no record for this page"}},
+    responses={**CLOSED, 404: {"description": "No such book"}},
 )
 async def find_places(
     caller: CurrentStudentDep,
     db: AsyncSessionDep,
     text: Annotated[str, Query(min_length=1, max_length=MESSAGE_MAX_LENGTH)],
     book_id: Annotated[str | None, Query(alias="book", pattern=BOOK_ID_PATTERN, max_length=BOOK_ID_MAX_LENGTH)] = None,
-    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
 ) -> FindResult:
     """By subject, page number, topic or the words of a question. No model takes part."""
-    place = Place(book_id=book_id, page=page) if book_id is not None else None
-
-    return await finding.find_places(db, caller.student.id, caller.student.grade, text, place)
+    return await finding.find_places(db, caller.student.id, caller.student.grade, text, book_id)
 
 
 @router.post(

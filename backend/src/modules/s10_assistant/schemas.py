@@ -19,31 +19,37 @@ class Asked(EncodableText):
 View = Literal["page", "question", "hints", "solution", "explanation", "sheet"]
 
 
-class Place(Asked):
+ElementId = Annotated[str, Field(pattern=ACTIVITY_ID_PATTERN, max_length=ACTIVITY_ID_MAX_LENGTH)]
+
+
+class OpenPlace(Asked):
     """Where the student is: what the answer is about."""
 
     book_id: Annotated[str, Field(pattern=BOOK_ID_PATTERN, max_length=BOOK_ID_MAX_LENGTH)]
     page: Annotated[int, Field(ge=1, le=MAX_INTEGER_ID)]
     """Order of the sheet in the PDF, as in the library."""
-    activity_id: Annotated[str, Field(pattern=ACTIVITY_ID_PATTERN, max_length=ACTIVITY_ID_MAX_LENGTH)] | None = None
+    activity_id: ElementId | None = None
     view: View | None = None
-    selected_element: Annotated[str, Field(pattern=ACTIVITY_ID_PATTERN, max_length=ACTIVITY_ID_MAX_LENGTH)] | None = None
-    """The paragraph, formula or figure the student pointed at (D138)."""
-    selected_text: Annotated[str, Field(min_length=1, max_length=SELECTION_MAX_LENGTH)] | None = None
 
     @model_validator(mode="after")
     def _is_one_place(self) -> Self:
         for name in ("activity_id", "selected_element"):
-            named = getattr(self, name)
+            named = getattr(self, name, None)
             if named is not None and not named.startswith(f"{self.book_id}/p"):
                 raise ValueError(f"{name} is of another book")
 
         return self
 
 
+class Place(OpenPlace):
+    selected_element: ElementId | None = None
+    """The paragraph, formula or figure the student pointed at (D138)."""
+    selected_text: Annotated[str, Field(min_length=1, max_length=SELECTION_MAX_LENGTH)] | None = None
+
+
 class ConversationStart(Asked):
     mode: Mode = Mode.ASK
-    place: Place | None = None
+    place: OpenPlace | None = None
 
 
 class MessageSend(Asked):
@@ -155,7 +161,7 @@ class MessageRead(AnswerParts):
 class ConversationRead(BaseModel):
     id: uuid.UUID
     mode: Mode
-    place: Place | None
+    place: OpenPlace | None
     created_at: datetime
     last_message_at: datetime
 

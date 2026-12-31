@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 61 | 12 |
-| How long to keep it is open | 54 | 8 |
-| How to delete it is open | 54 | 4 |
+| With a card | 73 | 14 |
+| How long to keep it is open | 63 | 9 |
+| How to delete it is open | 62 | 5 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
@@ -202,6 +202,28 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | A full independent original of every edition is kept (D45). No end is named. |
 | Deleted | **Open** (D210, D243): what to delete when a licence ends is not decided |
 | Withdrawn | **Open** (D243): it depends on the owner of the books' agreement |
+
+#### `assistant.book_index`
+
+| | |
+|---|---|
+| Purpose | The words of a book's pages made ready for searching, so a question finds its page (D47, D48). |
+| Kind of purpose | published content (محتوى منشور) |
+| Where | the memory of each API process |
+| Owner | s10_assistant |
+| Readers | S10. Parts of it go to the model with a question. |
+| Writers | S10, when a book is first searched and again when a page of it changes. |
+| Source | `s05_library.book_page` |
+| Relations | `s05_library.book_page` |
+| Original or copy | a copy that can be rebuilt (قابلة لإعادة البناء) |
+| Version | the count and versions of the book's pages |
+| When corrected | Built again. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: `s05_library.book_page` |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | Until the process ends or the book changes |
+| Deleted | Goes with the process |
+| Withdrawn | Built again without a page that S05 no longer has |
 
 ## Learning (التعلّم)
 
@@ -584,6 +606,114 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s10_assistant.conversation`
+
+| | |
+|---|---|
+| Purpose | A student's conversation with the assistant: its mode, and the book, page and question it was last about (D136, D138). |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s10_assistant |
+| Readers | The student reads their own, and not while an exam runs. No staff screen shows it. Who else may is for the privacy review (D136). |
+| Writers | The student begins one, only after consent and with a plan that has it (D246). |
+| Source | The student. |
+| Relations | `s01_identity.student`, `s05_library.book_page` |
+| Original or copy | original (أصلية) |
+| Version | none: `last_message_at` moves |
+| When corrected | The place changes when the student asks from another page. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D136, D210): the period is left to the privacy review |
+| Deleted | The student deletes one or all of them, and the row goes at once with its messages. What backups hold is open (D210). |
+| Withdrawn | **Open** (D246, D210): withdrawing consent closes the assistant, and the erasure it should start is not designed. The student can still delete |
+
+#### `s10_assistant.message`
+
+| | |
+|---|---|
+| Purpose | What the student wrote and what was answered, with the pages it came from, so that a lost answer is read again and not made again (D207), and so that D95 can judge an answer with those before it. |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s10_assistant |
+| Readers | The student reads their own, and not while an exam runs. The last turns of the same conversation go to the model, without names, phones, emails or links. |
+| Writers | S10. An answer is written once, after its checks. One that was stopped or failed keeps no words. |
+| Source | The student's words, a rule of S10, or the model of S12. |
+| Relations | `s10_assistant.conversation`, `s05_library.book_page`, `s12_agent_ops.model_call`, `s04_entitlements.usage_reservation` |
+| Original or copy | original (أصلية) |
+| Version | none: `state` goes from pending to done, stopped or failed |
+| When corrected | Nothing to correct. The citations name the page an answer came from, and not its version. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D136, D210): the period is left to the privacy review |
+| Deleted | Goes with its conversation. Words that tell of a danger to the student are never written down, here or anywhere (D246). |
+| Withdrawn | **Open** (D246, D210): withdrawing consent closes the assistant, and the erasure it should start is not designed. The student can still delete |
+
+#### `s10_assistant.preference`
+
+| | |
+|---|---|
+| Purpose | How the student likes things explained in each subject: one value of a closed list for the manner, the detail and the dialect (D136). |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s10_assistant |
+| Readers | The student reads their own. The values, without the student, go to the model with a question. |
+| Writers | The student, in the settings or by saying so in the chat. Nothing is concluded from other words. |
+| Source | The student's own choice. |
+| Relations | `s01_identity.student` |
+| Original or copy | original (أصلية) |
+| Version | none: `set_at` |
+| When corrected | The student chooses again, and the value before is not kept. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | A lasting choice until the student forgets it. A passing one until the end of its day; its row goes with the student's next question. |
+| Deleted | The student makes the assistant forget one, a subject or all. The row goes at once. What backups hold is open (D210). |
+| Withdrawn | **Open** (D246, D210): withdrawing consent closes the assistant, and the erasure it should start is not designed. The student can still delete |
+
+#### `s10_assistant.held_question`
+
+| | |
+|---|---|
+| Purpose | A question whose solution was missing, unclear or in conflict when the student asked, so they can go back to it once it is mended (D137). |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s10_assistant |
+| Readers | The student reads their own. |
+| Writers | S10, when the reference fails the student. The student lets it go. |
+| Source | The question's place and the versions of its page and solution. |
+| Relations | `s01_identity.student`, `s05_library.book_page`, `s05_library.question_solution` |
+| Original or copy | original (أصلية) |
+| Version | `page_version` and `solution_version` are those the student met |
+| When corrected | Asking again brings it up to date. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | Until the student lets it go |
+| Deleted | The student deletes it, and the row goes at once. What backups hold is open (D210). |
+| Withdrawn | **Open** (D246, D210): withdrawing consent closes the assistant, and the erasure it should start is not designed. The student can still delete |
+
+### Learning: stores outside the module tables
+
+#### `model.provider`
+
+| | |
+|---|---|
+| Purpose | What a model needs to answer one question: grade, subject, passages of the book, opened hints, chosen manner, the last turns and the question. docs/api-assistant.md lists it whole. |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Where | outside the platform, with the provider the owner chooses. None is chosen, and nothing is sent today |
+| Owner | s12_agent_ops |
+| Readers | **Open** (D213): the provider's own terms |
+| Writers | S12, for each question a rule does not answer. |
+| Source | S10 |
+| Relations | `s10_assistant.message`, `s05_library.book_page` |
+| Original or copy | a copy that can be rebuilt (قابلة لإعادة البناء) |
+| Version | none |
+| When corrected | Nothing to correct. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: Asked again |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D213, D246): the provider's terms, and a Jordanian lawyer's view of sending it abroad |
+| Deleted | **Open** (D213, D210): it depends on the provider the owner chooses and its terms |
+| Withdrawn | **Open** (D213, D246): it depends on the provider the owner chooses and its terms |
 
 ## Operation (التشغيل)
 
@@ -1407,6 +1537,174 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided, and marks stay for ever today |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s10_assistant.operation`
+
+| | |
+|---|---|
+| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). Its answers hold ids and yes or no, and never a word of the student's or the assistant's. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s10_assistant |
+| Readers | Only the code that repeats an answer to the same actor with the same operation id. No screen shows it. |
+| Writers | The module's own code, in the transaction that makes the change. A row is never changed after its request ends. |
+| Source | The request itself: a keyed digest of what was asked, and the answer given. |
+| Relations | `s01_identity.student` |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one operation id, written once |
+| When corrected | Nothing is corrected. A repeated request gets the first answer, also when the record behind it changed since. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided, and rows stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent closes the assistant, and the erasure it should start is not designed. The student can still delete |
+
+#### `s10_assistant.outbox_event`
+
+| | |
+|---|---|
+| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the conversation, the message, the kept question or the student, by id. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s10_assistant |
+| Readers | The scheduled delivery job. The receiving module gets the seven fields of the event and asks the owner for the rest. |
+| Writers | The module's own code adds a row. The delivery job marks it sent, failed or set aside. |
+| Source | The change made in the same transaction. |
+| Relations | `s01_identity.student` |
+| Original or copy | original (أصلية) |
+| Version | `contract_version` is the version of the event's form, `record_version` that of the record it names |
+| When corrected | An event is not corrected: another change is another event. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and sent events stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent closes the assistant, and the erasure it should start is not designed. The student can still delete |
+
+#### `s10_assistant.processed_event`
+
+| | |
+|---|---|
+| Purpose | Marks which events this module has handled, so that a repeated delivery has no second effect (D200). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s10_assistant |
+| Readers | The module's own event handlers. |
+| Writers | The module's own event handlers, in the transaction of the effect. |
+| Source | Events of other modules. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one event, written once |
+| When corrected | Nothing to correct. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and marks stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent closes the assistant, and the erasure it should start is not designed. The student can still delete |
+
+#### `s12_agent_ops.model_call`
+
+| | |
+|---|---|
+| Purpose | One call to a model: its task, model, time, tokens, cost and how it ended, for the ceilings of D245 and the tracking of D200. Never what was asked or answered. Other uses: Measuring the cost of a student's month (D195). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s12_agent_ops |
+| Readers | S12's own limits. No screen shows it yet. |
+| Writers | S12, before the call and once after it. |
+| Source | The program, and the token counts the provider gives. |
+| Relations | `s01_identity.student`, `s10_assistant.message` |
+| Original or copy | original (أصلية) |
+| Version | none: written when it starts and when it ends |
+| When corrected | Nothing to correct. A cost the provider never told stays the estimate. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed. Deleting a conversation leaves its calls, which hold no words |
+| Withdrawn | **Open** (D246, D210): the calls stay, with the student's id |
+
+#### `s12_agent_ops.task_control`
+
+| | |
+|---|---|
+| Purpose | The owners' stop for a task, with who set it, when and why (D164). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s12_agent_ops |
+| Readers | S12, before every call. |
+| Writers | An owner, with scripts/assistant_switch.py. There is no screen yet. |
+| Source | Typed by the owner. |
+| Relations | `s01_identity.user` |
+| Original or copy | original (أصلية) |
+| Version | `version` |
+| When corrected | Overwritten in place. The event of each change stays. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | As long as the task exists |
+| Deleted | **Open** (D210): no step is designed |
+| Withdrawn | not a student's data |
+
+#### `s12_agent_ops.operation`
+
+| | |
+|---|---|
+| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). Empty today: no request of a student or of staff changes S12. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s12_agent_ops |
+| Readers | Only the code that repeats an answer to the same actor with the same operation id. No screen shows it. |
+| Writers | The module's own code, in the transaction that makes the change. A row is never changed after its request ends. |
+| Source | The request itself: a keyed digest of what was asked, and the answer given. |
+| Relations | `s01_identity.student` |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one operation id, written once |
+| When corrected | Nothing is corrected. A repeated request gets the first answer, also when the record behind it changed since. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided, and rows stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): the events stay, and name no student |
+
+#### `s12_agent_ops.outbox_event`
+
+| | |
+|---|---|
+| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the call or the task, by id. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s12_agent_ops |
+| Readers | The scheduled delivery job. The receiving module gets the seven fields of the event and asks the owner for the rest. |
+| Writers | The module's own code adds a row. The delivery job marks it sent, failed or set aside. |
+| Source | The change made in the same transaction. |
+| Relations | `s01_identity.student` |
+| Original or copy | original (أصلية) |
+| Version | `contract_version` is the version of the event's form, `record_version` that of the record it names |
+| When corrected | An event is not corrected: another change is another event. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and sent events stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): the events stay, and name no student |
+
+#### `s12_agent_ops.processed_event`
+
+| | |
+|---|---|
+| Purpose | Marks which events this module has handled, so that a repeated delivery has no second effect (D200). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s12_agent_ops |
+| Readers | The module's own event handlers. |
+| Writers | The module's own event handlers, in the transaction of the effect. |
+| Source | Events of other modules. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one event, written once |
+| When corrected | Nothing to correct. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and marks stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): the events stay, and name no student |
 
 ### Operation: stores outside the module tables
 

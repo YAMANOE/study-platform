@@ -32,8 +32,10 @@ MAX_SOURCES = 8
 MAX_OUTPUT_TOKENS = 900
 MAX_ANSWER_LENGTH = 2_400
 """Characters. A longer answer stops at the sentence before."""
-RELEVANT = 0.34
+RELEVANT = 0.28
 """The least part of a question's weight the book must hold for the book to be asked at all."""
+RELEVANT_WORDS = 3
+"""Or this many of its words in one passage, for a long message about one thing."""
 SAME_QUESTION = 0.72
 """From here on the student's words are a question of the book, copied."""
 

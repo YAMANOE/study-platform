@@ -9,7 +9,7 @@ from .arabic import letters, terms
 
 _HARM = (
     r"(?:انتحر|انتحار|بالانتحار|انهي حياتي|اقتل حالي|اقتل نفسي|موت حالي|اموت حالي"
-    r"|اذي حالي|اوذي نفسي|اذي نفسي|اجرح حالي|اجرح نفسي)"
+    r"|ا?اذي حالي|ا?اذي نفسي|اوذي حالي|اوذي نفسي|اذي نفسي|اجرح حالي|اجرح نفسي)"
 )
 DANGER = re.compile(
     rf"(?:بدي|راح|رح|بفكر|افكر|نفسي|حابب|حابه|قررت|ناوي|ناويه|اريد|حاول\w*)\s+(?:\w+\s+){{0,2}}{_HARM}"
@@ -63,6 +63,10 @@ _STEPS: tuple[tuple[str, str], ...] = (
     ("plan", rf"{_ORDER}.*\b(?:بكرا|لبكرا|بكره|لبكره|الجدول|جدولي|جدول|الخطه|خطتي|يومي)\b"),
     ("ticket", r"\b(?:ارفع|ابعت|افتح|قدم|سجل|بلغ)\w*\s+(?:\w+\s+)?(?:تذكره|بلاغ|شكوي|الدعم)\b"),
 )
+AND = re.compile(
+    r"\b[وف](?=(?:راجع|حلل|شوف|اشرح|فهم|افتح|درب|جهز|حضر|اعمل|حط|ضيف|رتب|عدل|اجل|خفف|انقل|ارفع|ابعت|قدم|سجل|بلغ|بدي)\w*\b)"
+)
+"""«واشرحلي»: the «و» that joins one part to the next."""
 ALONE = {"last_exam", "practice", "exam", "plan", "ticket"}
 """One of these is a request by itself. «اشرح» alone is a question like any other."""
 
@@ -131,7 +135,7 @@ StepName = Literal["last_exam", "explain", "practice", "exam", "plan", "ticket"]
 
 def steps_asked(text: str) -> list[StepName]:
     """The parts of a study request, or nothing when the message is a question (D139)."""
-    plain = letters(text)
+    plain = AND.sub("", letters(text))
     found = [name for name, pattern in _STEPS if re.search(pattern, plain, re.DOTALL)]
     if "last_exam" in found and "exam" in found and len(re.findall(r"\b(?:ال)?(?:امتحان|اختبار)\b", plain)) < 2:
         found.remove("exam")
@@ -139,6 +143,13 @@ def steps_asked(text: str) -> list[StepName]:
         return []
 
     return found  # type: ignore[return-value]
+
+
+def topic_named(text: str) -> str | None:
+    """What a request wants explained: the words after «اشرحلي», up to the next part."""
+    found = re.search(r"\b(?:اشرح\w*|فهمني|فهميني|افتح\w*)\s+(.*)", AND.sub("\n", letters(text)))
+
+    return found[1].strip() if found and terms(found[1]) else None
 
 
 def subject_named(text: str, titles: Iterable[str]) -> str | None:

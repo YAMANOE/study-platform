@@ -42,7 +42,10 @@ KINDS = {
 
 
 def passages_of(book: MaterialBook) -> list[Passage]:
-    return [passage for page in book.pages for passage in _of_page(book.id, page)]
+    """Everything from the first unit on. What stands before it speaks of the book and not of the subject."""
+    begins = next((at for at, page in enumerate(book.pages) if page.in_a_part), 0)
+
+    return [passage for page in book.pages[begins:] for passage in _of_page(book.id, page)]
 
 
 def _of_page(book_id: str, page: MaterialPage) -> Iterator[Passage]:

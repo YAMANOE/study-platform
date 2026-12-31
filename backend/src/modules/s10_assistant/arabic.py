@@ -15,6 +15,7 @@ DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "0123456789
 WORD = re.compile(r"[ء-ي]+|[a-z]+|\d+(?:\.\d+)?")
 FORMULA = re.compile(r"\$([^$]+)\$")
 TYPED_FORMULA = re.compile(r"[A-Za-z0-9()\[\]{}|\\^_+\-*/=<>≤≥√.' ]{3,}")
+RELATION = re.compile(r"([=≈<>≤≥])")
 FRACTION = re.compile(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}")
 
 PREFIXES = ("وبال", "وال", "فال", "بال", "كال", "ولل", "لل", "ال", "و")
@@ -71,7 +72,23 @@ def formula_key(formula: str) -> str:
     # A power's braces and a single term's brackets are only one way of writing it.
     text = re.sub(r"[{}\s$&~^]", "", text)
 
-    return re.sub(r"\((-?[A-Za-z0-9.√π]+)\)", r"\1", text).lower()
+    text = re.sub(r"\((-?[A-Za-z0-9.√π]+)\)", r"\1", text).lower()
+    text = re.sub(r"\((\([^()]*\))\)", r"\1", text)
+
+    return "".join(part if RELATION.fullmatch(part) else _unwrapped(part) for part in RELATION.split(text))
+
+
+def _unwrapped(side: str) -> str:
+    """One side of a relation without a pair of brackets around all of it, unless it is a point or an interval."""
+    if not (side.startswith("(") and side.endswith(")")):
+        return side
+    depth = 0
+    for at, letter in enumerate(side):
+        depth += (letter == "(") - (letter == ")")
+        if depth == 0 and at < len(side) - 1 or depth == 1 and letter == ",":
+            return side
+
+    return side[1:-1]
 
 
 def _formula_terms(formula: str) -> list[str]:

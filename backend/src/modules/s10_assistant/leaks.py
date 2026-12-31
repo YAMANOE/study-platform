@@ -28,7 +28,7 @@ STATED = re.compile(rf"{SAYS}(?:\s+(?:هو|هي|النهايي|الصحيح|تق
 CHOICE = re.compile(r"(الخيار|الاجابه|البديل|التمثيل البياني)\s+([a-dء-ي])\b")
 ENOUGH_STEPS = 2
 LONG_KEY = 5
-LONG_STEP = 8
+LONG_STEP = 4
 
 
 def _number(text: str) -> Fraction | None:

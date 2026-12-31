@@ -23,6 +23,8 @@ class MaterialPage:
     printed_page_number: str | None
     version: int
     lesson_name: str | None
+    in_a_part: bool
+    """Whether it belongs to a unit or a lesson. A cover, a preface and the publisher's page do not."""
     elements: tuple[Mapping[str, Any], ...]
     """The record's own, in reading order."""
     relations: tuple[Mapping[str, Any], ...]
@@ -86,6 +88,7 @@ async def read_material(db: AsyncSession, book_id: str) -> MaterialBook | None:
                 printed_page_number=row.printed_page_number,
                 version=row.version,
                 lesson_name=lesson["name"] if lesson else None,
+                in_a_part=bool(row.record["sections"]),
                 elements=tuple(sorted(row.record["elements"], key=lambda element: element["reading_order"])),
                 relations=tuple(row.record["relations"]),
             )

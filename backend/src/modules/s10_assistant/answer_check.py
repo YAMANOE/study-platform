@@ -14,7 +14,8 @@ from .scripture import has_scripture
 
 MARK = re.compile(r"\[\[\s*(\d+)\s*\]\]")
 ANY_MARK = re.compile(r"\[\[[^\]]*\]\]")
-SENTENCE_END = re.compile(r"[.؟?!:؛]+(?:\s*\[\[\s*\d+\s*\]\])*(?=\s)|\n+")
+SENTENCE_END = re.compile(r"(?:[.؟?!]+|\n)\s*(?:\[\[\s*\d+\s*\]\]\s*[.؟?!]*\s*)*(?=[^\s\[.؟?!])")
+"""Seen only once the next sentence begins, because a source's number can stand after the stop."""
 PAGE = re.compile(r"(?:\bصفحه|\bالصفحه|\bصفحات|\bص|\bpage)\s*\.?\s*(?:رقم\s*)?(\d{1,4})\b")
 YEAR = re.compile(r"(?:\bسنه|\bعام|\bالعام)\s*\(?\s*(\d{3,4})|(\d{3,4})\s*(?:م|ه|هـ|ق\.?\s*م)\b")
 NUMBER = re.compile(r"\d{3,}(?:\.\d+)?")
@@ -146,7 +147,8 @@ class AnswerCheck:
             raise RefusedAnswer(Refusal.UNSUPPORTED)
         if cited:
             words = "\n".join(map(_words_of, cited))
-            if not set(terms(sentence)) & set(terms(words)):
+            said = set(terms(sentence))
+            if said and not said & set(terms(words)):
                 raise RefusedAnswer(Refusal.UNSUPPORTED)
             if set(NUMBER.findall(plain)) - set(NUMBER.findall(letters(f"{words}\n{self.student}\n{self.question}"))):
                 raise RefusedAnswer(Refusal.UNSUPPORTED)

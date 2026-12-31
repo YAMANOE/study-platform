@@ -150,7 +150,12 @@ def _place_of(conversation: Conversation) -> Place | None:
     if conversation.book_id is None or conversation.pdf_page is None:
         return None
 
-    return Place(book_id=conversation.book_id, page=conversation.pdf_page, activity_id=conversation.activity_id)
+    return Place(
+        book_id=conversation.book_id,
+        page=conversation.pdf_page,
+        activity_id=conversation.activity_id,
+        view=conversation.view,
+    )
 
 
 def _page(book_id: str, page: int, printed: str | None, element_id: str | None = None) -> OpenPage:
@@ -159,7 +164,7 @@ def _page(book_id: str, page: int, printed: str | None, element_id: str | None =
 
 def pages(seen: Situation, kinds: set[str], limit: int = 3, *, skip: set[str] = frozenset()) -> list[Action]:  # type: ignore[assignment]
     found: dict[tuple[str, int], Action] = {}
-    for hit in seen.hits:
+    for hit in [*seen.about, *seen.hits] if seen.question_ids else seen.hits:
         one = hit.passage
         if one.kind in kinds and one.element_id not in skip:
             found.setdefault((one.book_id, one.page), _page(one.book_id, one.page, one.printed_page_number, one.element_id))
@@ -256,6 +261,7 @@ async def _carry_out(db: AsyncSession, asker: Asker, seen: Situation, steps: lis
         now=datetime.now(UTC),
         seen=seen,
         subject=seen.index.title,
+        idea=intent.topic_named(seen.text),
     )
     done = await requests.carry_out(request, steps)
 
@@ -389,6 +395,7 @@ async def _get_ready(
         said=await _said_before(db, asker.student_id, answer),
     )
     operation_id, answer_id = answer.operation_id, answer.id
+    await memory.sweep(db, asker.student_id)
     await db.commit()
 
     reservation = await reserve_usage(db, asker.student_id, REPLY_FEATURE, operation_id=operation_id)

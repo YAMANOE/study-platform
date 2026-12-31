@@ -33,6 +33,7 @@ class Conversation(Base):
     pdf_page: Mapped[int | None] = mapped_column(default=None)
     activity_id: Mapped[str | None] = mapped_column(String(ACTIVITY_ID_MAX_LENGTH), default=None)
     """Where the student was when it was last about a place."""
+    view: Mapped[str | None] = mapped_column(String(20), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default_factory=lambda: datetime.now(UTC))
     last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default_factory=lambda: datetime.now(UTC))
 
