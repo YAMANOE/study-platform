@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import inspect
 
+from src.infrastructure.database.registry import import_models
 from src.infrastructure.database.schemas import MODULE_SCHEMAS
 from src.infrastructure.database.session import Base, build_engine
 from tests.unit.scripts.seed_helpers import run_script, script_environment
@@ -54,6 +55,9 @@ def _tables_a_cold_run_creates() -> list[str]:
 
 
 def test_creating_tables_registers_every_model_the_app_has():
+    # This process has imported only what the tests before it needed: import the rest, as the app does at its start.
+    import_models()
+
     assert _tables_a_cold_run_creates() == sorted(Base.metadata.tables)
 
 
