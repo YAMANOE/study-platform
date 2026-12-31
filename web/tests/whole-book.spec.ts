@@ -184,20 +184,19 @@ test("the side of a box goes on through the openings", async ({ page }) => {
   }
 })
 
-test("the index and the lesson's end lead to what is between the lessons", async ({
+test("the subject and the lesson's end lead to what is between the lessons", async ({
   page,
 }) => {
   await openAs(page, "/subjects/11/تاريخ الأردن")
-  // The cover has the book's own tile.
-  await expect(page.locator("[data-other-part]")).toHaveText([
-    /^بداية الوحدةصفحة 12$/,
+  // The unit's opening has no name but the unit's, and what is in no unit is
+  // in the book's own index.
+  await expect(page.locator(".sj-line")).toHaveText([
+    /^درس الخريطةصفحة 13$/,
     /^اختبار الوحدةصفحة 14$/,
-    /^ملحقاتصفحة 15$/,
   ])
-  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
-    "الوحدة 1 · وحدة الخرائط",
-    "آخر الكتاب",
-  ])
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText(
+    "الوحدة 1، وحدة الخرائط",
+  )
   await picture(page, "index")
   await page.goto("/book/TEST_H11/lesson/3")
   await page.getByRole("link", { name: "التالي: اختبار الوحدة" }).click()

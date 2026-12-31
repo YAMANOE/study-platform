@@ -30,7 +30,7 @@ export function QuestionPanel({
   /** Says whose it is, where others stand beside the question. */
   named?: boolean
 }) {
-  const { reading, exam: running, asked, ask } = useLeaf()
+  const { reading, exam: running, asked, ask, tried } = useLeaf()
   const { id } = unit
   const queryClient = useQueryClient()
   const queryKey = ["hints", id]
@@ -90,6 +90,11 @@ export function QuestionPanel({
       <div role="group" aria-label={spoken(unit.name)} className="bk-slip">
         {named && (
           <p className="app-t14 app-strong app-soft">{spoken(unit.short)}</p>
+        )}
+        {tried?.has(id) && (
+          <p data-tried className="app-t14 app-strong text-correct">
+            محاولتك محفوظة
+          </p>
         )}
         {exam ? (
           <HelpClosed exam={exam} />

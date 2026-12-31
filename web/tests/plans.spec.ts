@@ -102,9 +102,8 @@ test("without consent or a plan the trial lesson works to its end", async ({
 
   await page.goto("/book/TEST_SE1/lesson/1")
   await expect(heading(page, "ختام الدرس")).toBeVisible()
-  await expect(
-    page.locator('[data-work="أسئلة أظهرت حلّها"] [data-count]'),
-  ).toHaveText("1 من 29")
+  // One of the 29 questions has work on it.
+  await expect(page.locator("[data-left]")).toHaveText("28 تمرينًا غير مكتمل")
   expect(refused).toEqual([])
   await expect(locked(page)).toHaveCount(0)
 })

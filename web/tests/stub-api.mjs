@@ -14,6 +14,7 @@ import {
   explanation,
   hints,
   lessonActivities,
+  lessonParts,
   lessons,
   otherParts,
   pageImage,
@@ -107,6 +108,14 @@ async function handle(request) {
     return lessons[contents[1]]
       ? [200, { pages: bookContents(contents[1]) }]
       : [404, { code: "book_not_found" }]
+
+  const ending = route.match(
+    /^GET \/api\/v1\/library\/books\/(\w+)\/lessons\/(\d+)$/,
+  )
+  if (ending) {
+    const parts = lessonParts(ending[1], Number(ending[2]))
+    return parts ? [200, parts] : [404, { code: "lesson_not_found" }]
+  }
 
   const library = route.match(
     /^GET \/api\/v1\/library\/books(?:\/(\w+)\/(lessons|pages)(?:\/(\d+)(\/image)?)?)?(?:\?width=\d+)?$/,
@@ -706,6 +715,12 @@ function guard(student, { method, url }, raw) {
     const key =
       at === "progress/record" ? "progress.record" : "progress.mastery"
     const locked = refusal(student, key, { kept: method === "GET" })
+    return locked && [403, { detail: "Locked", ...locked }]
+  }
+  const ending = at.match(/^library\/books\/(\w+)\/lessons\/(\d+)$/)
+  if (ending) {
+    const trial = isTrial(ending[1], Number(ending[2]))
+    const locked = refusal(student, "book.lesson_end", { trial, kept: true })
     return locked && [403, { detail: "Locked", ...locked }]
   }
   const rule =

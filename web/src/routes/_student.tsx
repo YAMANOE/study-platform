@@ -5,6 +5,7 @@ import {
   Outlet,
   redirect,
   useMatch,
+  useMatches,
   useNavigate,
 } from "@tanstack/react-router"
 import { lazy, Suspense, useEffect } from "react"
@@ -49,6 +50,15 @@ function Home() {
   )
 }
 
+/** «موادي» and what it leads to, in the calm frame like the book. */
+const SUBJECTS = [
+  "/_student/subjects",
+  "/_student/subjects_/$grade/$title",
+  "/_student/book/$bookId/lesson/$first",
+  "/_student/book/$bookId/lesson/$first_/summary",
+  "/_student/book/$bookId/lesson/$first_/test",
+]
+
 const ACCOUNT = [
   { to: "/plan", label: "باقتي" },
   { to: "/devices", label: "أجهزتي" },
@@ -67,6 +77,9 @@ function StudentShell() {
   const index = useMatch({
     from: "/_student/book/$bookId/",
     shouldThrow: false,
+  })
+  const subjects = useMatches({
+    select: (all) => all.some(({ routeId }) => SUBJECTS.includes(routeId)),
   })
   const logoutMutation = useMutation({
     mutationFn: logout,
@@ -94,7 +107,7 @@ function StudentShell() {
     logoutMutation.isError &&
     `ما زلت داخل حسابك. ${apiErrorMessage(logoutMutation.error)}`
 
-  if (page || index)
+  if (page || index || subjects)
     return (
       <AppFrame
         name={me.name}

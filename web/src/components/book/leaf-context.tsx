@@ -17,6 +17,8 @@ export type LeafProps = {
   open: string[]
   /** Where the student stopped last time, until they press something. */
   stay?: string
+  /** Questions with work of the student's on them, said over their hints. */
+  tried?: ReadonlySet<string>
   onOpen: (ids: string[]) => void
   onLarger: (larger: boolean) => void
   onVideo: (id: string) => void
