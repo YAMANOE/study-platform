@@ -74,6 +74,10 @@
     max-width: 1368px;
     margin-inline: auto;
   }
+  /* Two lines, and the first of them at the height of the handle. */
+  .app-title.hm-title {
+    padding-bottom: 0;
+  }
   .hm-title p {
     color: var(--soft);
     font-size: 14px;

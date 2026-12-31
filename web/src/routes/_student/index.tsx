@@ -21,7 +21,6 @@ import {
 } from "@/components/home/sheets"
 import { LockNote } from "@/components/locked"
 import { RecoveryReminder } from "@/components/recovery"
-import "@/styles/home.css"
 import type { StudentHome } from "@/lib/api"
 import { dayOf, longDay } from "@/lib/dates"
 import {

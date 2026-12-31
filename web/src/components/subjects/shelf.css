@@ -1,0 +1,233 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * «موادي»: the shelf of covers and the open subject, after the approved board
+ * J91. Covers are shown as printed: no spine, no ribbon and no shadow of ours.
+ */
+@layer components {
+  .sh-page {
+    width: 100%;
+    max-width: 1368px;
+    margin-inline: auto;
+    padding: 16px var(--m) 112px;
+  }
+  .sh-shelf {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 32px 56px;
+  }
+  .sh-subject {
+    display: block;
+    border-radius: 6px;
+  }
+  .sh-pair {
+    --w: 168px;
+    --peek: 56px;
+    position: relative;
+    display: block;
+    width: calc(var(--w) + var(--peek));
+    padding-top: 16px;
+    & > span {
+      display: block;
+      width: var(--w);
+    }
+    & .cv {
+      box-shadow: 0 0 0 3px var(--sky);
+      transition: transform 160ms;
+    }
+    & > .sh-behind {
+      position: absolute;
+      top: 0;
+      inset-inline-start: var(--peek);
+    }
+    & > :not(.sh-behind) {
+      position: relative;
+    }
+    .sh-subject:hover & > :not(.sh-behind) > .cv {
+      transform: translateY(-3px);
+    }
+    .sh-subject:hover & > .sh-behind > .cv {
+      transform: translateX(-6px);
+    }
+  }
+  .sh-pair-one {
+    width: var(--w);
+  }
+  .sh-name {
+    display: block;
+    margin-top: 14px;
+    font-size: 18px;
+    line-height: 28px;
+    font-weight: 600;
+    .sh-subject:hover & {
+      color: var(--link);
+    }
+  }
+  .sh-coming {
+    max-width: 760px;
+    margin-top: 36px;
+    & > h2 {
+      margin-bottom: 12px;
+      color: var(--soft);
+      font-weight: 500;
+    }
+    & > ul {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 16px;
+    }
+    & span:last-child:not(.sr-only) {
+      display: block;
+      margin-top: 6px;
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+  .sh-small.cv-drawn {
+    justify-content: center;
+    padding: 8px 4px;
+    border: 1px solid var(--line);
+    background: var(--face);
+    color: var(--soft);
+    & > b {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+    }
+  }
+
+  /* ---- an open subject: the two books and nothing else ---- */
+  .sh-back {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    align-self: flex-start;
+    gap: 4px;
+    height: var(--key-h);
+    margin-top: 18px;
+    margin-inline-end: 12px;
+    padding-inline: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--face);
+    color: var(--link);
+    font-weight: 500;
+    transition: background-color 120ms;
+    &:hover {
+      background: var(--tint);
+    }
+    .app-title:not(.hm-title) > & {
+      align-self: center;
+      margin-top: 0;
+    }
+  }
+  .sh-open {
+    --w: 220px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, var(--w));
+    gap: 40px 72px;
+    & h2 {
+      margin-top: 12px;
+      font-size: 18px;
+      line-height: 28px;
+      font-weight: 600;
+    }
+    & p {
+      color: var(--soft);
+    }
+    & .app-key {
+      margin-top: 12px;
+    }
+    & .app-quiet {
+      margin-top: 12px;
+    }
+    @media (max-height: 780px) and (min-width: 861px) {
+      --w: 204px;
+    }
+  }
+  .sh-cover {
+    display: block;
+    border-radius: 3px;
+    & > .cv {
+      transition: transform 160ms;
+    }
+    &:hover > .cv {
+      transform: translateY(-3px);
+    }
+  }
+  .sh-way {
+    display: block;
+    width: 100%;
+    height: 4px;
+    margin-top: 10px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--control) 34%, transparent);
+    & > i {
+      display: block;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--subject-edge);
+    }
+  }
+  .sh-progress {
+    margin-top: 28px;
+  }
+
+  @media (max-width: 860px) {
+    .sh-page {
+      padding-top: 8px;
+      padding-bottom: calc(148px + env(safe-area-inset-bottom));
+    }
+    .sh-shelf {
+      gap: 24px 12px;
+    }
+    .sh-pair {
+      --w: 122px;
+      --peek: 40px;
+    }
+    .sh-name {
+      margin-top: 10px;
+      font-size: 16px;
+      line-height: 24px;
+    }
+    .sh-coming {
+      margin-top: 24px;
+      & > ul {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+    }
+    .sh-back {
+      margin-top: 16px;
+    }
+    .sh-open {
+      --w: 100%;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px 20px;
+      & p {
+        font-size: 14px;
+        line-height: 22px;
+      }
+      & .app-key {
+        margin-top: 10px;
+        padding-inline: 14px;
+      }
+    }
+    .sh-progress {
+      margin-top: 20px;
+    }
+  }
+  @media (max-width: 379px) {
+    .sh-pair {
+      --w: 118px;
+      --peek: 38px;
+    }
+    .sh-shelf {
+      gap: 24px 8px;
+    }
+    .sh-open {
+      gap: 24px 12px;
+    }
+  }
+}
