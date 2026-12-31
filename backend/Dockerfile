@@ -5,7 +5,8 @@ FROM python:3.14-slim AS dependencies
 COPY --from=ghcr.io/astral-sh/uv:0.9.9 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-python-downloads
+# Compiled here: PYTHONDONTWRITEBYTECODE below would have every start compile all the libraries again.
+RUN uv sync --locked --no-dev --no-python-downloads --compile-bytecode
 
 FROM python:3.14-slim
 
