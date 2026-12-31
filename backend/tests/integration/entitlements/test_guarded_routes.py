@@ -53,6 +53,7 @@ OWN_WORK: dict[str, Call] = {
     "my sheet": lambda one, page: one.get(f"{PRACTICE}/sheet", activity(page)),
     "my archived sheets": lambda one, page: one.get(f"{PRACTICE}/sheet/archived", activity(page)),
     "my hints": lambda one, page: one.get(f"{PRACTICE}/hints", activity(page)),
+    "lesson parts": lambda one, page: one.client.get(f"{LIBRARY}/books/{BOOK}/lessons/{page}"),
     "my lesson": lambda one, page: one.client.get(f"{PRACTICE}/lesson-work", params={"book": BOOK, "first_page": page}),
 }
 GUARDED = NEW_WORK | SAVE | OWN_WORK
@@ -157,6 +158,7 @@ async def test_the_refusal_names_the_feature_of_each_route(student: Student):
         "my sheet": "mathlab.draft",
         "my archived sheets": "mathlab.draft",
         "my hints": "practice.hints",
+        "lesson parts": "book.lesson_end",
         "my lesson": "book.lesson_end",
     }
     assert {FEATURES[key].plan for key in named.values()} == {Plan.BASIC}

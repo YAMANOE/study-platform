@@ -24,6 +24,7 @@ PAGES = f"{LIBRARY}/books/{BOOK}/pages"
 EVERY_PATH = [
     f"{LIBRARY}/books",
     f"{LIBRARY}/books/{BOOK}/lessons",
+    f"{LIBRARY}/books/{BOOK}/lessons/10",
     f"{LIBRARY}/books/{BOOK}/contents",
     PAGES,
     f"{PAGES}/10",

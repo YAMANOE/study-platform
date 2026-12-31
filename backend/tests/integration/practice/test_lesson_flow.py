@@ -214,6 +214,7 @@ async def test_the_work_of_a_lesson_is_what_was_recorded(student: Student, db_se
         "kind": "example",
         "label": "مثال 1",
         "number": None,
+        "box": [0.1, 0.11, 0.9, 0.19],
         **nothing,
     }
     assert fresh[QUESTION] == {
@@ -222,6 +223,7 @@ async def test_the_work_of_a_lesson_is_what_was_recorded(student: Student, db_se
         "kind": "question",
         "label": None,
         "number": "7",
+        "box": pytest.approx([0.1, 0.31, 0.9, 0.39]),
         **nothing,
     }
 
