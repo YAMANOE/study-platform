@@ -92,20 +92,71 @@ is_running() { [ -n "$(dc ps --status running -q "$1" 2>/dev/null)" ]; }
 # Quotes and brackets of awk and SQL stand in functions of their own, not inside "$( )", which bash 3.2 can misread.
 who_listens() { lsof -nP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | awk 'NR == 2 { print $1 " (PID " $2 ")" }'; }
 
-# need_port PORT SERVICE: free, or held by this stack already.
-need_port() {
-  local holder
-  if is_running "$2"; then return 0; fi
-  holder=""
+# port_holder PORT: prints who holds the port, or nothing when it is free.
+port_holder() {
+  local holder=""
   if command -v lsof >/dev/null 2>&1; then
     holder="$(who_listens "$1" || true)"
   fi
-  if [ -z "${holder}" ] && (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then holder="برنامج لم أعرف اسمه"; fi
-  if [ -n "${holder}" ]; then
-    die "المشكلة: المنفذ (port) رقم ${1} مشغول. الذي يستعمله: ${holder}" \
-      "الحل: أغلق ذلك البرنامج، ثم أعد نفس الأمر." \
-      "إذا كان مشروع Docker آخر، فأوقفه من Docker Desktop، من صفحة Containers."
+  if [ -z "${holder}" ] && (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then holder="unknown program"; fi
+  printf '%s' "${holder}"
+}
+
+# pick_port KEY SERVICE PORT...: the port this stack already uses, or the first free one of the list. Another program
+# on the usual port is not a reason to stop: the next port is taken and said. The choice is kept in .env.
+pick_port() {
+  local key="$1" service="$2" kept port holder first
+  shift 2
+  first="$1"
+  kept="$(env_value "${key}")"
+  if [ -n "${kept}" ] && is_running "${service}"; then
+    PICKED="${kept}"
+    return 0
   fi
+  for port in ${kept} "$@"; do
+    holder="$(port_holder "${port}")"
+    if [ -z "${holder}" ]; then
+      PICKED="${port}"
+      if [ "${port}" != "${first}" ]; then
+        say "NOTE: port ${first} is busy on this Mac ($(port_holder "${first}")). Using port ${port} for ${service} instead."
+      fi
+      return 0
+    fi
+  done
+  die "PROBLEM: no free port found for ${service}. Tried: ${kept} $*" \
+    "FIX: stop the other program or Docker project that uses these ports, then run the same command again."
+}
+
+# put KEY VALUE: writes the value into .env, over what was there.
+put() {
+  KEY="$1" VALUE="$2" awk '
+    BEGIN { key = ENVIRON["KEY"]; value = ENVIRON["VALUE"] }
+    index($0, key "=") == 1 { if (!done) print key "=" value; done = 1; next }
+    { print }
+    END { if (!done) print key "=" value }
+  ' "${ENV_FILE}" >"${ENV_FILE}.new"
+  mv "${ENV_FILE}.new" "${ENV_FILE}"
+  chmod 600 "${ENV_FILE}"
+}
+
+# The two addresses, from the ports kept in .env.
+set_addresses() {
+  local web="" api=""
+  if [ -f "${ENV_FILE}" ]; then
+    web="$(env_value WEB_PORT)"
+    api="$(env_value API_PORT)"
+  fi
+  SITE="http://localhost:${web:-8080}"
+  API="http://localhost:${api:-8000}"
+}
+
+need_ports() {
+  pick_port WEB_PORT web 8080 8081 8088 18080
+  put WEB_PORT "${PICKED}"
+  put FRONTEND_URL "http://localhost:${PICKED}"
+  pick_port API_PORT api 8000 8001 8008 18000
+  put API_PORT "${PICKED}"
+  set_addresses
 }
 
 # .env -----------------------------------------------------------------------------------------------------------------
@@ -255,8 +306,6 @@ renew_database_password() {
 start() {
   local had_volume="no"
   need_docker
-  need_port 8080 web
-  need_port 8000 api
   if docker volume inspect "${VOLUME}" >/dev/null 2>&1; then had_volume="yes"; fi
   # On the first run a problem with the books is said now, not after minutes of building.
   if [ "${had_volume}" = "no" ] && [ "${WITH_DATA}" = "yes" ]; then
@@ -264,6 +313,7 @@ start() {
     check_data
   fi
   need_env
+  need_ports
 
   step "أبني المنصة. أول مرة تحتاج إنترنت وعدة دقائق، وبعدها أسرع."
   dc build || die "المشكلة: لم يكتمل البناء. السبب مكتوب في آخر الأسطر فوق." \
@@ -291,6 +341,10 @@ start() {
 
 welcome() {
   say "" \
+    "READY. Open in your browser:  ${SITE}" \
+    "API docs:                     ${API}/docs" \
+    "Sign-up code:                 bash scripts/run-local.sh code" \
+    "" \
     "المنصة تعمل الآن على جهازك." \
     "" \
     "افتح الموقع في المتصفح:" \
@@ -453,9 +507,15 @@ case "${COMMAND}" in
     done
     "${COMMAND}"
     ;;
-  plan) plan "${1:-}" "${2:-}" ;;
+  plan)
+    set_addresses
+    plan "${1:-}" "${2:-}"
+    ;;
   logs) logs "$@" ;;
-  code | status | stop | usage) "${COMMAND}" ;;
+  code | status | stop | usage)
+    set_addresses
+    "${COMMAND}"
+    ;;
   *)
     usage >&2
     exit 2
