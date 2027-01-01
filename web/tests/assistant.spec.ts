@@ -204,6 +204,7 @@ test("earlier conversations are found by their page", async ({ page }) => {
   await expect(win(page).getByText("وين واقف؟")).toBeVisible()
   await press(page, "محادثاتك")
   await win(page)
+    .getByRole("log")
     .getByRole("button", { name: /صفحة 11/ })
     .click()
   await expect(cuttings(page)).toHaveCount(2)

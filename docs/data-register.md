@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 90 | 15 |
-| How long to keep it is open | 80 | 10 |
-| How to delete it is open | 79 | 6 |
+| With a card | 92 | 15 |
+| How long to keep it is open | 82 | 10 |
+| How to delete it is open | 81 | 6 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
@@ -91,6 +91,48 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided |
 | Deleted | **Open** (D210): a solution left out of the next load stays |
 | Withdrawn | **Open** (D210): taking content back from students is S07's decision, and no step is designed or built |
+
+#### `s05_library.teacher_guide`
+
+| | |
+|---|---|
+| Purpose | An edition of a teacher's guide, tied to the student's books by subject and grade (D97, D137). |
+| Kind of purpose | source and production (مصدر وإنتاج) |
+| Owner | s05_library |
+| Readers | Only the student's assistant, as what an answer rests on. No route lists it or shows it. |
+| Writers | None yet: no guide is loaded and there is no loader. |
+| Source | An official teacher's guide the owner brings. |
+| Relations | `s05_library.book_edition` |
+| Original or copy | original (أصلية) |
+| Version | none: another file is another edition |
+| When corrected | Overwritten in place under the next version. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: The guide and its page records, which the platform does not keep |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210, D243): what to delete when a licence ends is not decided |
+| Withdrawn | **Open** (D210): taking content back is S07's decision, and no step is designed or built |
+
+#### `s05_library.teacher_guide_page`
+
+| | |
+|---|---|
+| Purpose | What a page of a teacher's guide says, in the form of a book's page record. No picture of it is kept. |
+| Kind of purpose | source and production (مصدر وإنتاج) |
+| Owner | s05_library |
+| Readers | Only the student's assistant, as what an answer rests on. No route lists it or shows it. |
+| Writers | None yet: no guide is loaded and there is no loader. |
+| Source | An official teacher's guide the owner brings. |
+| Relations | `s05_library.teacher_guide` |
+| Original or copy | original (أصلية) |
+| Version | `version` |
+| When corrected | Overwritten in place under the next version. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | can be rebuilt (يمكن إعادة بنائه). From: The guide and its page records, which the platform does not keep |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210, D243): what to delete when a licence ends is not decided |
+| Withdrawn | **Open** (D210): taking content back is S07's decision, and no step is designed or built |
 
 #### `s06_content_prep.generated_question`
 
