@@ -10,23 +10,6 @@
     line-height: 28px;
     font-weight: 600;
   }
-  .pl-title {
-    gap: 4px;
-    & > h1 {
-      flex: 0 1 auto;
-    }
-  }
-  .pl-tool {
-    flex: none;
-    margin-inline-start: auto;
-  }
-  .pl-date {
-    flex: none;
-    align-self: flex-end;
-    margin-inline-start: 12px;
-    padding-bottom: 20px;
-    white-space: nowrap;
-  }
   .pl-plus {
     flex: none;
     padding-inline: 8px;
@@ -37,13 +20,6 @@
     line-height: 20px;
     font-weight: 600;
   }
-  .pl-title > .pl-plus {
-    margin-inline-start: 12px;
-  }
-  .app-lead .pl-plus {
-    display: none;
-    margin-inline-start: 8px;
-  }
   .pl-idle {
     color: var(--soft);
     &:hover,
@@ -53,13 +29,6 @@
     & > .app-icon {
       color: var(--soft);
     }
-  }
-  .app-key-main + .app-quiet {
-    margin-bottom: -8px;
-  }
-  .pl-close {
-    margin-top: 12px;
-    padding-top: 12px;
   }
 
   /* the seven days, and the lessons of a unit: equal columns */
@@ -221,14 +190,54 @@
     white-space: nowrap;
   }
 
-  /* «تقدّمي»: the subjects, each with its own three counts */
+  /* «تقدّمي»: its three entries, and the subjects with their own three counts */
+  .pl-entries {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    /* Twice, over a line of a list that is wider than its card. */
+    &.pl-entries > .app-act {
+      display: flex;
+      gap: 12px;
+      width: auto;
+      max-width: none;
+      min-height: 52px;
+      margin: 0;
+      padding-inline: 16px;
+      border-radius: 14px;
+      background: var(--face);
+      box-shadow: var(--sh);
+      font-weight: 500;
+      &:is(a):hover {
+        background: var(--tint);
+      }
+      /* What is said of it stands at the end of its line. */
+      & > :last-child {
+        flex: none;
+        margin-inline: auto 0;
+      }
+      & > .app-icon:last-child {
+        color: var(--soft);
+      }
+    }
+  }
+  .pl-dot {
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--subject-edge);
+  }
   .pl-row {
     display: grid;
     grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)) 16px;
     gap: 0 8px;
     align-items: center;
-    min-height: 56px;
-    border-top: 1px solid var(--line);
+    min-height: 48px;
+    margin-inline: -10px;
+    padding-inline: 10px;
+    border-radius: 12px;
     transition: background-color var(--fast);
     &:is(a):hover {
       background: var(--sky);
@@ -238,73 +247,77 @@
     }
   }
   .pl-row-head {
-    min-height: 48px;
-    border: 0;
+    min-height: 36px;
+    margin-top: 4px;
     color: var(--soft);
     font-size: 14px;
     line-height: 20px;
   }
   .pl-row-name {
     display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-columns: 12px minmax(0, 1fr);
     align-items: center;
+    gap: 12px;
     font-weight: 600;
   }
   .pl-row-none {
     grid-column: 2 / 5;
   }
 
-  /* ideas solved alone, added up week by week */
-  .pl-bars {
-    display: grid;
+  /* ideas solved alone, added up week by week: the columns of «لوحتي» */
+  .pl-weeks-chart {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    height: 192px;
-    margin-top: 16px;
+    margin-top: 8px;
+    & > button > span {
+      align-items: center;
+      width: 24px;
+      height: 176px;
+      padding-top: 24px;
+      & > b {
+        font-size: 14px;
+        line-height: 20px;
+        font-weight: 600;
+      }
+      & > i {
+        width: 100%;
+        flex: none;
+      }
+    }
   }
-  .pl-bar {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    border-radius: 8px;
-    font-size: 14px;
-    line-height: 20px;
-    text-align: center;
-    transition: background-color var(--fast);
-    & > b {
-      font-size: 16px;
-      line-height: 24px;
-      font-weight: 600;
+  /* the mark of an exam as it was given, a piece for each */
+  .pl-results {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    & a {
+      display: block;
+      margin-inline: -10px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      transition: background-color var(--fast);
+      &:hover {
+        background: var(--sky);
+      }
     }
-    & > i {
-      width: 32px;
-    }
-    & > .pl-new {
-      margin-block: 4px;
-      border-radius: 8px 8px 0 0;
-    }
-    & > span {
-      width: 100%;
-      height: 32px;
-      padding-top: 4px;
-      border-top: 1px solid var(--line);
+    & small {
+      display: block;
       color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
     }
-    &:hover,
-    &[aria-pressed="true"] {
-      background: var(--sky);
-    }
-    &[aria-pressed="true"] > span {
-      border-top-color: var(--blue);
-      color: var(--ink);
-      font-weight: 700;
+    & .hm-marks {
+      gap: 2px;
+      margin-top: 8px;
     }
   }
-  .pl-new {
-    background: var(--blue);
-  }
-  .pl-before {
-    background: var(--edge);
+  .pl-result-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 600;
+    & > :last-child {
+      white-space: nowrap;
+    }
   }
   .pl-legend {
     display: flex;
@@ -330,10 +343,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px 32px;
     margin-top: 8px;
-  }
-  .app-canvas .app-part {
-    margin-top: 32px;
-    padding-top: 32px;
   }
   .pl-first {
     margin-block: 16px;
@@ -372,6 +381,9 @@
       }
     }
   }
+  .pl-map {
+    padding-block: 12px 18px;
+  }
   .pl-lane-head {
     display: flex;
     justify-content: space-between;
@@ -379,27 +391,20 @@
     margin-bottom: 8px;
     padding-top: 16px;
   }
-  .pl-lesson-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 16px;
-    margin-bottom: 8px;
-  }
   .pl-idea {
     display: grid;
     grid-template-columns: 24px minmax(0, 1fr) auto 16px;
     align-items: center;
     column-gap: 8px;
-    width: 100%;
-    min-height: 56px;
-    border-top: 1px solid var(--line);
+    width: calc(100% + 20px);
+    min-height: 52px;
+    margin-inline: -10px;
+    padding-inline: 10px;
+    border-radius: 12px;
     text-align: start;
     transition: background-color var(--fast);
     & > :nth-child(2) {
-      margin-inline-start: -8px;
-      font-weight: 600;
+      font-weight: 500;
     }
     & > .app-icon {
       transition: transform var(--slow);
@@ -437,9 +442,26 @@
   /* a choice in a list of the system */
   .pl-filters {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
-    margin-bottom: 16px;
+    & select {
+      height: var(--key-h);
+      box-shadow: var(--sh);
+      &:not([data-set="true"]) {
+        border-color: transparent;
+      }
+    }
+    & .app-icon {
+      top: calc(var(--key-h) / 2 - 8px);
+    }
+    .pl-map > & {
+      grid-template-columns: minmax(0, 360px);
+      margin-bottom: 8px;
+      & select {
+        background: var(--key-second);
+        box-shadow: none;
+      }
+    }
   }
   .pl-select {
     position: relative;
@@ -474,33 +496,54 @@
   }
 
   /* «دفتر أخطائي»: a card is a block of its subject */
+  .pl-notebook {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .pl-notebook-bar {
+    justify-content: space-between;
+  }
+  .pl-cards {
+    display: grid;
+    gap: 12px;
+    & > li > .app-quiet {
+      margin-inline: 12px;
+    }
+  }
   .pl-card {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 16px;
-    padding: 12px 16px;
-    border-inline-start: 4px solid var(--subject-edge);
-    border-radius: 8px;
+    padding: 14px 20px;
+    border-radius: 16px;
     background: var(--subject-tint);
     color: var(--subject-text);
+    transition: box-shadow var(--slow);
     &:hover {
-      outline: 1px solid var(--subject-edge);
+      box-shadow: var(--sh-high);
     }
     & > :nth-child(even) {
       justify-self: end;
       white-space: nowrap;
     }
+    & > :nth-child(1) {
+      font-weight: 700;
+    }
     & > :nth-child(2) {
       line-height: 28px;
       font-weight: 600;
     }
+    & .pl-dot {
+      margin-inline-end: 8px;
+      vertical-align: -1px;
+    }
   }
   .pl-card-done {
-    border: 1px solid var(--line);
-    border-inline-start: 4px solid var(--subject-edge);
     background: var(--face);
+    box-shadow: var(--sh);
     color: var(--ink);
-    & > :nth-child(3) {
+    & > :nth-child(n + 3) {
       color: var(--soft);
     }
   }
@@ -581,57 +624,65 @@
       opacity: 1;
     }
   }
+  .pl-times {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 10px;
+  }
   .pl-time {
     display: grid;
-    min-height: 56px;
-    padding: 4px 12px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    margin-inline: -14px;
+    align-content: start;
+    height: 100%;
+    min-height: 54px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: var(--face);
+    box-shadow: var(--sh);
     transition: background-color var(--fast);
-    & > :last-child {
+    & > b {
+      font-weight: 600;
+    }
+    & > span {
       color: var(--soft);
       font-size: 14px;
       line-height: 20px;
     }
     &:hover {
-      background: var(--sky);
+      background: var(--tint);
     }
+  }
+  .pl-ends {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
   }
 
   @media (max-width: 860px) {
-    .pl-date {
-      margin-inline-start: 4px;
-      padding-bottom: 12px;
-    }
-    .pl-title {
-      gap: 4px;
-      & > .pl-plus {
-        display: none;
-      }
-    }
-    .app-lead .pl-plus {
-      display: inline-block;
-    }
     .pl-weeks {
       justify-content: center;
       margin: 0 0 8px;
     }
-    /* parts of the panel can stand under the canvas */
-    .pl-flow {
-      & > .app-panel {
-        display: contents;
-      }
-      & .pl-late {
-        order: 3;
-      }
-    }
-    .app-canvas .app-part {
-      margin-top: 24px;
-      padding-top: 24px;
-    }
+    .pl-entries,
+    .pl-ends,
     .pl-columns {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .pl-entries {
+      gap: 8px;
+    }
+    .pl-ends {
+      gap: 16px;
+    }
+    .pl-times {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .pl-notebook-bar > .app-two {
+      width: 100%;
+      & > * {
+        flex: 1;
+      }
     }
     .pl-row {
       grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) 16px;
@@ -653,8 +704,11 @@
     .pl-strip:not(.pl-lessons) {
       margin-inline-start: 0;
     }
-    .pl-filters:not(:has(> :only-child)) {
+    .pl-filters {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      & > :only-child {
+        grid-column: 1 / -1;
+      }
     }
     .pl-tries {
       padding-inline-start: 0;
@@ -668,7 +722,7 @@
       }
     }
     .pl-card {
-      padding: 12px;
+      padding: 12px 16px;
       & > :nth-child(n + 3) {
         grid-column: 1 / -1;
         justify-self: start;

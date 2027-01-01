@@ -57,11 +57,11 @@ export function useMove() {
   }
 }
 
-// --- the lists beside the grid ----------------------------------------------------
+// --- the lists under the grid ----------------------------------------------------
 
 export type Groups = Record<"today" | "loose" | "week", PlanTask[]>
 
-/** The same tasks as on the grid, in the lists of the panel (D143, D233). */
+/** The same tasks as on the grid, in the lists under it (D143, D233). */
 export function groupsOf(plan: StudyPlan, now: Date): Groups {
   const today = dayKey(now)
   const missed = plan.tasks.filter(({ state }) => state === "missed")
@@ -188,6 +188,10 @@ type Hand = {
   spot?: Spot
 }
 
+/** So near to the edge of the window the page moves, so much in a frame. */
+const EDGE = 56
+const STEP = 8
+
 /**
  * Dragging a task, from the grid or from a list, to an hour of the week. The
  * place it would land on is shown, and letting go asks before anything moves.
@@ -243,6 +247,35 @@ export function useDrag(plan: StudyPlan, start: Date, now: Date) {
     const clash = clashAt(taken, to, task.minutes, now, task.id)
     return { ...to, problem: clash && (clash.past ? "past" : "taken") }
   }
+
+  // The lists stand under the hours: a task held at the edge of the window
+  // brings the rest of the page to it.
+  const held = useRef<Hand>(undefined)
+  held.current = hand
+  const inHand = !!hand
+  const spotOf = useRef(spotAt)
+  spotOf.current = spotAt
+  useEffect(() => {
+    if (!inHand) return
+    let frame = requestAnimationFrame(function next() {
+      const { current } = held
+      if (current) {
+        const { task, x, y, dy } = current
+        const by =
+          y < EDGE
+            ? -STEP
+            : y > document.documentElement.clientHeight - EDGE
+              ? STEP
+              : 0
+        const before = window.scrollY
+        if (by) window.scrollBy({ top: by, behavior: "instant" })
+        if (window.scrollY !== before)
+          setHand({ ...current, spot: spotOf.current(task, x, y, dy) })
+      }
+      frame = requestAnimationFrame(next)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [inHand])
 
   const drag = (task: PlanTask) => ({
     onPointerDown: (event: React.PointerEvent<HTMLAnchorElement>) => {

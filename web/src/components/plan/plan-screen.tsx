@@ -7,12 +7,12 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 
-import { AppSheet, Lead } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
+import { Card, Page, PageTop } from "@/components/app/page"
 import { useSmall } from "@/components/app/small"
 import { LockNote } from "@/components/locked"
 import { DayGrid } from "@/components/plan/grid"
-import { NotReady, Plus, Title } from "@/components/plan/parts"
+import { LeadCard, NotReadyKey, Plus } from "@/components/plan/parts"
 import {
   placesIn,
   StartLead,
@@ -50,7 +50,7 @@ import {
   weekRange,
   weekStart,
 } from "@/lib/dates"
-import { booksQuery, subjectStyle } from "@/lib/library"
+import { booksQuery } from "@/lib/library"
 import type { Lock } from "@/lib/plan"
 import {
   isNow,
@@ -137,50 +137,44 @@ export function PlanScreen({
     onAdd: form,
     lead: next?.plan && leadOf(next.plan.tasks, now),
   }
-  const title = (
-    <Title
-      beside={
-        week ? (
-          small ? (
-            <p className="pl-date">{weekRange(start, false)}</p>
-          ) : (
-            <Weeks start={start} />
-          )
-        ) : (
-          <p className="pl-date">
-            {dayKey(day) === dayKey(today)
-              ? longDay(day)
-              : `${day.getDate()} ${monthName(day)}`}
-          </p>
-        )
-      }
-      tool={
-        <nav aria-label="العرض" className="app-two">
-          <Link
-            to="/today"
-            search={{}}
-            activeOptions={{ exact: true, includeSearch: false }}
-          >
-            يوم
-          </Link>
-          <Link to="/week" activeOptions={{ includeSearch: false }}>
-            أسبوع
-          </Link>
-        </nav>
-      }
-    >
-      {week
-        ? small
-          ? "الأسبوع"
-          : `${monthName(addDays(start, 3))} ${addDays(start, 3).getFullYear()}`
-        : dayKey(day) === dayKey(today)
-          ? "اليوم"
-          : DAYS[day.getDay()]}
-    </Title>
-  )
+  const at = dayKey(day) === dayKey(today)
+  const date = week
+    ? small && weekRange(start, false)
+    : at
+      ? longDay(day)
+      : `${day.getDate()} ${monthName(day)}`
   return (
-    <>
-      {title}
+    <Page>
+      <PageTop
+        title={
+          week
+            ? small
+              ? "الأسبوع"
+              : `${monthName(addDays(start, 3))} ${addDays(start, 3).getFullYear()}`
+            : at
+              ? "اليوم"
+              : DAYS[day.getDay()]
+        }
+        beside={week && !small && <Weeks start={start} />}
+        facts={[date]}
+        tool={
+          <>
+            {!week && !small && plan && !plan.empty && <Lighten />}
+            <nav aria-label="العرض" className="app-two">
+              <Link
+                to="/today"
+                search={{}}
+                activeOptions={{ exact: true, includeSearch: false }}
+              >
+                يوم
+              </Link>
+              <Link to="/week" activeOptions={{ includeSearch: false }}>
+                أسبوع
+              </Link>
+            </nav>
+          </>
+        }
+      />
       {!plan || plan.empty ? (
         <EmptyPlan {...shared} {...{ week, lock }} />
       ) : week ? (
@@ -192,9 +186,15 @@ export function PlanScreen({
         <TaskForm day={dayOf(add) && add} now={now} onClose={close} />
       )}
       <Told />
-    </>
+    </Page>
   )
 }
+
+const Lighten = () => (
+  <NotReadyKey icon="clock" plus>
+    خفّف يومي
+  </NotReadyKey>
+)
 
 type Shared = {
   now: Date
@@ -205,9 +205,9 @@ type Shared = {
   lead?: PlanTask
 }
 
-// --- the panel ------------------------------------------------------------------
+// --- the row on top ---------------------------------------------------------------
 
-/** The task in the first four lines, with the blue key that opens its book. */
+/** The task of the moment, with the blue key that opens its book. */
 function TaskLead({
   task,
   now,
@@ -227,28 +227,27 @@ function TaskLead({
   const today = task.day === dayKey(now)
   const { state } = task
   return (
-    <>
-      <Lead
-        state={
-          state === "done"
-            ? "أنجزتها"
-            : state === "missed"
-              ? `فات موعدها ${timeWords(task, startOfDay(now))}`
-              : isNow(task, now)
-                ? "الآن"
-                : state === "started"
-                  ? "بدأتها"
-                  : timeWords(task, startOfDay(now))
-        }
-        title={taskTitle(task)}
-        about={`${task.subject}، ${lengthOf(task.minutes)}`}
-        colour={subjectStyle(task.subject)["--subject-edge"]}
-        more={
-          same && state !== "done"
-            ? "مكانك محفوظ كما تركته."
-            : [taskPlace(task), name].filter(Boolean).join("، ")
-        }
-      />
+    <LeadCard
+      state={
+        state === "done"
+          ? "أنجزتها"
+          : state === "missed"
+            ? `فات موعدها ${timeWords(task, startOfDay(now))}`
+            : isNow(task, now)
+              ? "الآن"
+              : state === "started"
+                ? "بدأتها"
+                : timeWords(task, startOfDay(now))
+      }
+      title={taskTitle(task)}
+      about={`${task.subject}، ${lengthOf(task.minutes)}`}
+      more={
+        same && state !== "done"
+          ? "مكانك محفوظ كما تركته."
+          : [taskPlace(task), name].filter(Boolean).join("، ")
+      }
+      subject={task.subject}
+    >
       <Link
         {...taskLink(task)}
         onClick={() => begin(task)}
@@ -269,49 +268,40 @@ function TaskLead({
       >
         تفاصيل المهمة
       </Link>
-    </>
+    </LeadCard>
   )
 }
 
-/** The task that leads, and the book the student stopped in where it is another. */
-function LeadPart({ task, now, stopped }: Shared & { task?: PlanTask }) {
+/**
+ * The task that leads, and beside it the book the student stopped in where it
+ * is another. The same row over the day and the week, so that going from one to
+ * the other moves only the hours.
+ */
+function LeadRow({ task, now, stopped }: Shared & { task?: PlanTask }) {
   const [first, second] = stopped
-  if (task) {
-    const other = stopped.find(({ place }) => !isWhereStopped(task, [place]))
-    return (
-      <div>
+  const other = task
+    ? stopped.find(({ place }) => !isWhereStopped(task, [place]))
+    : second
+  return (
+    <section aria-label="التالي" className="pl-band">
+      {task ? (
         <TaskLead
           task={task}
           now={now}
           places={stopped.map(({ place }) => place)}
         />
-        {other && <StoppedToo {...other} />}
-      </div>
-    )
-  }
-  return (
-    <div>
-      {first ? (
-        <>
-          <StoppedLead {...first} />
-          <Link
-            to="/left/$bookId"
-            params={{ bookId: first.book.id }}
-            className="app-quiet"
-          >
-            تفاصيل ما تركته
-          </Link>
-        </>
+      ) : first ? (
+        <StoppedLead {...first} />
       ) : (
         <StartLead />
       )}
-      {second && <StoppedToo {...second} />}
-    </div>
+      {other && <StoppedToo {...other} />}
+    </section>
   )
 }
 
-/** What else can be done with the plan. On a phone it stands under the hours. */
-function More({ plan, onAdd }: { plan: StudyPlan; onAdd?: () => void }) {
+/** The plan as a whole: made again, or taken back. */
+function Whole({ plan }: { plan: StudyPlan }) {
   const queryClient = useQueryClient()
   const { run, error } = useOperation(async () => {
     await undoPlan(crypto.randomUUID())
@@ -319,13 +309,7 @@ function More({ plan, onAdd }: { plan: StudyPlan; onAdd?: () => void }) {
     await planChanged(queryClient)
   })
   return (
-    <div className="app-part pl-after">
-      {onAdd && (
-        <button type="button" onClick={onAdd} className="app-act">
-          <Icon name="plus" />
-          <span>أضف مهمة بيدك</span>
-        </button>
-      )}
+    <>
       <Link to="/arrange" className="app-act">
         <Icon name="tune" />
         <span>جرّب قبل ما تعتمد</span>
@@ -338,8 +322,7 @@ function More({ plan, onAdd }: { plan: StudyPlan; onAdd?: () => void }) {
         </button>
       )}
       <Refused error={error} />
-      <NotReady icon="clock">خفّف يومي</NotReady>
-    </div>
+    </>
   )
 }
 
@@ -367,6 +350,7 @@ function Day({
   ...shared
 }: Shared & { plan: StudyPlan; day: Date }) {
   const { now, start, lead, onAdd } = shared
+  const small = useSmall()
   const key = dayKey(day)
   const own = plan.tasks.filter((task) => task.day === key)
   const [chosen, setChosen] = useState<string>()
@@ -374,21 +358,15 @@ function Day({
     own.find(({ id }) => id === chosen) ?? (key === dayKey(now) ? lead : own[0])
   const choose = ({ id }: PlanTask) => {
     setChosen(id)
-    // On a phone the panel is above the hours.
+    // On a phone it may be out of sight, above the hours.
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
     if (matchMedia("(max-width: 860px)").matches)
       window.scrollTo({ top: 0, behavior: calm ? "instant" : "smooth" })
   }
   return (
-    <AppSheet>
-      <section aria-label="التالي" className="app-panel">
-        <LeadPart {...shared} task={task} />
-        <More
-          plan={plan}
-          onAdd={() => onAdd(key < dayKey(now) ? undefined : key)}
-        />
-      </section>
-      <section aria-label="خطة اليوم" className="app-canvas">
+    <>
+      <LeadRow {...shared} task={task} />
+      <Card aria-label="خطة اليوم" className="pl-hours">
         <Strip start={start} today={now} />
         <Exams exams={plan.exams} day={key} />
         {own.length === 0 && (
@@ -397,10 +375,22 @@ function Day({
           </div>
         )}
         <DayGrid {...{ plan, day, now }} chosen={task?.id} onChoose={choose} />
-        <Waiting plan={plan} now={now} />
-        <RecoveryReminder />
-      </section>
-    </AppSheet>
+      </Card>
+      <div className="pg-slim">
+        {small && <Lighten />}
+        <button
+          type="button"
+          onClick={() => onAdd(key < dayKey(now) ? undefined : key)}
+          className="app-act"
+        >
+          <Icon name="plus" />
+          <span>أضف مهمة بيدك</span>
+        </button>
+        <Whole plan={plan} />
+      </div>
+      <Waiting plan={plan} now={now} />
+      <RecoveryReminder />
+    </>
   )
 }
 
@@ -409,10 +399,10 @@ function Waiting({ plan, now }: { plan: StudyPlan; now: Date }) {
   const { loose } = groupsOf(plan, now)
   if (loose.length === 0) return null
   return (
-    <div data-waiting className="pl-waiting">
-      <h2 className="app-strong">بلا موعد</h2>
+    <Card data-waiting>
+      <h2>بلا موعد</h2>
       <TaskLines tasks={loose} now={now} />
-    </div>
+    </Card>
   )
 }
 
@@ -426,52 +416,9 @@ function Week({ plan, ...shared }: Shared & { plan: StudyPlan }) {
   const { drag, asked, setAsked } = dragging
   const here = dayKey(weekStart(now)) === dayKey(start)
   return (
-    <AppSheet>
-      <section aria-label="التالي" className="app-panel">
-        <LeadPart {...shared} task={lead} />
-        {!small && (
-          <>
-            {here && (
-              <div className="app-part pl-lists">
-                <Fold title="مهام اليوم" onAdd={() => onAdd(dayKey(now))}>
-                  {today.length ? (
-                    <TaskLines tasks={today} now={now} drag={drag} />
-                  ) : (
-                    <NothingOn />
-                  )}
-                </Fold>
-              </div>
-            )}
-            {loose.length > 0 && (
-              <div data-waiting className="app-part pl-lists">
-                <h2 className="pl-list-head">بلا موعد</h2>
-                <TaskLines tasks={loose} now={now} drag={drag} />
-              </div>
-            )}
-            <div className="app-part pl-lists">
-              <Fold
-                title={here ? "هذا الأسبوع" : "مهام الأسبوع"}
-                start={false}
-                onAdd={() =>
-                  onAdd(
-                    here || dayKey(start) < dayKey(now)
-                      ? undefined
-                      : dayKey(start),
-                  )
-                }
-              >
-                {week.length ? (
-                  <TaskLines tasks={week} now={now} day drag={drag} />
-                ) : (
-                  <p className="app-soft">لا مهام أخرى في هذا الأسبوع.</p>
-                )}
-              </Fold>
-            </div>
-          </>
-        )}
-        <More plan={plan} />
-      </section>
-      <section aria-label="أيام الأسبوع" className="app-canvas">
+    <>
+      <LeadRow {...shared} task={lead} />
+      <Card aria-label="أيام الأسبوع" className="pl-hours">
         {small ? (
           <>
             <Weeks start={start} />
@@ -485,7 +432,7 @@ function Week({ plan, ...shared }: Shared & { plan: StudyPlan }) {
               <WeekGrid {...{ plan, start, now, dragging }} />
             </div>
             <Exams exams={plan.exams} />
-            <p className="app-soft mt-4">
+            <p className="app-soft mt-3">
               اسحب أي مهمة إلى يوم أو ساعة أخرى. اضغطها لتفتحها.
             </p>
             {asked && (
@@ -493,9 +440,55 @@ function Week({ plan, ...shared }: Shared & { plan: StudyPlan }) {
             )}
           </>
         )}
-        <RecoveryReminder />
-      </section>
-    </AppSheet>
+      </Card>
+      <div className="pl-lists">
+        {!small && here && (
+          <Card>
+            <Fold title="مهام اليوم" onAdd={() => onAdd(dayKey(now))}>
+              {today.length ? (
+                <TaskLines tasks={today} now={now} drag={drag} />
+              ) : (
+                <NothingOn />
+              )}
+            </Fold>
+          </Card>
+        )}
+        <div className="pl-beside">
+          {!small && loose.length > 0 && (
+            <Card data-waiting>
+              <h2>بلا موعد</h2>
+              <TaskLines tasks={loose} now={now} drag={drag} />
+            </Card>
+          )}
+          <Card className="pl-more">
+            <Lighten />
+            <Whole plan={plan} />
+          </Card>
+        </div>
+        {!small && (
+          <Card>
+            <Fold
+              title={here ? "هذا الأسبوع" : "مهام الأسبوع"}
+              start={false}
+              onAdd={() =>
+                onAdd(
+                  here || dayKey(start) < dayKey(now)
+                    ? undefined
+                    : dayKey(start),
+                )
+              }
+            >
+              {week.length ? (
+                <TaskLines tasks={week} now={now} day drag={drag} />
+              ) : (
+                <p className="app-soft">لا مهام أخرى في هذا الأسبوع.</p>
+              )}
+            </Fold>
+          </Card>
+        )}
+      </div>
+      <RecoveryReminder />
+    </>
   )
 }
 
@@ -509,13 +502,11 @@ function EmptyPlan({
   const { start, now, stopped, onAdd } = shared
   const small = useSmall()
   return (
-    <AppSheet>
-      <section aria-label="التالي" className="app-panel">
-        <LeadPart {...shared} />
-      </section>
-      <section
+    <>
+      <LeadRow {...shared} />
+      <Card
         aria-label={week ? "أيام الأسبوع" : "خطة اليوم"}
-        className="app-canvas"
+        className="pl-hours"
       >
         {week && small && <Weeks start={start} />}
         <Strip start={start} today={now} />
@@ -547,9 +538,9 @@ function EmptyPlan({
             </Link>
           )}
         </div>
-        <RecoveryReminder />
-      </section>
-    </AppSheet>
+      </Card>
+      <RecoveryReminder />
+    </>
   )
 }
 

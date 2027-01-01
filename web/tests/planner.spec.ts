@@ -352,7 +352,21 @@ test("a wide screen: a task is dragged, asked about, moved and taken back", asyn
 
   // From the list, one without a time. Escape is a no.
   const line = page.locator(`[data-line="${loose.id}"]`)
-  await dragTo(page, line, 6, 16)
+  await line.scrollIntoViewIfNeeded()
+  const from = await middleOf(line)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 12, from.y + 12)
+  // The lists are under the hours: at the edge of the window the page comes.
+  await page.mouse.move(from.x, 8)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  const box = await page.locator("[data-grid]").boundingBox()
+  if (!box) throw new Error("no grid")
+  await page.mouse.move(
+    box.x + (box.width - 56) / 14,
+    box.y + 64 + 2 * 64 + 20,
+    { steps: 4 },
+  )
   await page.mouse.up()
   await expect(ask).toContainText("من بلا موعد إلى السبت 16:00")
   await page.keyboard.press("Escape")
@@ -533,8 +547,8 @@ test("by keyboard alone a task gets another time", async ({ page }) => {
   await page.keyboard.press("Enter")
   const mover = page.locator("[data-mover]")
   await expect(mover).toContainText("اختر يومًا أو ساعة.")
-  await page.keyboard.press("Tab")
-  await page.keyboard.press("Tab")
+  // The pin, which stands beside it, then the days.
+  for (const _ of ["pin", "today", "tomorrow"]) await page.keyboard.press("Tab")
   await expect(mover.getByRole("button", { name: "الأربعاء 13" })).toBeFocused()
   await page.keyboard.press("Space")
   await expect(mover).toContainText("من اليوم 18:00 إلى الأربعاء 18:00")
@@ -591,9 +605,10 @@ test("a plan is made: hours, a preview, another limit, then the yes and its way 
   // Why it is there is the planner's own rule, and no guess.
   await page.locator("[data-task]").first().click()
   if (!wide()) await page.getByRole("link", { name: "افتح المهمة" }).click()
-  await expect(page.getByRole("region", { name: "المهمة" })).toContainText(
-    "امتحان هذه المادة قريب، فجاءت أولًا.",
-  )
+  const why = page.getByText("امتحان هذه المادة قريب، فجاءت أولًا.")
+  await expect(why).toBeHidden()
+  await page.getByRole("button", { name: "لماذا هذه المهمة؟" }).click()
+  await expect(why).toBeVisible()
   // Also long after the short word is gone.
   await page.goto("/week")
   await page.getByRole("button", { name: "تراجع عن آخر خطة" }).click()
