@@ -33,6 +33,9 @@ WINDOW_FILES = ("hadith_layer_windows4.bin",)
 """From the PDF's own text layer, which loses letters. Three words of it match ordinary prose, so four are asked for."""
 PAGE_FILE = "page_words.bin"
 """What is printed on each page, a word and two in a row, each with its page before it."""
+GLOSSARY_FILE = "glossary_words.bin"
+"""The words of the page's verses that its glossary prints again in ordinary type, each with its page before it. They are the
+verse's wording all the same, so one is enough, wherever it stands."""
 PIECES = 3
 """So many different pieces of what one page prints are the passage itself, cut up."""
 
@@ -126,7 +129,8 @@ class ProtectedWording:
         self._runs = _read(digests, RUN_FILES) if digests is not None else set()
         self._windows = _read(digests, WINDOW_FILES) if digests is not None else set()
         self._on_page = _read(digests, [PAGE_FILE]) if digests is not None else set()
-        self.digests = len(self._runs) + len(self._windows) + len(self._on_page)
+        self._in_glossary = _read(digests, [GLOSSARY_FILE]) if digests is not None else set()
+        self.digests = len(self._runs) + len(self._windows) + len(self._on_page) + len(self._in_glossary)
         self.passages = len(kept)
         self._runs |= {digest(run) for runs in kept for run in runs}
 
@@ -163,6 +167,10 @@ class ProtectedWording:
     def _overlap_with(self, parts: set[tuple[str, ...]], place: str) -> Overlap:
         def printed(*words: str) -> bool:
             return digest((place, *words)) in self._on_page
+
+        rows = (row for words in parts for count in (1, 2) for row in _in_a_row(list(words), count))
+        if any(digest((place, *row)) in self._in_glossary for row in rows):
+            return Overlap.PASSAGE
 
         pieces: set[tuple[str, ...]] = {words for words in parts if len(words) == 1 and printed(*words)}
         """One word counts when it is the whole option or stands in quotation marks; in a sentence, two in a row do."""

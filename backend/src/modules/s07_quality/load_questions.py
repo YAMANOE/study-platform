@@ -1,10 +1,11 @@
 """Load a set of generated questions with the independent checker's verdicts.
 
-    uv run python -m src.modules.s07_quality.load_questions --generated DIR [--checked DIR] [--name NAME]
+    uv run python -m src.modules.s07_quality.load_questions --generated DIR [--checked DIR --ledger FILE] [--name NAME]
         [--scripture-digests DIR] [--page-records DIR] [--stock practice|exam] [--report FILE]
 
 ``--generated`` holds the generator's ``generated.json`` and its figures, ``--checked`` the checker's ``compare.json`` and
 ``summary.json``. Both are outside the repository, and stay there. Without ``--checked`` every new question waits.
+``--ledger`` holds a line of JSON for each folder a checker handed back: the two agents and the hashes of the files.
 A question that quotes a verse or a hadith is held, and its words are not stored. The whole Quran is always compared with.
 ``--scripture-digests`` holds the digests of what the books quote, hadiths above all (``docs/scripture-digests.md``);
 a set of Arabic or of Islamic education is refused without them. ``--page-records`` holds page records that still have
@@ -251,9 +252,7 @@ class _Sieve:
 
     def _is_stale(self, record: GeneratedRecord) -> bool:
         """Whether the verdict is about an earlier text: a repaired question needs a checker who saw the repair."""
-        assert self._checked is not None
-
-        return record.id in self._stale or (bool(record.repair) and not self._checked.newer_than_set)
+        return record.id in self._stale
 
     def _revealed_by(self, question_id: str) -> list[str]:
         """The questions of its lesson before it that give its answer away (D66)."""
@@ -298,6 +297,7 @@ async def load(
     *,
     generated: Path,
     checked: Path | None = None,
+    ledger: Path | None = None,
     name: str | None = None,
     scripture_digests: Path | None = None,
     page_records: Path | None = None,
@@ -312,7 +312,9 @@ async def load(
     if not 0 < len(name) <= RUN_NAME_MAX_LENGTH:
         raise QuestionLoadError(f"a set is named in 1 to {RUN_NAME_MAX_LENGTH} characters")
     given = read_generated(generated)
-    verdicts = read_checked(checked, given) if checked is not None else None
+    if checked is not None and ledger is None:
+        raise QuestionLoadError("verdicts are read only with the ledger that vouches for them: --ledger is needed")
+    verdicts = read_checked(checked, given, ledger) if checked is not None and ledger is not None else None
     book_ids = {record.book for record in given.records}
     try:
         wording = ProtectedWording.from_files(scripture_digests, page_records)
@@ -510,6 +512,7 @@ async def _run(asked: argparse.Namespace) -> LoadReport:
                 db,
                 generated=asked.generated,
                 checked=asked.checked,
+                ledger=asked.ledger,
                 name=asked.name,
                 scripture_digests=asked.scripture_digests,
                 page_records=asked.page_records,
@@ -523,6 +526,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Load generated questions with an independent checker's verdicts.")
     parser.add_argument("--generated", type=Path, required=True, help="the generator's folder, with generated.json")
     parser.add_argument("--checked", type=Path, help="the checker's folder, with compare.json and summary.json")
+    parser.add_argument("--ledger", type=Path, help="who wrote and who checked, with the hashes; needed with --checked")
     parser.add_argument("--name", help="what to call the set; left out, the generator's folder's name")
     parser.add_argument("--scripture-digests", type=Path, help="digests of the verses and hadiths the books quote")
     parser.add_argument("--page-records", type=Path, help="page records whose marked verses and hadiths may not appear")

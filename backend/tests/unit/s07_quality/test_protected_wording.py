@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from src.modules.s07_quality.protected_wording import (
+    GLOSSARY_FILE,
     PAGE_FILE,
     RUN_FILES,
     WINDOW_FILES,
@@ -18,7 +19,7 @@ from src.modules.s10_assistant import scripture
 INVENTED = "قَلَمٌ أَزْرَقُ وَدَفْتَرٌ كَبِيرٌ"
 
 
-def write_digests(directory: Path, runs: str = "", windows: str = "", on_page: str = "") -> Path:
+def write_digests(directory: Path, runs: str = "", windows: str = "", on_page: str = "", glossary: str = "") -> Path:
     """The files as the tools outside the repository write them. The words are already without marks."""
     for name in (*RUN_FILES, *WINDOW_FILES):
         (directory / name).write_bytes(b"")
@@ -26,6 +27,8 @@ def write_digests(directory: Path, runs: str = "", windows: str = "", on_page: s
     (directory / WINDOW_FILES[0]).write_bytes(scripture.digest(windows.split()))
     page = [one for count in (1, 2) for one in page_digests("TEST_SE1/p010", on_page, count)]
     (directory / PAGE_FILE).write_bytes(b"".join(page))
+    entry = page_digests("TEST_SE1/p010", glossary, max(len(glossary.split()), 1))
+    (directory / GLOSSARY_FILE).write_bytes(b"".join(entry))
     return directory
 
 
@@ -89,6 +92,22 @@ def test_the_fields_of_a_question_are_taken_together(tmp_path: Path, texts: list
 
     assert wording.overlap(texts, ["TEST_SE1/p009", "TEST_SE1/p010"]) is expected
     assert wording.overlap(texts, ["TEST_SE1/p011"]) is Overlap.NONE
+
+
+@pytest.mark.parametrize(
+    ("glossary", "text", "expected"),
+    [
+        ("الخشبيّ", "عنده رفّ خشبي واسع", Overlap.PASSAGE),
+        ("ساعي البريد", "رأى ساعي البريد أمس", Overlap.PASSAGE),
+        ("ساعي البريد", "فتح صندوق البريد", Overlap.NONE),
+        ("الخشبيّ", "عنده رفّ معدني", Overlap.NONE),
+    ],
+)
+def test_one_word_the_glossary_explains_is_the_verse(tmp_path: Path, glossary: str, text: str, expected: Overlap):
+    wording = ProtectedWording(digests=write_digests(tmp_path, glossary=glossary))
+
+    assert wording.overlap(["سؤال", text], ["TEST_SE1/p010"]) is expected
+    assert wording.overlap(["سؤال", text], ["TEST_SE1/p011"]) is Overlap.NONE
 
 
 def test_a_run_cut_between_two_fields_is_found(tmp_path: Path):

@@ -195,8 +195,6 @@ class Verdict:
 @dataclass(frozen=True)
 class CheckedSet:
     file_hash: str
-    newer_than_set: bool
-    """Whether the verdicts were written after the questions."""
     verdicts: dict[str, Verdict]
     options_only: OptionsOnly
     options_guessed: int | None
@@ -258,14 +256,22 @@ def read_generated(directory: Path) -> GeneratedSet:
     return found
 
 
-def read_checked(directory: Path, generated: GeneratedSet) -> CheckedSet:
+def read_checked(directory: Path, generated: GeneratedSet, ledger: Path) -> CheckedSet:
     """
     Raises:
-        QuestionLoadError: The folder holds no verdicts, or one of them cannot be understood.
+        QuestionLoadError: There are no verdicts, one cannot be understood, or the ledger does not vouch for them.
     """
     path = directory / "compare.json"
     content, listed = _read(path)
-    _, summary = _read(directory / "summary.json")
+    summary_content, summary = _read(directory / "summary.json")
+    _vouched_for(
+        ledger,
+        {
+            "compare_sha256": hashlib.sha256(content).hexdigest(),
+            "summary_sha256": hashlib.sha256(summary_content).hexdigest(),
+            "generated_sha256": generated.file_hash,
+        },
+    )
     if not isinstance(listed, list) or not isinstance(summary, dict):
         raise QuestionLoadError(f"{directory}: not the files of a checker")
     try:
@@ -277,11 +283,32 @@ def read_checked(directory: Path, generated: GeneratedSet) -> CheckedSet:
 
     return CheckedSet(
         file_hash=hashlib.sha256(content).hexdigest(),
-        newer_than_set=path.stat().st_mtime >= (generated.directory / "generated.json").stat().st_mtime,
         verdicts=verdicts,
         **_reveals(summary, sorted(verdicts)),
         **_options_only(summary),
     )
+
+
+def _vouched_for(ledger: Path, hashes: dict[str, str]) -> None:
+    """Whoever gave the work out writes a line when a checker hands back: who wrote, who checked, and the files as they were.
+
+    Raises:
+        QuestionLoadError: No line names these verdicts, a file has changed since, or one agent did both.
+    """
+    try:
+        lines = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
+        named = [line for line in lines if line.get("compare_sha256") == hashes["compare_sha256"]]
+    except (OSError, ValueError, AttributeError) as error:
+        raise QuestionLoadError(f"{ledger}: {error!r}") from error
+    if not named:
+        raise QuestionLoadError(f"{ledger}: no line for this compare.json")
+    line = named[-1]
+    changed = [name.removesuffix("_sha256") for name, value in hashes.items() if line.get(name) != value]
+    if changed:
+        raise QuestionLoadError(f"{ledger}: changed since the checker handed back: {', '.join(changed)}")
+    writer, checker = line.get("generator_agent"), line.get("checker_agent")
+    if not writer or not checker or writer == checker:
+        raise QuestionLoadError(f"{ledger}: the line has to name two different agents")
 
 
 def _verdict(entry: dict[str, Any]) -> Verdict:

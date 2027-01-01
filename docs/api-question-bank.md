@@ -45,19 +45,20 @@ Only `confirmed` may be used, and each use is allowed on its own:
 
 ```
 cd backend
-uv run python -m src.modules.s07_quality.load_questions --generated DIR --checked DIR --scripture-digests DIR --report FILE
+uv run python -m src.modules.s07_quality.load_questions --generated DIR --checked DIR --ledger FILE --scripture-digests DIR --report FILE
 ```
 
-- `--generated`: the folder with `generated.json` and `figures/`. `--checked`: the folder with `compare.json` and `summary.json`; left out, every new question waits as `generated`. `--name`: left out, the folder's name.
+- `--generated`: the folder with `generated.json` and `figures/`. `--checked`: the folder with `compare.json` and `summary.json`; left out, every new question waits as `generated`. `--ledger`: needed with `--checked` (below). `--name`: left out, the folder's name.
 - `--scripture-digests`: one-way digests of the verses and hadiths the books quote (`docs/scripture-digests.md`). Every sentence of a question is compared with them, three words in a row, and with the whole Quran, four in a row, whatever the diacritics. One or two words from a verse or hadith of its lesson hold a question until the checker clears it; more than that, in a row or in pieces, no file clears. Arabic and Islamic education are refused without the digests. Without the digests no hadith is recognised, and the report says 0 digests. `--page-records` also compares with records that still hold marked wording.
 - `--stock exam` puts the set in the stock for exams.
 - The book must be in the library first, and every page a question cites.
 
 A record is refused alone, and not stored, for: `shape` (four different options, one of them right, a reason on each wrong one, a solution, two different hints, closed formulas, a drawing that only draws, a pointer to the bank and not its text), `book_not_in_library`, `page_not_in_library`, `lesson_not_in_library`, `order` (a place taken twice, or depending on a question that is not before it).
 
+- **The ledger.** One line of JSON for each folder a checker hands back, written by whoever gave out the work, and by neither agent: `generator_agent`, `checker_agent`, `generated_sha256`, `compare_sha256`, `summary_sha256`. Nothing is loaded when no line names this `compare.json`, when one of the three files has changed since, or when one agent is on both sides. It shows that the verdicts belong to these questions. It does not stop somebody who can write to the ledger.
 - The same files again change nothing. The operation id is a digest of what the run decided; after a new book is loaded, the same files are a new operation.
 - A question that says something new gets the next version, and the versions before stay. One that says what an earlier version said is that version, so an old file loaded late takes nothing back.
-- A new version nobody checked does not take the place of a confirmed one (`waiting_versions`). A `compare.json` that was read for one version says nothing about another. For a question with a `repair` field it must also be newer than `generated.json`: keep the files' times when copying (`cp -a`).
+- A new version nobody checked does not take the place of a confirmed one (`waiting_versions`). A `compare.json` that was read for one version says nothing about another.
 - A question held by a later checker stops at once.
 
 ## 4. Practice: `/api/v1/practice/bank`

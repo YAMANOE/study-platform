@@ -1,7 +1,6 @@
 """The loader: what it stores, what it holds, what it refuses, and what a second load does."""
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +15,8 @@ from src.modules.s07_quality import question_gate
 from src.modules.s07_quality.exceptions import QuestionLoadError
 from src.modules.s07_quality.ledger import LEDGER
 from src.modules.s07_quality.load_questions import load, main
-from src.modules.s07_quality.models import QuestionCheck, QuestionRelease
-from src.modules.s07_quality.protected_wording import PAGE_FILE, RUN_FILES, WINDOW_FILES, page_digests
+from src.modules.s07_quality.models import QuestionCheck, QuestionLoad, QuestionRelease
+from src.modules.s07_quality.protected_wording import GLOSSARY_FILE, PAGE_FILE, RUN_FILES, WINDOW_FILES, page_digests
 from src.modules.s07_quality.question_rules import OptionsOnly, Reason, State, Stock, Use
 from src.modules.s07_quality.schemas import LoadReport
 from tests.integration.entitlements.helpers import events
@@ -224,7 +223,7 @@ async def test_nothing_is_loaded_when_the_digests_are_missing(sets: Sets, db_ses
 
 
 def write_digests(directory: Path, on_page: str = "") -> Path:
-    for name in (*RUN_FILES, *WINDOW_FILES):
+    for name in (*RUN_FILES, *WINDOW_FILES, GLOSSARY_FILE):
         (directory / name).write_bytes(b"")
     on_it = [one for count in (1, 2) for one in page_digests(f"{BOOK}/p010", on_page, count)]
     (directory / PAGE_FILE).write_bytes(b"".join(on_it))
@@ -516,14 +515,42 @@ async def test_an_old_verdict_says_nothing_about_a_repair(sets: Sets, db_session
     assert [one.version for one in await question_gate.usable_in_lesson(db_session, Use.PRACTICE, BOOK, FIRST_PAGE)] == [1, 1]
 
 
-async def test_a_repair_older_verdicts_came_with_waits(sets: Sets, db_session: AsyncSession):
-    generated = sets.generated([question(1, repair="hints")])
-    checked = sets.checked([verdict("GM-001")])
-    written = (generated / "generated.json").stat().st_mtime
-    os.utime(checked / "compare.json", (written - 60, written - 60))
-    report = await load(db_session, generated=generated, checked=checked)
+@pytest.mark.parametrize(
+    ("line", "why"),
+    [
+        ({"compare_sha256": "0"}, "no line"),
+        ({"generated_sha256": "0"}, "changed since the checker handed back: generated"),
+        ({"summary_sha256": "0"}, "changed since the checker handed back: summary"),
+        ({"checker_agent": "writer"}, "two different agents"),
+        ({"checker_agent": ""}, "two different agents"),
+    ],
+)
+async def test_verdicts_the_ledger_does_not_vouch_for_stop_the_load(
+    sets: Sets, db_session: AsyncSession, line: dict[str, str], why: str
+):
+    generated, checked = sets.generated([question(1)]), sets.checked([verdict("GM-001")])
+    with pytest.raises(QuestionLoadError, match=why):
+        await load(db_session, generated=generated, checked=checked, ledger=sets.ledger(generated, checked, **line))
 
-    assert report.states == {State.GENERATED: 1}
+    assert await db_session.scalar(select(func.count()).select_from(QuestionLoad)) == 0
+
+
+async def test_verdicts_need_a_ledger_that_can_be_read(sets: Sets, db_session: AsyncSession, tmp_path: Path):
+    generated, checked = sets.generated([question(1)]), sets.checked([verdict("GM-001")])
+    with pytest.raises(QuestionLoadError, match="--ledger"):
+        await load(db_session, generated=generated, checked=checked)
+    for content in ("not json", "[]"):
+        (tmp_path / "broken.jsonl").write_text(content)
+        with pytest.raises(QuestionLoadError, match="broken"):
+            await load(db_session, generated=generated, checked=checked, ledger=tmp_path / "broken.jsonl")
+
+
+async def test_questions_repaired_after_the_check_are_not_loaded_with_its_verdicts(sets: Sets, db_session: AsyncSession):
+    generated, checked = sets.generated([question(1)]), sets.checked([verdict("GM-001")])
+    ledger = sets.ledger(generated, checked)
+    sets.generated([question(1, repair="hints")])
+    with pytest.raises(QuestionLoadError, match="generated"):
+        await load(db_session, generated=generated, checked=checked, ledger=ledger)
 
 
 async def test_a_later_verdict_on_the_same_words_takes_a_question_back(sets: Sets, db_session: AsyncSession):
