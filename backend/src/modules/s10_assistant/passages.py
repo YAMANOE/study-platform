@@ -1,14 +1,32 @@
 """A book cut into the pieces the assistant reads and cites, each with the page and the element it came from."""
 
+import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from ..s05_library.material import MaterialBook, MaterialPage
 from . import scripture
 
 MAX_PASSAGE = 1_400
 """Characters. A longer element is cut at a sentence or a line."""
+
+
+CitedKind = Literal["rule", "definition", "example", "example_step", "question", "solution", "figure", "table", "text"]
+"""What a student is told a citation is."""
+
+Box = tuple[float, float, float, float]
+"""Left, top, right and bottom, in fractions of the page."""
+
+
+@dataclass(frozen=True)
+class Part:
+    """The smallest thing of a page that can be pointed at: a step of an example and not the example."""
+
+    element_id: str
+    kind: CitedKind
+    box: Box | None
+    text: str
 
 
 @dataclass(frozen=True)
@@ -27,12 +45,23 @@ class Passage:
     has_scripture: bool
     unsettled: bool
     """The reader could not settle something in it."""
+    parts: tuple[Part, ...]
+    """The element first, whole, and then what it is made of."""
 
 
 KINDS = {
     "paragraph": "text",
     "equation": "text",
     "definition_law": "law",
+    "example": "example",
+    "question": "question",
+    "practice": "question",
+    "figure": "figure",
+    "table": "table",
+}
+
+
+CITED_AS: dict[str, CitedKind] = {
     "example": "example",
     "question": "question",
     "practice": "question",
@@ -67,10 +96,11 @@ def _of_page(book_id: str, page: MaterialPage) -> Iterator[Passage]:
             continue
         if kind not in KINDS and kind != "solution_step":
             continue
-        text = "\n".join(_lines(element, children)).strip()
+        text = _whole(element, children)
         if not text:
             continue
         safe, held = scripture.withhold(text)
+        parts = tuple(_parts(element, children))
         for piece in _cut(safe):
             yield Passage(
                 book_id=book_id,
@@ -84,7 +114,31 @@ def _of_page(book_id: str, page: MaterialPage) -> Iterator[Passage]:
                 text=piece,
                 has_scripture=held,
                 unsettled=element.get("unresolved") is not None,
+                parts=parts,
             )
+
+
+def _whole(element: Mapping[str, Any], children: Mapping[str | None, list[Mapping[str, Any]]]) -> str:
+    return "\n".join(_lines(element, children)).strip()
+
+
+def _parts(element: Mapping[str, Any], children: Mapping[str | None, list[Mapping[str, Any]]]) -> Iterator[Part]:
+    box = element.get("bbox")
+    yield Part(element["id"], _cited_as(element), tuple(box) if box else None, _whole(element, children))
+    for child in children.get(element["id"], ()):
+        if (child["type"] != "question" or element["type"] == "example") and _whole(child, children):
+            yield from _parts(child, children)
+
+
+def _cited_as(element: Mapping[str, Any]) -> CitedKind:
+    kind = element["type"]
+    if kind == "definition_law":
+        named = f"{element.get('printed_label') or ''} {element.get('name') or ''}"
+        return "definition" if re.search("تعريف|مفهوم", named) and not re.search("قاعد|قانون|نظري", named) else "rule"
+    if kind == "solution_step":
+        return "example_step"
+
+    return CITED_AS.get(kind, "text")
 
 
 def _lines(element: Mapping[str, Any], children: Mapping[str | None, list[Mapping[str, Any]]]) -> Iterator[str]:

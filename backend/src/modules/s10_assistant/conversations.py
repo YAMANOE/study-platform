@@ -11,8 +11,9 @@ from ..common.events import record_event
 from ..common.operations import OperationResult, run_once
 from ..s04_entitlements.usage import confirm_usage
 from ..s05_library.explanation import start_of_activity
-from ..s05_library.service import require_page
-from .constants import CONVERSATION_DELETED, CONVERSATION_STARTED, Mode, State
+from ..s05_library.service import name_pages, require_page
+from . import wording
+from .constants import CONVERSATION_DELETED, CONVERSATION_STARTED, Kind, Mode, State
 from .exceptions import ConversationNotFoundError, MessageNotFoundError
 from .ledger import LEDGER
 from .models import Conversation, Message
@@ -29,7 +30,7 @@ from .schemas import (
     Ref,
 )
 
-LISTED = 100
+LISTED = 20
 
 
 def _place(row: Message) -> Place | None:
@@ -54,8 +55,19 @@ def read_conversation_row(row: Conversation) -> ConversationRead:
 
 
 def read_message_row(row: Message) -> MessageRead:
-    """The words of an answer that is not finished stay behind."""
+    """The words of an answer that is not finished stay behind, and so do those of one that names no page: some were
+    kept from before every answer had to."""
     shown = row.state in (State.DONE, State.STOPPED)
+    if shown and row.kind == Kind.ANSWER.value and not row.more.get("citations"):
+        return MessageRead(
+            id=row.id,
+            author="assistant",
+            kind=Kind.MISSING,
+            state=State.DONE,
+            text=wording.MISSING_BOOK,
+            place=_place(row),
+            created_at=row.created_at,
+        )
 
     return MessageRead(
         id=row.id,
@@ -115,8 +127,13 @@ async def list_mine(db: AsyncSession, student_id: uuid.UUID) -> ConversationList
         .order_by(Conversation.last_message_at.desc(), Conversation.id)
         .limit(LISTED)
     )
+    read = [read_conversation_row(row) for row in found]
+    names = await name_pages(db, {(one.place.book_id, one.place.page) for one in read if one.place is not None})
+    for one in read:
+        if one.place is not None:
+            one.page_name = names.get((one.place.book_id, one.place.page))
 
-    return ConversationList(conversations=[read_conversation_row(row) for row in found])
+    return ConversationList(conversations=read)
 
 
 async def find(db: AsyncSession, student_id: uuid.UUID, conversation_id: uuid.UUID, *, lock: bool = False) -> Conversation:

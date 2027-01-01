@@ -7,14 +7,13 @@ when the library's stamp for the book changes.
 import asyncio
 import math
 from collections import Counter, defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
 
 from anyio import to_thread
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..s05_library.material import MaterialBook, material_stamp, read_material
+from ..s05_library.material import MaterialBook, Stamp, guide_stamp, material_stamp, read_guide, read_material
 from .arabic import terms
 from .passages import Passage, passages_of
 
@@ -46,6 +45,16 @@ class BookIndex:
         self.page_versions = {page.page: page.version for page in book.pages}
         self.elements = {element["id"]: element for page in book.pages for element in page.elements}
         self.relations = [relation for page in book.pages for relation in page.relations]
+        self.size_of = {page.page: page.size for page in book.pages}
+        self.children: dict[str, list[str]] = defaultdict(list)
+        for key, element in self.elements.items():
+            if element.get("parent_id") is not None:
+                self.children[element["parent_id"]].append(key)
+        self._on_page: dict[int, list[Passage]] = defaultdict(list)
+        self._of_element: dict[str, list[Passage]] = defaultdict(list)
+        for passage in self.passages:
+            self._on_page[passage.page].append(passage)
+            self._of_element[passage.element_id].append(passage)
         self._postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
         self._lengths: list[int] = []
         for number, passage in enumerate(self.passages):
@@ -88,16 +97,33 @@ class BookIndex:
         return [Hit(self.passages[number], scores[number], matched[number] / whole, words[number]) for number in best]
 
     def on_page(self, page: int) -> list[Passage]:
-        return [passage for passage in self.passages if passage.page == page]
+        return self._on_page.get(page, [])
+
+    def of_element(self, element_id: str) -> list[Passage]:
+        return self._of_element.get(element_id, [])
 
 
-_kept: dict[str, tuple[tuple[int, int, datetime | None], BookIndex]] = {}
+_kept: dict[str, tuple[Stamp, BookIndex]] = {}
 _building: dict[str, asyncio.Lock] = {}
 
 
 async def index_of(db: AsyncSession, book_id: str) -> BookIndex | None:
     """The book's index, built again when the book changed. ``None`` when there is no such book or no page of it."""
-    stamp = await material_stamp(db, book_id)
+    return await _index(db, book_id, material_stamp, read_material)
+
+
+async def index_of_guide(db: AsyncSession, guide_id: str) -> BookIndex | None:
+    """The same, for a teacher's guide."""
+    return await _index(db, guide_id, guide_stamp, read_guide)
+
+
+async def _index(
+    db: AsyncSession,
+    book_id: str,
+    stamp_of: Callable[[AsyncSession, str], Awaitable[Stamp]],
+    read: Callable[[AsyncSession, str], Awaitable[MaterialBook | None]],
+) -> BookIndex | None:
+    stamp = await stamp_of(db, book_id)
     if not stamp[0]:
         return None
     kept = _kept.get(book_id)
@@ -108,7 +134,7 @@ async def index_of(db: AsyncSession, book_id: str) -> BookIndex | None:
         kept = _kept.get(book_id)
         if kept is not None and kept[0] == stamp:
             return kept[1]
-        book = await read_material(db, book_id)
+        book = await read(db, book_id)
         if book is None:
             return None
         built = await to_thread.run_sync(BookIndex, book)

@@ -216,8 +216,11 @@ async def send_message(
     async def told() -> AsyncIterator[str]:
         yield _event("begin", turn.model_dump(mode="json"))
         if heard is not None:
-            async for text in writing.listen(heard):
-                yield ": still writing\n\n" if text is None else _event("text", {"text": text})
+            async for one in writing.listen(heard):
+                if one is None:
+                    yield ": still writing\n\n"
+                else:
+                    yield _event("text", {"text": one.text, "citations": [cited.model_dump() for cited in one.citations]})
         try:
             answer = await _answer(sessions, student.id, turn, settle=False)
         except NoAnswerError as error:

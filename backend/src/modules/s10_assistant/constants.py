@@ -29,6 +29,8 @@ LEASE = timedelta(minutes=2)
 HISTORY_TURNS = 6
 HISTORY_TURN_LENGTH = 800
 MAX_SOURCES = 8
+MAX_FROM_GUIDES = 2
+"""Of those, the most that may come from a teacher's guide: the student's own book comes first."""
 MAX_OUTPUT_TOKENS = 900
 MAX_ANSWER_LENGTH = 2_400
 """Characters. A longer answer stops at the sentence before."""
@@ -56,6 +58,8 @@ class Kind(StrEnum):
     CONFLICT = "conflict"
     UNSETTLED = "unsettled"
     SCRIPTURE = "scripture"
+    PRIVATE = "private"
+    """Another student's account or the staff's side was asked for."""
     SAFETY = "safety"
     MEMORY = "memory"
     CHOOSE = "choose"

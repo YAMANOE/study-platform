@@ -67,6 +67,7 @@ class Message(Base):
     more: Mapped[dict[str, Any]] = mapped_column(JSONB, default_factory=dict)
     """Of an answer: a ``schemas.AnswerParts``."""
     error: Mapped[str | None] = mapped_column(String(40), default=None)
+    """Why there is no answer, or why the model's was refused and another stands here. For the owners, and never sent."""
     call_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     """The call of S12 behind it."""
     reservation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)

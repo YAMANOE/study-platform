@@ -24,7 +24,7 @@ async def find_places(db: AsyncSession, student_id: uuid.UUID, grade: int, text:
     if book_id is not None and await index_of(db, book_id) is None:
         raise BookNotFoundError(f"no book {book_id}")
     named = intent.subject_named(text, await subjects_of(db, grade))
-    seen = await look(db, student_id, text, None, (named, grade) if named else None, first_book=book_id)
+    seen = await look(db, student_id, text, None, grade, named, first_book=book_id)
     if not seen.indexes:
         asked = await which_subject(db, Asker(student_id, grade))
         return FindResult(places=[], question=wording.WHICH_SUBJECT, options=asked.parts.actions)

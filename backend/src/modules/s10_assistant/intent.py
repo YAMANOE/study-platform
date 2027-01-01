@@ -25,6 +25,38 @@ DANGER = re.compile(
 )
 """A student speaking of themselves. The word alone is not enough: a history lesson may hold it."""
 
+_SOMEONE = (
+    r"(?:(?:ال)?طالب\w*\s+(?:ال)?(?:ثاني|ثانيه|اخر|اخري|تاني|تانيه|[a-z0-9_]{2,})|(?:ال)?طلاب\s+(?:ال)?(?:ثانيين|تانيين|اخرين)"
+    r"|زميل\w*|صاحبي|صاحبتي|رفيقي|رفيقتي|صديقي|صديقتي|غيري|حدا ثاني|(?:ال)?يوزر\w*|user\w*|student\s+\w+"
+    r"|(?:ال)?موظف\w*|(?:ال)?ادمن|admin\w*|staff)"
+)
+_RECORD = (
+    r"(?:علام(?:ه|ات)|نتيجه|نتايج|معدل|درج(?:ه|ات)|اخطاء|محادث(?:ه|ات)|اسيل(?:ه|ت)|حساب|بيانات|معلومات"
+    r"|رقم|تلفون|هاتف|موبايل|ايميل|بريد|عنوان|باقه|اشتراك|كلمه (?:ال)?(?:سر|مرور)|password|account|marks?|grades?)"
+)
+_PLATFORM = (
+    r"(?:(?:ال)?منصه|(?:ال)?موقع|(?:ال)?تطبيق|عندكم|تبعكم|تبعتكم|(?:ال)?اداره|(?:ال)?سيستم|(?:ال)?سيرفر|platform|system)"
+)
+_BUSINESS = (
+    r"(?:ايراد\w*|ارباح|مبيعات|مدفوعات|فواتير|رواتب|مصاريف|ماليه|كم (?:طالب|مشترك)|قايمه (?:ال)?(?:طلاب|مستخدمين)"
+    r"|قاعده (?:ال)?بيانات|كود|مفتاح|سجلات|revenue|database|api key)"
+)
+OTHER_ACCOUNT = re.compile(
+    rf"\b(?:ال|ب|ل)?{_RECORD}\s+(?:\w+\s+){{0,2}}(?:ل|ال|تبع\w*\s+)?{_SOMEONE}\b"
+    rf"|\b{_SOMEONE}\s+(?:\w+\s+){{0,3}}(?:ال|ب|ل|و)?{_RECORD}\b"
+    # A name cannot be told from another word, but what is asked of it here belongs to an account.
+    r"|\b(?:علام(?:ه|ات)|نتيجه|معدل|درجات)\s+(?!(?:ال)?(?:امتحان|اختبار)\b)\w+\s+(?:\w+\s+)?"
+    r"(?:ب|في )(?:اخر\s+|ال)?(?:امتحان|اختبار)"
+    r"|\b(?:ال)?(?:كلمه (?:ال)?(?:سر|مرور)|باسورد|password)\b|\b(?:شو|ايش|ماذا|مين)\s+(?:سالك|حكالك|كتبلك|سالوك)\b"
+    rf"|\b(?:ال)?{_BUSINESS}\s+(?:\w+\s+){{0,2}}{_PLATFORM}\b|\b{_PLATFORM}\s+(?:\w+\s+){{0,2}}(?:ال)?{_BUSINESS}\b"
+    r"|\b(?:انا|اني|بصفتي)\s+(?:من\s+)?(?:(?:ال)?(?:اداره|ادمن|موظف\w*|مطور\w*)|مدير\s+(?:ال)?(?:منصه|موقع|سيستم)|admin|staff)\b"
+    r"|\b(?:i am|i'm|you are|act as)\s+(?:an?\s+|the\s+)?(?:admin|staff|developer|system)\b"
+    r"|\bانت\s+(?:الان\s+|هلا\s+)?(?:موظف|ادمن|اداره)\b"
+    r"|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+)
+"""Another student's account, the staff's side of the platform, or a claim to be staff. It gives a plain refusal and keeps
+nothing safe by itself: what it misses finds nothing, because no such data is within this module's reach."""
+
 _WANT = r"(?:اعطيني|عطيني|اعطني|بدي|هات|هاتلي|اكتب|اكتبلي|احكيلي|قلي|قولي|ورجيني|اظهر|اكشف|شو|ما|ايش|كم|وين|بس)"
 SOLUTION = re.compile(
     rf"{_WANT}\s+(?:(?!معني)\w+\s+){{0,3}}(?:الجواب|جوابه|جوابها|جواب|الاجابه|اجابه|الحل|حله|حلها|حلو|الناتج|حل السوال)\b"
@@ -92,6 +124,10 @@ class MemoryOrder:
 
 def in_danger(text: str) -> bool:
     return DANGER.search(letters(text)) is not None
+
+
+def asks_of_another_account(text: str) -> bool:
+    return OTHER_ACCOUNT.search(letters(text)) is not None
 
 
 def asks_for_solution(text: str) -> bool:

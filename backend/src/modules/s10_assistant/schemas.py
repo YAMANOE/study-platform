@@ -9,7 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..common.pagination import MAX_INTEGER_ID
 from ..common.schemas import EncodableText
 from ..s05_library.constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN, BOOK_ID_MAX_LENGTH, BOOK_ID_PATTERN
+from ..s05_library.schemas import PageName
 from .constants import MESSAGE_MAX_LENGTH, SELECTION_MAX_LENGTH, SUBJECT_MAX_LENGTH, Kind, Mode, State
+from .passages import CitedKind
 
 
 class Asked(EncodableText):
@@ -52,12 +54,34 @@ class ConversationStart(Asked):
     place: OpenPlace | None = None
 
 
+class Sees(Asked):
+    """What of the student's place goes to the model with the question. What is off is not sent."""
+
+    page: bool = True
+    """Off, only the book is known, and nothing of ``question`` or ``writing`` either."""
+    question: bool = True
+    writing: bool = False
+    """The lines typed on the question's sheet. Handwriting is not read, so it never goes. Off unless the student says
+    so: what may go to a provider outside is not settled (D213)."""
+
+
 class MessageSend(Asked):
     text: Annotated[str, Field(min_length=1, max_length=MESSAGE_MAX_LENGTH, pattern=r"\S")]
     place: Place | None = None
     """Left out when it is the conversation's."""
+    sees: Sees = Sees()
     without_memory: bool = False
     """An explanation without the student's preferences, this once (D136)."""
+
+
+class Picture(BaseModel):
+    """What to cut out of the page's own picture."""
+
+    region: tuple[float, float, float, float]
+    """Left, top, right and bottom, in fractions of the page."""
+    width: int
+    height: int
+    image_widths: list[int]
 
 
 class Citation(BaseModel):
@@ -69,12 +93,16 @@ class Citation(BaseModel):
     """``platform`` is the platform's own solution, and is never called the book's or the guide's (D137)."""
     book_id: str
     book_title: str
-    book_kind: Literal["student_book", "workbook"]
+    book_kind: Literal["student_book", "workbook", "teacher_guide"]
     page: int
     printed_page_number: str | None
     element_id: str
+    """The smallest thing it rests on: the step, and not the whole example."""
+    kind: CitedKind = "text"
     label: str | None = None
     """For a solution: what it is to be called."""
+    picture: Picture | None = None
+    """None for a teacher's guide: its page is named and not shown."""
 
 
 class OpenHint(BaseModel):
@@ -141,7 +169,7 @@ class AnswerParts(BaseModel):
     actions: list[Action] = []
     steps: list[Step] = []
     basis: Literal["book", "platform", "mixed"] | None = None
-    """``book``: every sentence names its place. Else some of it is «شرح المنصة» and is shown as that (D98)."""
+    """What its citations are: pages, the platform's own solution (D98), or both."""
     cut: bool = False
     """It was longer than an answer may be, and ends at a whole sentence."""
     memory_used: list[str] = []
@@ -164,6 +192,8 @@ class ConversationRead(BaseModel):
     place: OpenPlace | None
     created_at: datetime
     last_message_at: datetime
+    page_name: PageName | None = None
+    """In the list: the printed number and the lesson of its page, which is how a student knows it."""
 
 
 class ConversationDetail(ConversationRead):

@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from anyio import to_thread
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -18,18 +19,20 @@ from ..s09_exams.access import has_running_exam
 from ..s12_agent_ops.model.port import Model, ModelError, Piece, Usage, cost_micros, most_micros
 from ..s12_agent_ops.service import close_call, open_call
 from . import wording
-from .answer_check import AnswerCheck, Refusal, RefusedAnswer
+from .answer_check import AnswerCheck, Refusal, RefusedAnswer, Said
 from .constants import (
     Kind,
     Mode,
     State,
 )
+from .context import citation_of
 from .models import Message
 from .replies import fail, finish
 from .rules import Asker, Ready, pages, solution_button, to_the_page
 from .schemas import (
     Action,
     AnswerParts,
+    Citation,
     OpenHint,
 )
 
@@ -42,9 +45,10 @@ WAIT_FOR_NEXT = 10.0
 
 @dataclass(frozen=True)
 class Heard:
-    """One thing told to whoever listens: a checked part of the text, or that it is over."""
+    """One thing told to whoever listens: a checked sentence with the places first met in it, or that it is over."""
 
     text: str = ""
+    citations: tuple[Citation, ...] = ()
     over: bool = False
 
 
@@ -73,8 +77,8 @@ def write_apart(
     return heard
 
 
-async def listen(heard: "asyncio.Queue[Heard]") -> AsyncIterator[str | None]:
-    """The text as it is let out, and ``None`` now and then while nothing comes."""
+async def listen(heard: "asyncio.Queue[Heard]") -> AsyncIterator[Heard | None]:
+    """The answer as it is let out, and ``None`` now and then while nothing comes."""
     while True:
         try:
             one = await asyncio.wait_for(heard.get(), WAIT_FOR_NEXT)
@@ -83,7 +87,7 @@ async def listen(heard: "asyncio.Queue[Heard]") -> AsyncIterator[str | None]:
             continue
         if one.over:
             return
-        yield one.text
+        yield one
 
 
 async def _write(
@@ -108,9 +112,10 @@ async def _write(
                     async for piece in model.answer(ready.prompt):
                         first_text_at = first_text_at or (datetime.now(UTC) if piece.text else None)
                         usage = piece.usage or usage
-                        for sentence in _read(check, piece):
+                        # Apart from the event loop: working a formula out again can take a while.
+                        for said in await to_thread.run_sync(_read, check, piece):
                             await _may_go_on(sessions, asker, answer_id)
-                            heard.put_nowait(Heard(sentence))
+                            heard.put_nowait(_heard(ready, said))
                         if check.cut:
                             break
                     break
@@ -118,9 +123,9 @@ async def _write(
                     if not broken.temporary or check.shown or attempt == TRIES:
                         raise
                     call_id = await _try_again(sessions, asker, answer_id, ready, model, call_id, broken.kind)
-            for sentence in check.finish():
+            for said in await to_thread.run_sync(lambda: list(check.finish())):
                 await _may_go_on(sessions, asker, answer_id)
-                heard.put_nowait(Heard(sentence))
+                heard.put_nowait(_heard(ready, said))
         outcome = State.DONE, Kind.ANSWER, check.shown.strip(), _parts(ready, check)
         error = None
     except RefusedAnswer as refused:
@@ -129,7 +134,7 @@ async def _write(
         error = f"refused_{refused.why}"
     except _StoppedError as stopped:
         error = "exam_in_progress" if stopped.exam else None
-        if not stopped.exam and check.shown.strip():
+        if not stopped.exam and check.cited:
             outcome = State.STOPPED, Kind.ANSWER, check.shown.strip(), _parts(ready, check)
     except ModelError as broken:
         error = broken.kind
@@ -142,19 +147,21 @@ async def _write(
 
 
 def _new_check(ready: Ready) -> AnswerCheck:
-    place = ready.seen.place
-
     return AnswerCheck(
         sources=ready.sources,
         guard=ready.guard,
+        books={*ready.seen.indexes, *ready.seen.guides},
         mode=ready.mode,
-        must_cite=place is None or place.activity_id is None,
-        student=ready.seen.text,
+        student="\n".join([ready.seen.text, *ready.seen.writing]),
         question="\n".join(ready.seen.words),
     )
 
 
-def _read(check: AnswerCheck, piece: Piece) -> list[str]:
+def _heard(ready: Ready, said: Said) -> Heard:
+    return Heard(said.text, tuple(citation_of(ready.seen, one.n, one.source, one.part) for one in said.cited))
+
+
+def _read(check: AnswerCheck, piece: Piece) -> list[Said]:
     if piece.ended == "refused":
         raise RefusedAnswer(Refusal.UNFIT)
     if piece.ended == "too_long":
@@ -203,15 +210,12 @@ async def _try_again(
 
 
 def _parts(ready: Ready, check: AnswerCheck) -> AnswerParts:
-    named = {one.n: one for one in ready.sources}
-    indexes = ready.seen.indexes
-    citations = [named[n].citation(indexes[named[n].passage.book_id]) for n in check.cited]
-    platform = check.uncited or any(one.source == "platform" for one in citations)
-    from_book = any(one.source != "platform" for one in citations)
+    citations = [citation_of(ready.seen, one.n, one.source, one.part) for one in check.cited.values()]
+    kinds = {one.source == "platform" for one in citations}
 
     return AnswerParts(
         citations=citations,
-        basis="mixed" if platform and from_book else "book" if from_book else "platform",
+        basis="mixed" if len(kinds) > 1 else "platform" if kinds == {True} else "book",
         cut=check.cut and ready.mode is Mode.ASK,
         memory_used=sorted(ready.used),
     )
@@ -229,7 +233,7 @@ def _instead(ready: Ready, why: Refusal) -> tuple[State, Kind, str, AnswerParts]
     if why is Refusal.SCRIPTURE:
         settled = to_the_page(seen)
         return State.DONE, settled.kind, settled.text, settled.parts
-    if why in (Refusal.NO_SOURCE, Refusal.INVENTED_SOURCE, Refusal.INVENTED_PAGE, Refusal.UNSUPPORTED, Refusal.NOT_THE_GUIDE):
+    if why not in (Refusal.LINK, Refusal.UNFIT, Refusal.RULES_SHOWN, Refusal.EMPTY):
         places = pages(seen, {"text", "law", "example"}) if seen.relevant else []
         return State.DONE, Kind.MISSING, wording.MISSING_BOOK, AnswerParts(actions=places)
 
@@ -260,7 +264,7 @@ async def _store(
             )
         kept = False
         if outcome is not None:
-            kept = await finish(db, answer_id, *outcome, commit=False)
+            kept = await finish(db, answer_id, *outcome, why=error, commit=False)
         await db.commit()
         answered = outcome is not None and outcome[1] is Kind.ANSWER
         if not (kept and answered):

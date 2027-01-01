@@ -57,7 +57,7 @@ async def begin(
             raise AnswerInProgressError(writing)
 
         place = asked.place
-        if place is not None:
+        if place is not None and asked.sees.page:
             row.book_id, row.pdf_page, row.activity_id = place.book_id, place.page, place.activity_id
             row.view = place.view
         row.last_message_at = now
@@ -66,7 +66,12 @@ async def begin(
         extra: dict[str, Any] = {"without_memory": asked.without_memory}
         if place is not None and not danger:
             extra |= place.model_dump(include={"view", "selected_element", "selected_text"}, exclude_none=True)
-        about = {"book_id": row.book_id, "pdf_page": row.pdf_page, "activity_id": row.activity_id}
+        # Kept with the message whatever is switched off: the ladder is counted by it (D95), and no model is sent it.
+        about = {
+            "book_id": place.book_id if place else row.book_id,
+            "pdf_page": place.page if place else row.pdf_page,
+            "activity_id": place.activity_id if place else row.activity_id,
+        }
         both: dict[str, Any] = {"conversation_id": row.id, "student_id": student_id, "operation_id": operation_id, **about}
         question = Message(
             position=last + 1,
@@ -122,13 +127,31 @@ async def begin(
 
 
 async def finish(
-    db: AsyncSession, answer_id: uuid.UUID, state: State, kind: Kind, text: str, parts: AnswerParts, *, commit: bool = True
+    db: AsyncSession,
+    answer_id: uuid.UUID,
+    state: State,
+    kind: Kind,
+    text: str,
+    parts: AnswerParts,
+    *,
+    why: str | None = None,
+    commit: bool = True,
 ) -> bool:
-    """Write the answer down with its event. False when the student deleted the conversation meanwhile."""
+    """Write the answer down with its event. False when the student deleted the conversation meanwhile.
+
+    ``why`` is the reason an answer was refused and this one stands in its place.
+    """
     done = await db.scalar(
         update(Message)
         .where(Message.id == answer_id, Message.state == State.PENDING.value)
-        .values(state=state.value, kind=kind.value, text=text, more=parts.model_dump(mode="json"), ended_at=datetime.now(UTC))
+        .values(
+            state=state.value,
+            kind=kind.value,
+            text=text,
+            more=parts.model_dump(mode="json"),
+            error=why,
+            ended_at=datetime.now(UTC),
+        )
         .returning(Message.id)
     )
     if done is not None:
