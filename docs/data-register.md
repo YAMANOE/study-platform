@@ -937,7 +937,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | The login of every person, student or staff: name, username, password digest, and an email. A student's email is here only once a code or a link proved that it reaches them (D157, D158). Other uses: The display name is shown to the guardian who opens a consent link. The table also has columns for signing in with Google or GitHub and for a profile picture. They came with the base, and no document gives them a purpose. |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
-| Readers | The person reads their own. Staff with both user.read and student.identity list accounts. The password digest is given to nobody. The base's admin panel, off by default, shows every account to its one administrator. |
+| Readers | The person reads their own. Staff with user.read list staff accounts, and the owners list all. The password digest is given to nobody. The base's admin panel, off by default, shows every account to its one administrator. |
 | Writers | The person changes their own profile and closes their own account, a student with the password. Staff with user.create or user.update act on other accounts, and only an administrator closes or erases another person's. A recovery sets the password. A student who confirms their email puts it here. |
 | Source | Typed by the person at sign-up, or by staff who create an account. |
 | Relations | `s01_identity.user_roles`, `s01_identity.student` |
@@ -1168,7 +1168,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | A request for a person to check whose account it is, from someone who lost both ways in (D158, D165). |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
-| Readers | Staff with both recovery.read and student.identity. The one who asked reads only where it stands, through their link. |
+| Readers | Staff with recovery.read, and of the username and the typed texts only the owners. The one who asked reads only where it stands, through their link. |
 | Writers | Anyone may ask. Staff with recovery.decide decide it, and an owner when it was referred. |
 | Source | Typed by the one who asks, true or not. |
 | Relations | `s01_identity.student`, `s01_identity.recovery_decision` |
@@ -1189,7 +1189,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | Who decided on a recovery request, on what evidence and why: the audit record (D165). |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s01_identity |
-| Readers | Staff with both recovery.read and student.identity. |
+| Readers | Staff with recovery.read, and of the username and the typed texts only the owners. |
 | Writers | Staff with recovery.decide add a row. None is changed. |
 | Source | The decision of an authorised person. |
 | Relations | `s01_identity.recovery_request`, `s01_identity.user` |

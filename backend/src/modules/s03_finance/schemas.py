@@ -58,7 +58,7 @@ class CodeRead(BaseModel):
     student_id: uuid.UUID | None
     """Null for a code of a batch until it is used."""
     username: str | None
-    """Null too without ``student.identity`` (D277)."""
+    """Null too for all but the owners (D277)."""
     plan: Plan
     months: int
     transfer_ref: str | None

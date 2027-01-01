@@ -97,7 +97,9 @@ async def _read(db: AsyncSession, codes: Sequence[ActivationCode], *, named: boo
     ]
 
 
-async def issue(db: AsyncSession, account_id: int, operation_id: uuid.UUID, asked: CodeIssue) -> OperationResult:
+async def issue(
+    db: AsyncSession, account_id: int, operation_id: uuid.UUID, asked: CodeIssue, *, named: bool
+) -> OperationResult:
     """Issue the one code of a transfer. The answer is the only place the whole code is ever shown.
 
     Raises:
@@ -146,7 +148,7 @@ async def issue(db: AsyncSession, account_id: int, operation_id: uuid.UUID, aske
             reason=asked.transfer_ref,
         )
 
-        return (await _read(db, [code], named=True))[0]
+        return (await _read(db, [code], named=named))[0]
 
     done = await run_once(
         db,

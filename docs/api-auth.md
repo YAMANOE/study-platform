@@ -308,8 +308,8 @@ The web takes the first code right after sign-up. `POST /recovery/code` answers 
 | `POST /recovery/requests` | anyone | `{"username"?, "statement"}` | 201 `{"reference", "link"}` |
 | `POST /recovery/requests/open` | the link | `{"token"}` | `{"reference", "state", "asked_at", "approved_until", "usable"}` |
 | `POST /recovery/requests/complete` | the link | `{"token", "new_password"}` | `{"username", "recovery_code"}` |
-| `GET /recovery/requests?state=open` | `recovery.read` and `student.identity` | | `{"requests": [...]}` with their decisions |
-| `POST /recovery/requests/{id}/decide` | `recovery.read`, `recovery.decide` and `student.identity` | `{"decision", "username", "basis", "evidence", "reason"}` | the request |
+| `GET /recovery/requests?state=open` | `recovery.read` | | `{"requests": [...]}` with their decisions |
+| `POST /recovery/requests/{id}/decide` | `recovery.read` and `recovery.decide` | `{"decision", "username", "basis", "evidence", "reason"}` | the request |
 
 - States: `open`, `referred`, `approved`, `refused`, `completed`. An approval lasts 24 hours and works once. Silence closes nothing. The account does not change before `complete`.
 - `decision`: `approve`, `refuse`, or `refer` when the information conflicts. After that only a superuser decides (`403 owner_only`).

@@ -11,7 +11,6 @@ from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.operations import OperationIdDep
 from ..common.pagination import MAX_ITEMS_PER_PAGE
 from ..s01_identity.student.identity import NamedDep
-from ..s01_identity.student.permissions import StudentPermission
 from ..s01_identity.student.routes import CurrentStudentDep
 from . import batches, service
 from .constants import TRANSFER_REF_MAX_LENGTH, CodeState
@@ -52,13 +51,13 @@ CODES_TYPED_PER_STUDENT = RateLimit(20, 3600)
         404: {"description": "No student has this username"},
         409: {"description": "The transfer has a code, or operation id reused with different content"},
     },
-    dependencies=[require_permissions(ActivationCodePermission.ISSUE, StudentPermission.IDENTITY)],
+    dependencies=[require_permissions(ActivationCodePermission.ISSUE)],
 )
 async def issue_code(
-    asked: CodeIssue, operation_id: OperationIdDep, principal: CurrentPrincipalDep, db: AsyncSessionDep
+    asked: CodeIssue, operation_id: OperationIdDep, principal: CurrentPrincipalDep, named: NamedDep, db: AsyncSessionDep
 ) -> Response:
     """The whole code is in this answer and nowhere else. The same operation id gives the same code again."""
-    return (await service.issue(db, principal.user_id, operation_id, asked)).as_response()
+    return (await service.issue(db, principal.user_id, operation_id, asked, named=named)).as_response()
 
 
 @router.get(

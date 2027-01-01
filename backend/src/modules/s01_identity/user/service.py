@@ -5,6 +5,7 @@ from typing import Any, NoReturn
 from crudauth import get_password_hash_async
 from crudauth.utils import canonical_email
 from fastcrud.types import GetMultiResponseDict
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError, MultipleResultsFound, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,12 +17,14 @@ from ...common.exceptions import (
     PersistenceError,
     ValidationError,
 )
+from ..student.models import Student
 from .crud import crud_users
 from .exceptions import (
     EmailAlreadyRegisteredError,
     UserExistsError,
     UserNotFoundError,
 )
+from .models import User
 from .permissions import UserPermission
 from .schemas import (
     User as UserSchema,
@@ -177,6 +180,16 @@ class UserService:
             is_deleted=False,
             sort_columns="id",
         )
+
+    async def get_staff_paginated(self, db: AsyncSession, skip: int = 0, limit: int = 100) -> dict[str, Any]:
+        """The same page without students: a role may see its colleagues, and who a student is only the owners (D277)."""
+        staff = (User.is_deleted.is_(False), ~exists().where(Student.account_id == User.id))
+        page = await db.scalars(select(User).where(*staff).order_by(User.id).offset(skip).limit(limit))
+
+        return {
+            "data": [UserRead.model_validate(user, from_attributes=True).model_dump() for user in page],
+            "total_count": await db.scalar(select(func.count()).select_from(User).where(*staff)),
+        }
 
     async def get_by_username(self, username: str, db: AsyncSession) -> dict[str, Any]:
         """Retrieve a user by username.

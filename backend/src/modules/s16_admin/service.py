@@ -154,7 +154,7 @@ async def list_actions(
                 target_name=students.get(uuid.UUID(row.target_id))
                 if row.target_kind == TargetKind.STUDENT and row.target_id
                 else None,
-                reason=row.reason,
+                reason=row.reason if named else None,
                 device=row.device,
             )
             for row in rows

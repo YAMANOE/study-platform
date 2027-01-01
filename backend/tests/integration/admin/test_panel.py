@@ -10,7 +10,6 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.permissions import all_permissions
-from src.modules.s01_identity.role.models import RolePermission
 from src.modules.s01_identity.student.models import Student
 from src.modules.s01_identity.user.models import User
 from src.modules.s04_entitlements.catalogue import Plan
@@ -128,14 +127,14 @@ async def test_one_student_as_staff_see_them(client: AsyncClient, db_session: As
 async def test_a_student_is_a_number_to_everyone_but_the_owners(
     client: AsyncClient, db_session: AsyncSession, test_user: dict[str, Any], test_superuser: dict[str, Any]
 ):
-    """Name, username, phone and email are the owners', until they put them in a role (D277)."""
+    """Name, username, phone and email are the owners' alone (D277)."""
     student_id = (await register(client)).json()["id"]
     await add_devices(client, "Ahmad's phone")
     student = (await db_session.scalars(select(Student))).one()
     name = (await db_session.scalars(select(User.name).where(User.id == student.account_id))).one()
-    role = await _grant(db_session, test_user["id"], "support", "student.read", "admin_action.read")
+    await _grant(db_session, test_user["id"], "support", "student.read", "admin_action.read")
     pages = (STUDENTS, f"{STUDENTS}/{student_id}", f"{ACTIONS}?student={student_id}")
-    known = ("ahmad_11", name, "Ahmad's phone", str(student.family_phone)[-4:])
+    known = ("ahmad_11", name, "Ahmad's phone", "••••")
 
     await _login(client, test_superuser)
     line, seen, _ = [(await client.get(page)).json() for page in pages]
@@ -150,10 +149,6 @@ async def test_a_student_is_a_number_to_everyone_but_the_owners(
     seen = (await client.get(pages[1])).json()
     assert [seen[field] for field in ("username", "name", "family_phone", "email")] == [None] * 4
     assert (await client.get(STUDENTS, params={"username": "ahmad"})).status_code == 403
-
-    db_session.add(RolePermission(role_id=role.id, permission_name="student.identity"))
-    await db_session.commit()
-    assert (await client.get(pages[1])).json()["name"] == name
 
 
 async def test_the_record_names_who_did_what_and_why(

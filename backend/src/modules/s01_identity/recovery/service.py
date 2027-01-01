@@ -33,7 +33,9 @@ from .constants import (
     CODE_ISSUED,
     RECOVERY_ASKED,
     RECOVERY_DECIDED,
+    Basis,
     Decision,
+    Evidence,
     RequestState,
     missing_evidence,
 )
@@ -315,7 +317,7 @@ async def complete(db: AsyncSession, operation_id: uuid.UUID, asked: RequestComp
     return _with_the_new_code(done, operation_id)
 
 
-async def _read(db: AsyncSession, requests: Sequence[RecoveryRequest]) -> list[RequestRead]:
+async def _read(db: AsyncSession, requests: Sequence[RecoveryRequest], *, named: bool) -> list[RequestRead]:
     taken = await db.scalars(
         select(RecoveryDecision)
         .where(RecoveryDecision.request_id.in_([request.id for request in requests]))
@@ -327,22 +329,31 @@ async def _read(db: AsyncSession, requests: Sequence[RecoveryRequest]) -> list[R
         RequestRead(
             id=request.id,
             reference=_reference(request.id),
-            username=request.username,
-            statement=request.statement,
+            username=request.username if named else None,
+            statement=request.statement if named else None,
             state=RequestState(request.state),
             asked_at=request.asked_at,
             student_id=request.student_id,
             approved_until=request.approved_until,
             completed_at=request.completed_at,
             decisions=[
-                DecisionRead.model_validate(one, from_attributes=True) for one in decisions if one.request_id == request.id
+                DecisionRead(
+                    decision=Decision(one.decision),
+                    basis=Basis(one.basis) if one.basis else None,
+                    evidence=[Evidence(seen) for seen in one.evidence],
+                    reason=one.reason if named else None,
+                    decided_by=one.decided_by,
+                    decided_at=one.decided_at,
+                )
+                for one in decisions
+                if one.request_id == request.id
             ],
         )
         for request in requests
     ]
 
 
-async def list_requests(db: AsyncSession, state: RequestState, limit: int, offset: int) -> RequestList:
+async def list_requests(db: AsyncSession, state: RequestState, limit: int, offset: int, *, named: bool) -> RequestList:
     """The one that has waited longest comes first."""
     found = await db.scalars(
         select(RecoveryRequest)
@@ -353,7 +364,7 @@ async def list_requests(db: AsyncSession, state: RequestState, limit: int, offse
         .execution_options(populate_existing=True)
     )
 
-    return RequestList(requests=await _read(db, found.all()))
+    return RequestList(requests=await _read(db, found.all(), named=named))
 
 
 async def decide(
@@ -412,7 +423,7 @@ async def decide(
             reason=asked.reason,
         )
 
-        return (await _read(db, [request]))[0]
+        return (await _read(db, [request], named=is_owner))[0]
 
     return await run_once(
         db,

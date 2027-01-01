@@ -22,11 +22,12 @@ from ...common.pagination import ItemsPerPageDep, PageDep
 from ...s16_admin.audit import TargetKind, record_action, staff
 from ..ledger import LEDGER
 from ..student.exceptions import AccountPasswordRequiredError
-from ..student.permissions import StudentPermission
+from ..student.identity import NamedDep
 from ..student.routes import count_password_attempt
 from ..student.service import check_password, is_student_account
 from .constants import ACCOUNT_CHANGED, ACCOUNT_CLOSED, STAFF_ACCOUNT_CREATED
 from .dependencies import UserServiceDep
+from .exceptions import UserNotFoundError
 from .permissions import UserPermission
 from .schemas import (
     AccountClose,
@@ -151,9 +152,9 @@ async def create_user(
     description="""
            Retrieves a paginated list of all users in the system.
 
-           Requires `user.read` and, because students are among them, `student.identity`
-           (D277); superusers always pass. The results include basic profile information for each
-           user.
+           Requires the `user.read` permission, which a role grants. Students are in the
+           list only for the owners (D277): everyone else sees staff accounts. The results
+           include basic profile information for each user.
 
            For security reasons, sensitive information like passwords is never included
            in the response.
@@ -163,16 +164,18 @@ async def create_user(
         403: {"description": "Not authorized - requires the user.read permission"},
     },
     response_description="A paginated list of users with total count and pagination metadata",
-    dependencies=[require_permissions(UserPermission.READ, StudentPermission.IDENTITY)],
+    dependencies=[require_permissions("user.read")],
 )
 async def get_users(
     db: AsyncSessionDep,
     user_service: UserServiceDep,
+    named: NamedDep,
     page: PageDep = 1,
     items_per_page: ItemsPerPageDep = 10,
 ) -> dict[str, Any]:
     """Get paginated list of users."""
-    users_data = await user_service.get_paginated(skip=compute_offset(page, items_per_page), limit=items_per_page, db=db)
+    listed = user_service.get_paginated if named else user_service.get_staff_paginated
+    users_data = await listed(skip=compute_offset(page, items_per_page), limit=items_per_page, db=db)
 
     return paginated_response(crud_data=users_data, page=page, items_per_page=items_per_page)
 
@@ -209,9 +212,10 @@ async def get_current_user_profile(
     description="""
             Retrieves a user's public profile by their unique username.
 
-            An account can look itself up. Looking up another needs `user.read` and
-            `student.identity` (D277), checked before the name is, so a student can't find out which
-            other accounts exist (D157). The response carries the display fields only.
+            An account can look itself up. Looking up another needs the `user.read`
+            permission, checked before the name is, so a student can't find out which
+            other accounts exist (D157). A student is found only by the owners (D277).
+            The response carries the display fields only.
 
             Note that usernames are case-sensitive in lookup operations.
             """,
@@ -232,10 +236,13 @@ async def get_user_by_username(
 ) -> dict[str, Any]:
     """Get user profile by username."""
     allowed = user_service.is_self_or_superuser(current_user, username, is_superuser=principal.is_superuser)
-    if not allowed and not {UserPermission.READ, StudentPermission.IDENTITY} <= permissions:
+    if not allowed and UserPermission.READ.value not in permissions:
         raise PermissionDeniedError("You don't have permission to read this user")
 
     user = await user_service.get_by_username(username, db)
+    if not allowed and await is_student_account(db, user["id"]):
+        raise UserNotFoundError("a student, and the caller is no owner")
+
     return user
 
 

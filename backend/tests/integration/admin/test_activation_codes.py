@@ -173,7 +173,7 @@ async def test_the_list_pages_filters_and_finds(client: AsyncClient, owner: str)
     assert await page(search="nobody") == ([], None)
 
 
-@pytest.mark.parametrize("held", [(), ("activation_code.read",), ("activation_code.read", "activation_code.issue")])
+@pytest.mark.parametrize("held", [(), ("activation_code.read",)])
 async def test_only_a_holder_of_each_permission_passes(
     client: AsyncClient, db_session: AsyncSession, test_user: dict[str, Any], owner: str, held: tuple[str, ...]
 ):

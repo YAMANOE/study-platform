@@ -10,7 +10,7 @@ from ....infrastructure.auth.setup import auth
 from ....infrastructure.dependencies import AsyncSessionDep
 from ...common.operations import OperationIdDep
 from ...common.pagination import ItemsPerPageDep, PageDep
-from ..student.permissions import StudentPermission
+from ..student.identity import NamedDep
 from ..student.routes import CurrentStudentDep, count_password_attempt
 from . import service
 from .constants import RequestState
@@ -132,15 +132,16 @@ async def complete(asked: RequestComplete, operation_id: OperationIdDep, db: Asy
     "/requests",
     summary="List requests to recover an account",
     responses=STAFF_ONLY,
-    dependencies=[require_permissions(RecoveryPermission.READ, StudentPermission.IDENTITY)],
+    dependencies=[require_permissions(RecoveryPermission.READ)],
 )
 async def list_requests(
     db: AsyncSessionDep,
+    named: NamedDep,
     state: Annotated[RequestState, Query()] = RequestState.OPEN,
     page: PageDep = 1,
     items_per_page: ItemsPerPageDep = 10,
 ) -> RequestList:
-    return await service.list_requests(db, state, items_per_page, (page - 1) * items_per_page)
+    return await service.list_requests(db, state, items_per_page, (page - 1) * items_per_page, named=named)
 
 
 @router.post(
@@ -154,7 +155,7 @@ async def list_requests(
         409: {"description": "Decided before, another is approved, or operation id reused with different content"},
         422: {"description": "The evidence is not enough"},
     },
-    dependencies=[require_permissions(RecoveryPermission.READ, RecoveryPermission.DECIDE, StudentPermission.IDENTITY)],
+    dependencies=[require_permissions(RecoveryPermission.READ, RecoveryPermission.DECIDE)],
 )
 async def decide(
     request_id: uuid.UUID,
@@ -163,7 +164,9 @@ async def decide(
     principal: CurrentPrincipalDep,
     db: AsyncSessionDep,
 ) -> Response:
-    """Never ask for a password, a recovery code or a whole card number (D165)."""
+    """Only the owners read the username and the texts people typed (D277).
+
+    Never ask for a password, a recovery code or a whole card number (D165)."""
     done = await service.decide(db, principal.user_id, principal.is_superuser, request_id, operation_id, asked)
 
     return done.as_response()

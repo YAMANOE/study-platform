@@ -28,10 +28,12 @@ Form fields `username` and `password`. No operation id. The administration has i
 
 `GET /admin/students/{id}`: the account, its devices and every plan period. The phone shows its last four digits and the email its first letter and its end.
 
-**Who a student is** needs `student.identity` as well (D277). The two owners hold it, and no role does until they put it there. Without it:
-- `username`, `name`, `family_phone`, `email` and the devices' names are null here, in the codes and in the record. The student is their `id`.
-- `?username=` answers 403.
-- `GET /users/`, `GET /users/{another}`, `/recovery/requests` and issuing a code for a username answer 403, because each is about a name.
+**Who a student is, only the two owners see (D277)**, whatever permissions a role holds. For everyone else:
+- `username`, `name`, `family_phone`, `email` and the devices' names are null here, in the codes and in the record. So are the texts people type names in: the record's `reason`, and the `username`, `statement` and `reason` of recovery requests. The student is their `id`.
+- `?username=` answers 403, and searching the codes for a username finds nothing.
+- `GET /users/` lists staff accounts only, and `GET /users/{a student}` answers 404.
+
+When roles are designed and the owners want to put this in one, `s01_identity/student/identity.py` is the one place to change.
 
 Left out on purpose:
 - No search by phone: brothers and sisters share one (D157).
@@ -44,7 +46,7 @@ To give or end a plan, use `docs/api-entitlements.md`, section 3.
 
 | | Permission | Body |
 |---|---|---|
-| `POST /activation-codes` | `activation_code.issue` and `student.identity` | `{"username", "plan", "months"?, "transfer_ref"}` |
+| `POST /activation-codes` | `activation_code.issue` | `{"username", "plan", "months"?, "transfer_ref"}` |
 | `GET /activation-codes?search=&state=&batch=&before=&limit=` | `activation_code.read` | |
 | `POST /activation-codes/{id}/revoke` | `activation_code.revoke` | `{"reason"}` |
 | `POST /activation-codes/use` | the signed-in student | `{"code"}` |
