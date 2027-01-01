@@ -273,10 +273,18 @@ count_books() { in_db 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select c
 
 books_loaded() { dc exec -T api test -f "${MARK}" 2>/dev/null; }
 
-# What a load that was cut short left behind goes first: it may be another set of pages.
+# unpack API FOLDER...: opens a package in a folder of its own, emptied first, and brings out the pictures and layouts of
+# the named folders. Nothing else of it leaves, nothing takes the place of a file that is there (each is named by its
+# content), and each is put in place whole, so a load that was cut short leaves no half picture behind.
 unpack() {
-  docker exec "$1" rm -rf /data/library/seed
-  data_parts | docker exec -i "$1" tar -xf - -C /data/library ||
+  local api="$1"
+  shift
+  docker exec "${api}" sh -c 'rm -rf /data/library/incoming && mkdir /data/library/incoming'
+  {
+    data_parts | docker exec -i "${api}" tar -xf - -C /data/library/incoming &&
+      docker exec "${api}" sh -c 'cd /data/library/incoming && put="$1" && shift && find "$@" -type f -exec sh -c "${put}" _ {} +' _ \
+        'for one; do [ -e "../${one}" ] || { mkdir -p "../${one%/*}" && mv "${one}" "../${one}"; } || exit 1; done' "$@"
+  } ||
     die "PROBLEM: the book pictures were not all moved." "FIX: make sure this computer has 5 GB free, then run the same command again."
 }
 
@@ -286,14 +294,14 @@ load_books() {
   local api
   step "Moving the books and questions into the platform. This happens only once."
   api="$(dc ps -q api)"
-  unpack "${api}"
+  unpack "${api}" pages versions layouts
   if [ "$(count_books)" = "0" ]; then
-    docker exec "${api}" cat /data/library/seed/platform.dump |
+    docker exec "${api}" cat /data/library/incoming/seed/platform.dump |
       in_db 'cat >/tmp/platform.dump && pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --data-only --single-transaction --exit-on-error /tmp/platform.dump; done=$?; rm -f /tmp/platform.dump; exit $done' ||
       die "PROBLEM: the book texts did not go into the database. Nothing was half written: it is all of them or none." \
         "FIX: most likely the code is newer than the book files. Ask for new book files."
   fi
-  docker exec "${api}" sh -c "rm -rf /data/library/seed && date >${MARK}"
+  docker exec "${api}" sh -c "rm -rf /data/library/incoming && date >${MARK}"
   say "The move is finished."
 }
 
@@ -310,12 +318,12 @@ load_more_books() {
     check_data
     step "Moving the new books into the platform. This happens only once."
     api="$(dc ps -q api)"
-    unpack "${api}"
-    dc exec -T -e LOG_LEVEL=ERROR api python -m src.modules.s05_library.load --records /data/library/seed/records \
-      --pages /data/library/seed/pages --book-meta /data/library/seed/book-meta.json </dev/null >/dev/null ||
+    unpack "${api}" versions layouts
+    dc exec -T -e LOG_LEVEL=ERROR api python -m src.modules.s05_library.load --records /data/library/incoming/seed/records \
+      --pages /data/library/incoming/seed/pages --book-meta /data/library/incoming/seed/book-meta.json </dev/null >/dev/null ||
       die "PROBLEM: the new books did not go into the database. Nothing was half written: it is all of them or none." \
         "FIX: send the lines above to Claude. The books you had are as they were."
-    docker exec "${api}" sh -c "rm -rf /data/library/seed && date >${mark}"
+    docker exec "${api}" sh -c "rm -rf /data/library/incoming && date >${mark}"
     say "The new books are in."
   done
 }
