@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.interfaces.main import app
 from src.modules.s04_entitlements.catalogue import Plan
 from src.modules.s05_library.load import load
+from src.modules.s05_library.models import TeacherGuide, TeacherGuidePage
 from src.modules.s10_assistant import search
 from src.modules.s10_assistant.routes import answer_sessions, model_chooser
 from src.modules.s12_agent_ops.model.fake import FakeModel
@@ -21,6 +22,7 @@ from tests.integration.skeleton.test_students import sign_in
 
 API = "/api/v1/assistant"
 BOOK, WORKBOOK, SUBJECT = "ISLE_SE1", "ISLE_WB1", "دراسات المرجان"
+OTHER_GRADE, GUIDE, EXAMPLE = "ISLE_SE2", "ISLE_TG1", f"{BOOK}/p010/ex1"
 SOLVED, BARE, UNSURE, BRANCH = f"{BOOK}/p010/q1", f"{BOOK}/p010/q2", f"{BOOK}/p011/q1", f"{BOOK}/p010/q3"
 PLACEHOLDER = "نص تجريبي بين قوسين مزهرين"
 """Stands where a verse would be. It is none."""
@@ -133,6 +135,30 @@ async def fill(shelf: Shelf, db: AsyncSession, solutions: dict[str, Any] | None 
         solutions=root / "solutions.json",
         hints=root / "hints.json",
     )
+
+
+async def fill_other_grade(shelf: Shelf, db: AsyncSession) -> None:  # noqa: F811
+    """The same page in a book of grade 12."""
+    meta = {**META, "id": OTHER_GRADE, "title": SUBJECT, "grade": 12}
+    shelf.book_meta.write_text(json.dumps([meta]))
+    for folder in (shelf.records, shelf.pages):
+        for old in folder.iterdir():
+            old.unlink()
+    content = json.dumps(book_pages()[BOOK, 10], ensure_ascii=False).replace(BOOK, OTHER_GRADE)
+    (shelf.records / f"{OTHER_GRADE}-p010.json").write_text(content)
+    (shelf.pages / f"{OTHER_GRADE}-p010.png").write_bytes(png())
+    await load(db, records=shelf.records, pages=shelf.pages, book_meta=shelf.book_meta, storage=shelf.storage)
+
+
+async def add_guide(db: AsyncSession) -> None:
+    """A page of a made-up teacher's guide. Its words are in no book of the student's."""
+    db.add(TeacherGuide(id=GUIDE, title=SUBJECT, grade=11, source_file_hash=SOURCE_HASH))
+    await db.flush()
+    record = _page(
+        GUIDE, 23, [("p1", "paragraph", {"text": "سبب اختيار الساحل أنه يسهّل رسو السفن وتفريغها."})], "المدينة الأولى"
+    )
+    db.add(TeacherGuidePage(guide_id=GUIDE, pdf_page=23, printed_page_number="21", record=record))
+    await db.commit()
 
 
 def place(page: int = 10, activity: str | None = None, **more: Any) -> dict[str, Any]:

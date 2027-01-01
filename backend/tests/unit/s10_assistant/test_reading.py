@@ -69,9 +69,9 @@ def book() -> MaterialBook:
         "student_book",
         11,
         (
-            MaterialPage(4, None, 1, None, False, preface, ()),
-            MaterialPage(5, "3", 1, "البحر", True, first, ()),
-            MaterialPage(6, "4", 1, None, False, contents, ()),
+            MaterialPage(4, None, 1, None, False, preface, (), None),
+            MaterialPage(5, "3", 1, "البحر", True, first, (), (100, 140)),
+            MaterialPage(6, "4", 1, None, False, contents, (), (100, 140)),
         ),
     )
 
