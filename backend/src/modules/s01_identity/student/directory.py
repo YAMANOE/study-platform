@@ -4,11 +4,11 @@ There is no search by phone: brothers and sisters share one, and it must not lea
 """
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Select, func, select, tuple_
+from sqlalchemy import ColumnElement, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..study.models import ActiveStudy
@@ -44,23 +44,19 @@ async def find_students(
     before: uuid.UUID | None = None,
     username: str | None = None,
     grade: int | None = None,
-    among: Select[tuple[uuid.UUID]] | None = None,
-    outside: Select[tuple[uuid.UUID]] | None = None,
+    where: Callable[[ColumnElement[uuid.UUID]], ColumnElement[bool]] | None = None,
 ) -> list[DirectoryLine]:
     """Students with an open account, the newest first, after ``before``, the last one of the page already read.
 
-    ``username`` is how the name starts. ``among`` and ``outside`` are another module's answer to which students: a query
-    for their ids, which runs inside this one.
+    ``username`` is how the name starts. ``where`` is another module's condition on a student's id.
     """
     wanted: list[ColumnElement[bool]] = [User.is_deleted.is_(False)]
     if username:
         wanted.append(User.username.startswith(username, autoescape=True))
     if grade is not None:
         wanted.append(Student.grade == grade)
-    if among is not None:
-        wanted.append(Student.id.in_(among))
-    if outside is not None:
-        wanted.append(Student.id.not_in(outside))
+    if where is not None:
+        wanted.append(where(Student.__table__.c.id))
     if before is not None:
         last = select(Student.created_at, Student.id).where(Student.id == before)
         wanted.append(tuple_(Student.created_at, Student.id) < last.scalar_subquery())

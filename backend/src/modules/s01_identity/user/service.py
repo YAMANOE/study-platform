@@ -533,7 +533,7 @@ class UserService:
         except MultipleResultsFound:
             raise ValidationError("Multiple users found with same ID")
 
-    async def anonymize_user(self, user_id: int, db: AsyncSession) -> None:
+    async def anonymize_user(self, user_id: int, db: AsyncSession, *, commit: bool = True) -> None:
         """GDPR/LGPD compliant user anonymization.
 
         Anonymizes user PII while preserving the user record and email for legal purposes.
@@ -549,6 +549,7 @@ class UserService:
         Args:
             user_id: ID of the user to anonymize.
             db: Database session for the operation.
+            commit: Leave ``False`` to write in the caller's open transaction.
 
         Raises:
             UserNotFoundError: If the user doesn't exist.
@@ -584,7 +585,7 @@ class UserService:
                 anonymize_data = self._anonymized_values(user_id)
                 try:
                     await crud_users.update(db=db, object=anonymize_data, commit=False, id=user_id)
-                    await crud_users.delete(db=db, id=user_id)
+                    await crud_users.delete(db=db, id=user_id, commit=commit)
                     break
                 except IntegrityError as collision:
                     await db.rollback()

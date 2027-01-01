@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import ColumnElement, or_, select, tuple_
+from sqlalchemy import ColumnElement, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -269,9 +269,8 @@ async def list_codes(
     """A page of codes, the newest first. ``search`` is a whole username or a whole transfer reference."""
     wanted: list[ColumnElement[bool]] = _in_state(state, datetime.now(UTC)) if state else []
     if search and (sought := search.strip()):
-        by_transfer = ActivationCode.transfer_ref == sought.upper()
         student_id = await student_named(db, sought.lower())
-        wanted.append(or_(by_transfer, ActivationCode.student_id == student_id) if student_id else by_transfer)
+        wanted.append(ActivationCode.student_id == student_id if student_id else ActivationCode.transfer_ref == sought.upper())
     if before is not None:
         last = select(ActivationCode.issued_at, ActivationCode.id).where(ActivationCode.id == before)
         wanted.append(tuple_(ActivationCode.issued_at, ActivationCode.id) < last.scalar_subquery())

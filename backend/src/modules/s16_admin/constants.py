@@ -18,6 +18,7 @@ class ActorKind(StrEnum):
 class TargetKind(StrEnum):
     STUDENT = "student"
     ACCOUNT = "account"
+    ROLE = "role"
     QUESTION = "question"
     RECOVERY_REQUEST = "recovery_request"
 

@@ -2173,7 +2173,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | What was done through the administration, and what was tried without the permission: who, what, on what, why and when (D150, D165, D208). |
+| Purpose | What was done through the administration, and what was tried without the permission: who, what, on what, why, when and from which browser (D150, D165, D208). |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s16_admin |
 | Readers | Staff with admin_action.read. |

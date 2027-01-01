@@ -134,7 +134,7 @@ async def test_the_record_names_who_did_what_and_why(
         granted = await send(client, GRANTS, asked, csrf, operation)
     await send(client, f"{GRANTS}/{granted.json()['id']}/revoke", {"reason": "انتهت"}, csrf)
 
-    record = (await client.get(ACTIONS)).json()["actions"]
+    record = [one for one in (await client.get(ACTIONS)).json()["actions"] if one["action"] != "admin.sign_in"]
     assert [(one["action"], one["outcome"]) for one in record] == [
         ("entitlement.revoke", "done"),
         ("entitlement.grant", "done"),
@@ -148,10 +148,11 @@ async def test_the_record_names_who_did_what_and_why(
         return len((await client.get(ACTIONS, params=query)).json()["actions"])
 
     assert await found(student=student_id) == 2
-    assert await found(actor=test_user["id"]) == await found(outcome="refused") == 2
+    assert await found(outcome="refused") == 2
+    assert await found(actor=test_user["id"]) == 3, "their sign-in, and the two refusals"
     assert await found(action=["entitlement.grant"]) == 2
-    page = (await client.get(ACTIONS, params={"limit": 3})).json()
-    assert await found(limit=3, before=page["next_before"]) == 1
+    page = (await client.get(ACTIONS, params={"limit": 4})).json()
+    assert await found(limit=4, before=page["next_before"]) == 2
 
 
 async def test_a_student_turned_away_leaves_nothing(client: AsyncClient, db_session: AsyncSession):
@@ -170,7 +171,7 @@ async def test_a_change_that_fails_leaves_no_record(
     asked = {"student_id": student_id, "plan": "plus", "ends_at": "2099-01-01T00:00:00Z", "reason": "x"}
     await send(client, GRANTS, asked, csrf)
     assert (await send(client, GRANTS, asked, csrf)).status_code == 409
-    assert len(list(await db_session.scalars(select(AdminAction)))) == 1
+    assert list(await db_session.scalars(select(AdminAction.action))) == ["admin.sign_in", "entitlement.grant"]
 
 
 @pytest.mark.parametrize("change", ["UPDATE s16_admin.admin_action SET reason = 'x'", "DELETE FROM s16_admin.admin_action"])
@@ -185,3 +186,34 @@ async def test_the_database_keeps_every_row_as_written(
     with pytest.raises(DBAPIError, match="kept as they were written"):
         await db_session.execute(text(change))
     await db_session.rollback()
+
+
+async def test_roles_and_accounts_are_in_the_record(
+    client: AsyncClient, db_session: AsyncSession, test_user: dict[str, Any], test_superuser: dict[str, Any]
+):
+    csrf = {"X-CSRF-Token": await _login(client, test_superuser)}
+    made = (await client.post("/api/v1/roles/", json={"name": "support"}, headers=csrf)).json()["id"]
+    role = f"/api/v1/roles/{made}"
+    await client.patch(role, json={"name": "help"}, headers=csrf)
+    await client.put(f"{role}/permissions", json={"permissions": ["recovery.read"]}, headers=csrf)
+    await client.post(f"{role}/users/{test_user['id']}", headers=csrf)
+    await client.delete(f"{role}/users/{test_user['id']}", headers=csrf)
+    await client.delete(role, headers=csrf)
+    await client.patch(f"/api/v1/users/{test_user['username']}", json={"name": "Another Name"}, headers=csrf)
+    await client.delete(f"/api/v1/users/{test_user['username']}", headers=csrf)
+    await client.delete(f"/api/v1/users/db/{test_user['username']}", headers=csrf)
+
+    found = await db_session.execute(
+        select(AdminAction.action, AdminAction.target_kind, AdminAction.detail).order_by(AdminAction.position).offset(1)
+    )
+    assert [tuple(row) for row in found] == [
+        ("role.create", "role", None),
+        ("role.update", "role", "name"),
+        ("role.update", "role", "permissions"),
+        ("role.assign", "account", f"role {made}"),
+        ("role.unassign", "account", f"role {made}"),
+        ("role.delete", "role", None),
+        ("user.update", "account", None),
+        ("user.delete", "account", "closed"),
+        ("user.delete", "account", "erased"),
+    ]

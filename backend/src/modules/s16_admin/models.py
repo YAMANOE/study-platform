@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DDL, BigInteger, CheckConstraint, DateTime, Identity, Index, String, event, func
+from sqlalchemy import DDL, BigInteger, CheckConstraint, DateTime, Identity, Index, String, event, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...infrastructure.database.session import Base
@@ -21,6 +21,8 @@ class AdminAction(Base):
         CheckConstraint("(target_kind IS NULL) = (target_id IS NULL)", name="target"),
         Index("ix_admin_action_target", "target_kind", "target_id", "position"),
         Index("ix_admin_action_actor", "actor_kind", "actor_id", "position"),
+        Index("ix_admin_action_action", "action", "position"),
+        Index("ix_admin_action_refused", "position", postgresql_where=text("outcome = 'refused'")),
         {"schema": SCHEMA},
     )
 

@@ -19,6 +19,7 @@ from ...common.events import record_event
 from ...common.exceptions import PermissionDeniedError
 from ...common.operations import OPERATION_HEADER, OperationIdDep, operation_id_from_header, run_once
 from ...common.pagination import ItemsPerPageDep, PageDep
+from ...s16_admin.audit import TargetKind, record_action, staff
 from ..ledger import LEDGER
 from ..student.exceptions import AccountPasswordRequiredError
 from ..student.routes import count_password_attempt
@@ -124,6 +125,7 @@ async def create_user(
     async def work() -> UserRead:
         created = await user_service.create(user, db, commit=False)
         await record_event(db, LEDGER, STAFF_ACCOUNT_CREATED, record_id=str(created["id"]), record_version=1)
+        await record_action(db, staff(principal.user_id), "user.create", on=(TargetKind.ACCOUNT, created["id"]))
 
         return UserRead.model_validate(created)
 
@@ -338,7 +340,9 @@ async def update_user_profile(
             db, request, response, principal, operation, asked, user["id"], ACCOUNT_CHANGED, message, change
         )
 
-    await user_service.update(user["id"], values, db)
+    await user_service.update(user["id"], values, db, commit=False)
+    await record_action(db, staff(principal.user_id), "user.update", on=(TargetKind.ACCOUNT, user["id"]))
+    await db.commit()
     return {"message": message}
 
 
@@ -402,7 +406,9 @@ async def delete_user_account(
             db, request, response, principal, operation, asked, user["id"], ACCOUNT_CLOSED, message, change
         )
 
-    await user_service.delete(user["id"], db)
+    await user_service.delete(user["id"], db, commit=False)
+    await record_action(db, staff(principal.user_id), "user.delete", on=(TargetKind.ACCOUNT, user["id"]), detail="closed")
+    await db.commit()
     return {"message": message}
 
 
@@ -445,9 +451,11 @@ async def gdpr_delete_user(
     username: str,
     db: AsyncSessionDep,
     user_service: UserServiceDep,
-    _: CurrentSuperUserDep,
+    owner: CurrentSuperUserDep,
 ) -> dict[str, str]:
     """GDPR compliant user anonymization (admin only)."""
     user = await user_service.get_active_and_inactive_by_username(username, db)
-    await user_service.anonymize_user(user["id"], db)
+    await user_service.anonymize_user(user["id"], db, commit=False)
+    await record_action(db, staff(owner["id"]), "user.delete", on=(TargetKind.ACCOUNT, user["id"]), detail="erased")
+    await db.commit()
     return {"message": "User data anonymized in compliance with GDPR"}

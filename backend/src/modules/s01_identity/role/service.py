@@ -85,6 +85,7 @@ class RoleService:
         try:
             await db.flush()
             db.add_all([RolePermission(role_id=role.id, permission_name=carried) for carried in permissions])
+            await self._record(db, principal, "role.create", role.id)
             await db.commit()
         except IntegrityError as collision:
             await self._refuse_taken_name(db, name, collision)
@@ -113,6 +114,7 @@ class RoleService:
         for field, value in values.items():
             setattr(role, field, value)
         try:
+            await self._record(db, principal, "role.update", role_id, "name")
             await db.commit()
         except IntegrityError as collision:
             await self._refuse_taken_name(db, name or role.name, collision)
@@ -143,6 +145,7 @@ class RoleService:
 
         await db.execute(delete(RolePermission).where(RolePermission.role_id == role_id))
         db.add_all([RolePermission(role_id=role_id, permission_name=name) for name in permissions])
+        await self._record(db, principal, "role.update", role_id, "permissions")
         await db.commit()
 
         return await self.get(role_id, db)
@@ -166,6 +169,7 @@ class RoleService:
             raise StrongerAccountError("An account holding this role holds something the caller does not")
 
         await db.execute(delete(Role).where(Role.id == role_id))
+        await self._record(db, principal, "role.delete", role_id)
         await db.commit()
 
     async def assign(self, role_id: int, user_id: int, principal: Principal, db: AsyncSession, held: Collection[str]) -> None:
@@ -217,6 +221,10 @@ class RoleService:
         carried = await self._permissions_of(db, [role.id for role in held])
 
         return [RoleRead.of(role, carried.get(role.id, [])).model_dump() for role in held]
+
+    @staticmethod
+    async def _record(db: AsyncSession, principal: Principal, action: str, role_id: int, detail: str | None = None) -> None:
+        await record_action(db, staff(principal.user_id), action, on=(TargetKind.ROLE, role_id), detail=detail)
 
     async def _assignable(
         self, role_id: int, user_id: int, principal: Principal, db: AsyncSession, held: Collection[str]

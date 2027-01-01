@@ -3,14 +3,14 @@
 import uuid
 from collections.abc import Collection
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..s01_identity.consent.service import kinds_in_force
 from ..s01_identity.student.directory import devices_of, find_students, names_of_accounts, usernames_of_students
 from ..s01_identity.student.service import read_registered
 from ..s04_entitlements.catalogue import Plan
-from ..s04_entitlements.service import covered_now, covers_of, read_history
+from ..s04_entitlements.service import covers_of, is_covered, read_history
 from .constants import ActorKind, Outcome, TargetKind
 from .models import AdminAction
 from .schemas import (
@@ -33,16 +33,18 @@ async def list_students(
     grade: int | None,
     plan: PlanFilter | None,
 ) -> StudentPage:
-    """A page of students, the newest first. Five queries, however long the page is."""
-    has_plan = plan is not None and plan is not PlanFilter.NONE
+    """A page of students, the newest first. Four queries, however long the page is."""
+
+    def holds(student: ColumnElement[uuid.UUID]) -> ColumnElement[bool]:
+        return is_covered(student, Plan(plan)) if plan and plan is not PlanFilter.NONE else not_(is_covered(student))
+
     found = await find_students(
         db,
         limit=limit + 1,
         before=before,
         username=username.strip().lower() if username else None,
         grade=grade,
-        among=covered_now(Plan(plan.value)) if plan is not None and has_plan else None,
-        outside=covered_now() if plan is PlanFilter.NONE else None,
+        where=holds if plan else None,
     )
     lines = found[:limit]
     ids = [line.id for line in lines]

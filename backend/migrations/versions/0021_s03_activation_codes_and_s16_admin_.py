@@ -1,6 +1,7 @@
 """s03 activation codes and s16 admin actions
 
-Two indexes come with them, for the pages staff read: students by the day they signed up, and by how a username starts.
+Three indexes come with them, for the pages staff read: students by the day they signed up, by how a username starts,
+and by the plan they have now.
 
 Revision ID: 0021
 Revises: 0019
@@ -131,6 +132,15 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("position", name=op.f("pk_admin_action")),
         schema="s16_admin",
     )
+    op.create_index("ix_admin_action_action", "admin_action", ["action", "position"], unique=False, schema="s16_admin")
+    op.create_index(
+        "ix_admin_action_refused",
+        "admin_action",
+        ["position"],
+        unique=False,
+        schema="s16_admin",
+        postgresql_where=sa.text("outcome = 'refused'"),
+    )
     op.create_index(
         "ix_admin_action_actor", "admin_action", ["actor_kind", "actor_id", "position"], unique=False, schema="s16_admin"
     )
@@ -149,6 +159,14 @@ def upgrade() -> None:
         FOR EACH ROW EXECUTE FUNCTION s16_admin.refuse_change()
         """
     )
+    op.create_index(
+        "ix_entitlement_plan_ends_at",
+        "entitlement",
+        ["plan", "ends_at"],
+        unique=False,
+        schema="s04_entitlements",
+        postgresql_where=sa.text("revoked_at IS NULL"),
+    )
     op.create_index("ix_student_created_at_id", "student", ["created_at", "id"], unique=False, schema="s01_identity")
     op.create_index(
         "ix_user_username_start",
@@ -165,7 +183,10 @@ def downgrade() -> None:
     op.drop_index(
         "ix_user_username_start", table_name="user", schema="s01_identity", postgresql_ops={"username": "text_pattern_ops"}
     )
+    op.drop_index("ix_entitlement_plan_ends_at", table_name="entitlement", schema="s04_entitlements")
     op.drop_index("ix_student_created_at_id", table_name="student", schema="s01_identity")
+    op.drop_index("ix_admin_action_refused", table_name="admin_action", schema="s16_admin")
+    op.drop_index("ix_admin_action_action", table_name="admin_action", schema="s16_admin")
     op.drop_index("ix_admin_action_target", table_name="admin_action", schema="s16_admin")
     op.drop_index("ix_admin_action_actor", table_name="admin_action", schema="s16_admin")
     op.drop_table("admin_action", schema="s16_admin")

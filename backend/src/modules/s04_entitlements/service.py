@@ -6,7 +6,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import ColumnElement, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..common.events import record_event
@@ -137,14 +137,19 @@ async def held_within(db: AsyncSession, student_id: uuid.UUID, feature: Feature,
     return found is not None
 
 
-def covered_now(plan: Plan | None = None) -> Select[tuple[uuid.UUID]]:
-    """A query for the students a plan covers now, or this plan. For another module to run inside its own."""
+def is_covered(student_id: ColumnElement[uuid.UUID], plan: Plan | None = None) -> ColumnElement[bool]:
+    """Whether a plan, or this plan, covers the student of this column now: a condition for another module's query."""
     now = datetime.now(UTC)
-    wanted = [Entitlement.revoked_at.is_(None), Entitlement.starts_at <= now, Entitlement.ends_at > now]
+    wanted = [
+        Entitlement.student_id == student_id,
+        Entitlement.revoked_at.is_(None),
+        Entitlement.starts_at <= now,
+        Entitlement.ends_at > now,
+    ]
     if plan is not None:
         wanted.append(Entitlement.plan == plan.value)
 
-    return select(Entitlement.student_id).where(*wanted)
+    return exists().where(*wanted)
 
 
 async def covers_of(db: AsyncSession, student_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, Cover]:
