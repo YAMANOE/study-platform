@@ -1,10 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query"
 
-import type { Book, BookSummary } from "@/lib/api"
+import type { Book, BookSummary, SubjectList, SubjectRead } from "@/lib/api"
 import { bookSummariesQuery } from "@/lib/home"
-import { booksQuery, type Subject, subjectsOf } from "@/lib/library"
+import { booksQuery } from "@/lib/library"
 import { lockOf } from "@/lib/plan"
-import { shelfOf } from "@/lib/subjects"
 
 /** The first letters of a book's id say its subject, also before it is loaded. */
 const CODES: Record<string, string> = {
@@ -12,42 +11,72 @@ const CODES: Record<string, string> = {
   PH: "الفيزياء",
   CH: "الكيمياء",
   BI: "العلوم الحياتية",
+  ES: "علوم الأرض والبيئة",
   AR: "اللغة العربية",
   EN: "الإنجليزي",
   IS: "التربية الإسلامية",
   JH: "تاريخ الأردن",
-  ES: "علوم الأرض والبيئة",
+}
+
+/** A fixed order, so that a subject never moves when another is loaded. */
+const ORDER = [...Object.values(CODES), "المهارات الرقمية"]
+const placeOf = ({ title }: { title: string }) => {
+  const found = ORDER.findIndex((name) => title.includes(name))
+  return found < 0 ? ORDER.length : found
+}
+const inOrder = <T extends { title: string }>(all: T[]) =>
+  all.sort((a, b) => placeOf(a) - placeOf(b))
+
+/**
+ * What every student of a grade has, ready or not (docs/plan/01-Books.md and
+ * study_plan.toml). Arabic, Islamic education and the history of Jordan are
+ * sat in the eleventh; of the twelfth only English is in every field.
+ */
+const SHARED: Record<number, string[]> = {
+  11: [
+    "الرياضيات",
+    "اللغة العربية",
+    "الإنجليزي",
+    "التربية الإسلامية",
+    "تاريخ الأردن",
+  ],
+  12: ["الإنجليزي"],
 }
 
 /** A subject whose books are to come, with its cover where there is one. */
 export type Coming = { title: string; bookId?: string }
 
-/** What of a grade is ready, and what is not yet. */
+/** What of the student's subjects is ready, and what is not yet. */
 export function shelvesOf(
-  books: Book[],
+  { complete, subjects }: SubjectList,
   grade: number,
   covers: { book_id: string }[],
-): { ready: Subject[]; coming: Coming[] } {
-  const shelf = shelfOf(books, grade)
-  const ready = subjectsOf(books, grade)
-  const inOrder = shelf.filter((one) => one.books.length > 0)
-  const known = (title: string) =>
-    ready.some((one) => one.title.includes(title))
+): { ready: SubjectRead[]; coming: Coming[] } {
+  const ready = subjects.filter(({ books }) => books.length > 0)
   const covered = covers.flatMap(({ book_id }) => {
     const [, code, of] = book_id.match(/^([A-Z]{2})(\d\d)_SE1$/) ?? []
     const title = CODES[code]
-    return title && Number(of) === grade && !known(title)
-      ? [{ title, bookId: book_id }]
-      : []
+    return title && Number(of) === grade ? [{ title, bookId: book_id }] : []
   })
-  const missing = shelf
-    .filter((one) => one.books.length === 0)
-    .filter(({ title }) => !covered.some((one) => one.title === title))
-  const order = Object.values(CODES)
+  if (complete)
+    return {
+      ready,
+      coming: subjects
+        .filter(({ books }) => books.length === 0)
+        .map(
+          ({ title }) =>
+            covered.find((one) => one.title === title) ?? { title },
+        ),
+    }
+  const missing = (title: string) =>
+    !ready.some((one) => one.title.includes(title))
+  const unseen = (SHARED[grade] ?? [])
+    .filter((title) => !covered.some((one) => one.title === title))
+    .map((title) => ({ title }))
   return {
-    ready: inOrder,
-    coming: [...covered, ...missing.map(({ title }) => ({ title }))].sort(
-      (a, b) => order.indexOf(a.title) - order.indexOf(b.title),
+    ready: inOrder(ready),
+    coming: inOrder(
+      [...covered, ...unseen].filter(({ title }) => missing(title)),
     ),
   }
 }

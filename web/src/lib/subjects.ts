@@ -1,18 +1,13 @@
 import { queryOptions } from "@tanstack/react-query"
 
 import {
-  type Book,
   type Box,
   getLessonParts,
+  getSubjects,
   type LessonParts,
   type StoredPlace,
 } from "@/lib/api"
-import {
-  elementKey,
-  printedNumber,
-  type Subject,
-  subjectsOf,
-} from "@/lib/library"
+import { elementKey, printedNumber } from "@/lib/library"
 
 /** The pages of a lesson, the rules it prints and its boxes to check oneself. */
 export const lessonPartsQuery = (bookId: string, first: number) =>
@@ -37,59 +32,15 @@ export function pagesFrom({ pages }: LessonParts) {
   return first === last ? `صفحة ${first}` : `الصفحات ${first} إلى ${last}`
 }
 
-/** A fixed order, so that a subject never moves when another is loaded. */
-const ORDER = [
-  "الرياضيات",
-  "الفيزياء",
-  "الكيمياء",
-  "الأحياء",
-  "اللغة العربية",
-  "الإنجليزي",
-  "التربية الإسلامية",
-  "تاريخ الأردن",
-  "المهارات الرقمية",
-]
-
-/**
- * What every student has, in both grades (docs/plan/01-Books.md, D248, and the
- * sign-up's shelf). The plan names no subject of a field, so neither do we.
- */
-const SHARED = [
-  "الرياضيات",
-  "اللغة العربية",
-  "الإنجليزي",
-  "التربية الإسلامية",
-  "تاريخ الأردن",
-]
-
-/** The student's field, as the sign-up stores it. */
-const FIELDS: Record<string, string> = {
-  health: "الصحي",
-  stem: "العلوم والتكنولوجيا والهندسة",
-  human: "العلوم الإنسانية والاجتماعية",
-  business: "الأعمال",
-}
-
-export const fieldName = (track: string | null) => FIELDS[track ?? ""]
+/** «موادي», as the server lists it for the student. */
+export const subjectsQuery = queryOptions({
+  queryKey: ["subjects"],
+  queryFn: getSubjects,
+})
 
 /** «الثاني عشر، الصحي». */
-export const classLine = (grade: number, track: string | null) =>
-  [grade === 11 ? "الحادي عشر" : "الثاني عشر", fieldName(track)]
-    .filter(Boolean)
-    .join("، ")
-
-/** The loaded subjects of a grade, and the shared ones whose books are to come. */
-export function shelfOf(books: Book[], grade: number): Subject[] {
-  const loaded = subjectsOf(books, grade)
-  const missing = SHARED.filter(
-    (name) => !loaded.some(({ title }) => title.includes(name)),
-  ).map((title) => ({ title, grade, books: [] }))
-  const at = ({ title }: Subject) => {
-    const found = ORDER.findIndex((name) => title.includes(name))
-    return found < 0 ? ORDER.length : found
-  }
-  return [...loaded, ...missing].sort((a, b) => at(a) - at(b))
-}
+export const classLine = (grade: number, field?: string) =>
+  [grade === 11 ? "الحادي عشر" : "الثاني عشر", field].filter(Boolean).join("، ")
 
 /** The page opens as it was left: the question, its explanation or its sheet. */
 export function searchOf({ activity_id, view }: StoredPlace) {
