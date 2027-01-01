@@ -343,6 +343,8 @@
         border-radius: 12px;
       }
       & > .app-quiet {
+        justify-content: center;
+        min-width: 44px;
         margin-inline: 0 -8px;
       }
     }
