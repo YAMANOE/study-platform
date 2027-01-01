@@ -161,7 +161,7 @@ test("the plan's «تراجع» and the hours on its form are not left to the ne
   await swap(page, second)
   await inside(page, "/today")
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
-  await expect(page.locator("[data-told]")).toHaveCount(0)
+  await expect(page.locator("[data-told]")).toHaveText("")
 
   // The next one's own hours never come: no others stand in their place.
   await page.route("**/plan/setup", () => {})
