@@ -17,6 +17,8 @@ PATTERN_ID_PATTERN = r"^[A-Z]{2,8}(-[A-Za-z0-9.]{1,12}){1,4}$"
 """«MATH-U1-1.1»: a place in a reference bank. Strict, so that no sentence of the bank fits."""
 RUN_NAME_MAX_LENGTH = 60
 LABEL_MAX_LENGTH = 200
+IDEA_ID_MAX_LENGTH = 50
+IDEA_NAME_MAX_LENGTH = 120
 OPTIONS = 4
 
 

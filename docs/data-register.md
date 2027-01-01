@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 99 | 15 |
-| How long to keep it is open | 89 | 10 |
-| How to delete it is open | 88 | 6 |
+| With a card | 101 | 15 |
+| How long to keep it is open | 91 | 10 |
+| How to delete it is open | 90 | 6 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
@@ -154,6 +154,48 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | Nothing to withdraw: it names a file. |
+
+#### `s06_content_prep.idea`
+
+| | |
+|---|---|
+| Purpose | The ideas of a lesson, each with what belongs to it and the sheets that explain it. Mastery is of an idea and not of a question (D86, D140). |
+| Kind of purpose | published content (محتوى منشور) |
+| Owner | s06_content_prep |
+| Readers | Nobody yet: no route and no other module reads it. |
+| Writers | The loader of ideas, run by hand, and the one command that confirms a lesson's list. |
+| Source | An agent's file, inside the frame of the book's headings. The names are the platform's own words. |
+| Relations | `s06_content_prep.question_idea`, `s05_library.book_page` |
+| Original or copy | original (أصلية) |
+| Version | none: the id never changes, and a changed idea waits to be confirmed again |
+| When corrected | The lesson is loaded again. An idea is not taken away: it is joined to another with `merged_into`. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | Join it to another idea. What was kept by its id still counts. |
+
+#### `s06_content_prep.question_idea`
+
+| | |
+|---|---|
+| Purpose | Which idea a question is about, where two agents said the same without seeing each other's answer, and what other ideas it needs. |
+| Kind of purpose | published content (محتوى منشور) |
+| Owner | s06_content_prep |
+| Readers | Nobody yet: no route and no other module reads it. |
+| Writers | The loader of ideas, run by hand. |
+| Source | The two agents' files, named by their digest. |
+| Relations | `s06_content_prep.idea`, `s06_content_prep.generated_question` |
+| Original or copy | original (أصلية) |
+| Version | none: of the question, whatever its version |
+| When corrected | Loading the lesson again replaces the rows of its questions. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and only loading the lesson again replaces rows |
+| Withdrawn | Load the lesson again without an idea for the question. |
 
 #### `s07_quality.question_release`
 
