@@ -47,7 +47,8 @@ async function fits(page: Page, inside = "body") {
       ...(await smallTargets(
         page,
         keys.map((one) => `${inside} ${one}`).join(),
-        "[data-leaf], .katex",
+        // A step's mark lies on the time line, and the line answers the press.
+        "[data-leaf], .katex, .vf-mark",
       )),
     )
     expect(wrong, `at ${width}x${height}`).toEqual([])

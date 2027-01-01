@@ -636,7 +636,8 @@
       display: none;
     }
   }
-  @media (pointer: coarse) {
+  /* the thumb's 44, where the rest of the app gives it */
+  @media (max-width: 860px), (pointer: coarse) {
     .vf-key {
       min-width: 44px;
       height: 44px;
@@ -685,25 +686,8 @@
     .vf-idea {
       display: none;
     }
-    .vf-key {
-      min-width: 44px;
-      height: 44px;
-    }
     .vf-line {
-      height: 44px;
       margin-inline: 14px;
-    }
-    .vf-track > i {
-      top: 20px;
-    }
-    .vf-line:hover .vf-track > i,
-    .vf-dragging .vf-track > i {
-      top: 19px;
-    }
-    .vf-mark {
-      width: 44px;
-      height: 44px;
-      margin-left: -22px;
     }
     .vf-go {
       width: 64px;
