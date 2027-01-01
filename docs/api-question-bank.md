@@ -49,7 +49,7 @@ uv run python -m src.modules.s07_quality.load_questions --generated DIR --checke
 ```
 
 - `--generated`: the folder with `generated.json` and `figures/`. `--checked`: the folder with `compare.json` and `summary.json`; left out, every new question waits as `generated`. `--name`: left out, the folder's name.
-- `--scripture-digests`: one-way digests of the verses and hadiths the books quote (`docs/scripture-digests.md`). Every sentence of a question is compared with them, three words in a row, and with the whole Quran, four in a row, whatever the diacritics. One or two words of a verse on the very page a question cites hold it until the checker clears it. Without the digests no hadith is recognised, and the report says 0 digests. `--page-records` also compares with records that still hold marked wording.
+- `--scripture-digests`: one-way digests of the verses and hadiths the books quote (`docs/scripture-digests.md`). Every sentence of a question is compared with them, three words in a row, and with the whole Quran, four in a row, whatever the diacritics. One or two words from a verse or hadith of its lesson hold a question until the checker clears it; more than that, in a row or in pieces, no file clears. Arabic and Islamic education are refused without the digests. Without the digests no hadith is recognised, and the report says 0 digests. `--page-records` also compares with records that still hold marked wording.
 - `--stock exam` puts the set in the stock for exams.
 - The book must be in the library first, and every page a question cites.
 
