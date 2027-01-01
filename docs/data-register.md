@@ -501,7 +501,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | If it is down | allows a substitute (يسمح ببديل) |
 | Kept | **Open** (D210): no period is decided |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
-| Withdrawn | **Open** (D246, D210): withdrawing consent stops new rows, and the erasure it should start is not designed |
+| Withdrawn | **Open** (D246, D210): withdrawing consent stops new rows, also for the day it is withdrawn on, and the erasure it should start is not designed |
 
 #### `s08_practice.help_opening`
 

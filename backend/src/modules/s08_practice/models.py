@@ -215,8 +215,7 @@ class StudentActivity(Base):
     """For a question of the bank, the page its lesson starts on."""
     act: Mapped[str] = mapped_column(String(20), primary_key=True)
     day: Mapped[date] = mapped_column(primary_key=True)
-    """In Jordan."""
-    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    """In Jordan. The hour is not kept: nothing needs it."""
 
 
 class StudentLesson(Base):

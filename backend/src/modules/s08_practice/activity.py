@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infrastructure.config.settings import settings
 from ..s01_identity.consent.constants import JORDAN_TIME
+from ..s01_identity.consent.service import withdrawn_among
 from ..s05_library.service import list_lessons, list_pages
 from .models import StudentActivity, StudentLesson
 
@@ -25,7 +26,8 @@ LESSON_RULE = 1
 
 A PROPOSAL until the owner decides, because the documents give no rule. Started: the first act on a page of the lesson.
 Completed: every prepared page of it was opened, and one question of it was answered. An answer is one to a question of
-the platform's bank, or work saved on the sheet of a question of the book, which nobody corrects.
+the platform's bank, or work saved on the sheet of a question of the book, which nobody corrects. A lesson with no
+prepared page is never completed.
 """
 
 
@@ -54,7 +56,6 @@ async def record(
             pdf_page=pdf_page,
             act=act.value,
             day=at.astimezone(JORDAN_TIME).date(),
-            first_at=at,
         )
         .on_conflict_do_nothing()
     )
@@ -119,15 +120,20 @@ class _Lesson:
 
 async def settle_lessons(db: AsyncSession, day: date) -> None:
     """Work out what was started and completed by the end of ``day``, for whoever studied on it. Running it again changes
-    nothing. A lesson that was completed stays so, when pages are added to it or its acts are deleted."""
+    nothing. A lesson that was completed stays so, when pages are added to it or its acts are deleted.
+
+    Nothing more is written about a student whose consent was withdrawn meanwhile (D246).
+    """
     studied = (
         await db.execute(
             select(StudentActivity.book_id, StudentActivity.student_id).where(StudentActivity.day == day).distinct()
         )
-    ).tuples()
+    ).all()
+    withdrawn = await withdrawn_among(db, {row.student_id for row in studied})
     readers: dict[str, list[uuid.UUID]] = defaultdict(list)
     for book_id, student_id in studied:
-        readers[book_id].append(student_id)
+        if student_id not in withdrawn:
+            readers[book_id].append(student_id)
 
     for book_id, students in readers.items():
         prepared = {one.page for one in (await list_pages(db, book_id)).pages}
@@ -171,7 +177,7 @@ async def _settle_book(
         return
 
     # The table and not the class: through the class, rows with a null and rows without go in separate small statements.
-    written = insert(StudentLesson.__table__)
+    written = insert(StudentLesson.__table__)  # type: ignore[arg-type]
     await db.execute(
         written.on_conflict_do_update(
             index_elements=["student_id", "book_id", "first_page", "rule_version"],
@@ -192,7 +198,8 @@ def _progress_in(lesson: _Lesson, done: Mapping[tuple[int, str], date]) -> tuple
 
     opened = {page: day for (page, act), day in here.items() if act == Act.PAGE_OPENED}
     answered = [day for (_, act), day in here.items() if act in ANSWERS]
-    completed = max(*opened.values(), min(answered)) if answered and opened.keys() >= lesson.prepared else None
+    whole = bool(lesson.prepared) and opened.keys() >= lesson.prepared
+    completed = max(*opened.values(), min(answered)) if whole and answered else None
 
     return min(here.values()), completed
 

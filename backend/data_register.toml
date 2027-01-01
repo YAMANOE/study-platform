@@ -1121,7 +1121,7 @@ rebuilt_from = "none"
 outage = "يسمح ببديل"
 keep = "open (D210): no period is decided"
 delete = "open (D210): no erasure step is designed, and nothing deletes a row today"
-withdraw = "open (D246, D210): withdrawing consent stops new rows, and the erasure it should start is not designed"
+withdraw = "open (D246, D210): withdrawing consent stops new rows, also for the day it is withdrawn on, and the erasure it should start is not designed"
 
 [table."s08_practice.help_opening"]
 domain = "التعلّم"

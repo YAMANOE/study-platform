@@ -36,7 +36,6 @@ def upgrade() -> None:
         sa.Column("pdf_page", sa.Integer(), autoincrement=False, nullable=False),
         sa.Column("act", sa.String(length=20), nullable=False),
         sa.Column("day", sa.Date(), nullable=False),
-        sa.Column("first_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint("pdf_page > 0", name=op.f("ck_student_activity_pdf_page")),
         sa.CheckConstraint(
             "act IN ('page_opened', 'explanation_watched', 'sheet_saved', 'question_answered')",

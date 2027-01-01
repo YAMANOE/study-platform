@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.config.settings import settings
 from src.modules.s01_identity.consent.constants import JORDAN_TIME
+from src.modules.s01_identity.consent.models import Consent
+from src.modules.s05_library.schemas import PreparedPageList
 from src.modules.s08_practice import activity
 from src.modules.s08_practice.activity import Act
 from src.modules.s08_practice.models import StudentActivity, StudentLesson
@@ -110,6 +112,49 @@ async def test_a_lesson_is_completed_by_every_page_and_an_answer(shelf: Shelf, d
     await activity.settle_lessons(db_session, THIRD)
     await activity.settle_lessons(db_session, THIRD)
     assert await lesson(db_session) == [(FIRST, THIRD)]
+
+
+async def test_a_lesson_without_a_prepared_page_is_started_and_the_count_goes_on(
+    shelf: Shelf,  # noqa: F811
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    await shelf.load(db_session)
+
+    async def nothing_prepared(*_: object) -> PreparedPageList:
+        return PreparedPageList(pages=[])
+
+    monkeypatch.setattr(activity, "list_pages", nothing_prepared)
+    one = uuid4()
+    await did(db_session, one, Act.QUESTION_ANSWERED, 10, FIRST)
+    await activity.settle_lessons(db_session, FIRST)
+    await did(db_session, one, Act.PAGE_OPENED, 10, SECOND)
+    await activity.settle_lessons(db_session, SECOND)
+
+    assert await lesson(db_session) == [(FIRST, None)]
+
+
+async def test_nothing_is_worked_out_about_a_student_who_withdrew(
+    client: AsyncClient,
+    shelf: Shelf,  # noqa: F811
+    db_session: AsyncSession,
+):
+    await shelf.load(db_session)
+    await subscribed(client, db_session)
+    student_id = await db_session.scalar(select(Consent.student_id))
+    assert student_id is not None
+    await did(db_session, student_id, Act.PAGE_OPENED, 10, FIRST)
+    consent = (await db_session.scalars(select(Consent))).one()
+    consent.withdrawn_at, consent.withdrawn_by = datetime.now(JORDAN_TIME), "student"
+    await db_session.flush()
+
+    await activity.settle_lessons(db_session, FIRST)
+    assert await lesson(db_session) == []
+
+    consent.withdrawn_at = consent.withdrawn_by = None
+    await db_session.flush()
+    await activity.settle_lessons(db_session, FIRST)
+    assert await lesson(db_session) == [(FIRST, None)]
 
 
 async def test_old_acts_go_only_when_it_is_switched_on_and_the_lesson_stays(
