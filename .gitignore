@@ -13,7 +13,7 @@ playwright-report/
 .ruff_cache/
 .tanstack/
 # The library's page images: licensed books, never in the repository
-/data/
+/data
 /local-data/
 .DS_Store
 dump.rdb

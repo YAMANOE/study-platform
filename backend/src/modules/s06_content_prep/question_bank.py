@@ -57,11 +57,13 @@ def hash_of(candidate: Candidate) -> str:
 
 
 async def store_candidate(
-    db: AsyncSession, run_id: uuid.UUID, candidate: Candidate
+    db: AsyncSession, run_id: uuid.UUID, candidate: Candidate, *, forget_earlier: bool = True
 ) -> tuple[int, Literal["added", "new_version", "unchanged"]]:
     """Keep the question in the caller's transaction, and answer which version of it this is.
 
-    One that says what any earlier version said is that version: an old file loaded late takes nothing back.
+    One that says what any earlier version said is that version: an old file loaded late takes nothing back. A candidate
+    without content held words of a verse or a hadith: the versions before lose theirs too, unless it is only suspected
+    (``forget_earlier``). Words that were taken out and are now found to be none come back with the file that says them.
     """
     values = _values(candidate)
     content_hash = _hash(values)
@@ -71,7 +73,11 @@ async def store_candidate(
         .order_by(GeneratedQuestionVersion.version)
     )
     versions = {row.content_hash: row.version for row in known}
+    if candidate.content is None and forget_earlier:
+        await _forget_words(db, candidate.question_id, values["protected_place"])
     if content_hash in versions:
+        if candidate.content is not None:
+            await _bring_back(db, candidate.question_id, versions[content_hash], values)
         return versions[content_hash], "unchanged"
 
     version = max(versions.values(), default=0) + 1
@@ -83,8 +89,6 @@ async def store_candidate(
         )
     )
     await db.flush()
-    if candidate.content is None:
-        await _forget_words(db, candidate.question_id, values["protected_place"])
     await record_event(db, LEDGER, CANDIDATE_READY, record_id=candidate.question_id, record_version=version)
 
     return version, "added" if version == 1 else "new_version"
@@ -97,6 +101,15 @@ async def _forget_words(db: AsyncSession, question_id: str, place: dict[str, Any
         update(row)
         .where(row.question_id == question_id, row.content.is_not(None))
         .values(content=None, repair=None, protected_place=func.coalesce(row.protected_place, cast(place, JSONB)))
+    )
+
+
+async def _bring_back(db: AsyncSession, question_id: str, version: int, values: dict[str, Any]) -> None:
+    row = GeneratedQuestionVersion
+    await db.execute(
+        update(row)
+        .where(row.question_id == question_id, row.version == version, row.content.is_(None))
+        .values({name: values[name] for name in ("content", "repair", "protected_place")})
     )
 
 

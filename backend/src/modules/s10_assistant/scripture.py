@@ -8,6 +8,7 @@ beside this one holds no verse. A hadith has no such list; it is recognised by t
 import hashlib
 import re
 from bisect import bisect_left
+from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
 
@@ -51,7 +52,7 @@ def _digests() -> bytes:
     return DIGESTS.read_bytes()
 
 
-def digest(words: list[str]) -> bytes:
+def digest(words: Sequence[str]) -> bytes:
     return hashlib.blake2b(" ".join(words).encode(), digest_size=DIGEST_BYTES).digest()
 
 
@@ -64,7 +65,8 @@ def _is_known(words: list[str]) -> bool:
     return at(bisect_left(range(len(kept) // DIGEST_BYTES), wanted, key=at)) == wanted
 
 
-def _verse_spans(text: str) -> list[tuple[int, int]]:
+def verse_spans(text: str) -> list[tuple[int, int]]:
+    """Where the text holds four or more words of the Quran in a row."""
     words = [(letters(found.group()), found.start(), found.end()) for found in ARABIC_WORD.finditer(text)]
     words = [word for word in words if word[0]]
     spans: list[tuple[int, int]] = []
@@ -86,7 +88,7 @@ def spans_of(text: str) -> list[tuple[int, int]]:
     spans += [match.span() for match in SAID.finditer(text)]
     if PROPHET.search(text):
         spans += [match.span() for match in QUOTED.finditer(text) if len(match.group().split()) >= WINDOW]
-    spans += _verse_spans(text)
+    spans += verse_spans(text)
     merged: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if merged and start <= merged[-1][1]:

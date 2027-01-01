@@ -106,6 +106,7 @@ class Sets:
         verdicts: list[dict[str, Any]] | None = None,
         *,
         name: str = "set",
+        scripture_digests: Path | None = None,
         page_records: Path | None = None,
         stock: Stock = Stock.PRACTICE,
         **summary: Any,
@@ -117,7 +118,14 @@ class Sets:
         # Written after the questions, whatever the clock of the disk rounds to.
         written = (generated / "generated.json").stat().st_mtime
         os.utime(checked / "compare.json", (written + 1, written + 1))
-        return await load(db, generated=generated, checked=checked, page_records=page_records, stock=stock)
+        return await load(
+            db,
+            generated=generated,
+            checked=checked,
+            scripture_digests=scripture_digests,
+            page_records=page_records,
+            stock=stock,
+        )
 
 
 PASSED = {"options_only_gate": {"result": "passed", "guessed": 25, "tried": 100}}
