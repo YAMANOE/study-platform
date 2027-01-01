@@ -273,14 +273,20 @@ count_books() { in_db 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select c
 
 books_loaded() { dc exec -T api test -f "${MARK}" 2>/dev/null; }
 
+# What a load that was cut short left behind goes first: it may be another set of pages.
+unpack() {
+  docker exec "$1" rm -rf /data/library/seed
+  data_parts | docker exec -i "$1" tar -xf - -C /data/library ||
+    die "PROBLEM: the book pictures were not all moved." "FIX: make sure this computer has 5 GB free, then run the same command again."
+}
+
 # Everything goes through the containers' own tar and pg_restore, never through macOS's. The mark is written last, so a
 # load that was cut short is done again. The rows go in one transaction: all of them or none.
 load_books() {
   local api
   step "Moving the books and questions into the platform. This happens only once."
   api="$(dc ps -q api)"
-  data_parts | docker exec -i "${api}" tar -xf - -C /data/library ||
-    die "PROBLEM: the book pictures were not all moved." "FIX: make sure this computer has 5 GB free, then run the same command again."
+  unpack "${api}"
   if [ "$(count_books)" = "0" ]; then
     docker exec "${api}" cat /data/library/seed/platform.dump |
       in_db 'cat >/tmp/platform.dump && pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --data-only --single-transaction --exit-on-error /tmp/platform.dump; done=$?; rm -f /tmp/platform.dump; exit $done' ||
@@ -289,6 +295,29 @@ load_books() {
   fi
   docker exec "${api}" sh -c "rm -rf /data/library/seed && date >${MARK}"
   say "The move is finished."
+}
+
+# Books that came after the first folder: local-data-2, local-data-3 and so on, beside local-data, each loaded once and
+# marked by its name. They hold records and not rows, so the library's own loader checks them, puts all of them in or
+# none, gives a page that was read again its next version, and leaves every other page and account as it is.
+load_more_books() {
+  local folder mark api
+  for folder in ${DATA:+"${DATA}"-[2-9]} "${ROOT}/.."/local-data-[2-9] "${ROOT}"/local-data-[2-9]; do
+    if [ ! -f "${folder}/SHA256SUMS" ]; then continue; fi
+    mark="/data/library/.$(basename "${folder}")"
+    if dc exec -T api test -f "${mark}" </dev/null 2>/dev/null; then continue; fi
+    DATA="$(cd "${folder}" && pwd -P)"
+    check_data
+    step "Moving the new books into the platform. This happens only once."
+    api="$(dc ps -q api)"
+    unpack "${api}"
+    dc exec -T -e LOG_LEVEL=ERROR api python -m src.modules.s05_library.load --records /data/library/seed/records \
+      --pages /data/library/seed/pages --book-meta /data/library/seed/book-meta.json </dev/null >/dev/null ||
+      die "PROBLEM: the new books did not go into the database. Nothing was half written: it is all of them or none." \
+        "FIX: send the lines above to Claude. The books you had are as they were."
+    docker exec "${api}" sh -c "rm -rf /data/library/seed && date >${mark}"
+    say "The new books are in."
+  done
 }
 
 # The official covers are licensed pictures, so they stay outside the project: a folder named official-covers beside the
@@ -362,7 +391,10 @@ start() {
     fi
     load_books
   fi
-  # In a subshell, like the demo students below: a failure says so and leaves the start as it is.
+  # In subshells, like the demo students below: a failure says so and leaves the start as it is.
+  if [ "${WITH_DATA}" = "yes" ]; then
+    (load_more_books) || say "NOTE: the new books were not added (the reason is above). The site itself is running."
+  fi
   (load_covers) || say "NOTE: the covers of the books were not put in place (the reason is above). The site itself is running."
   welcome
   say "" "LOG IN with a ready student (development only):"
