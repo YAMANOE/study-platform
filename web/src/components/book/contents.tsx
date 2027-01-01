@@ -19,6 +19,7 @@ import {
   pagesOf,
   partTitle,
   printedNumber,
+  subjectStyle,
 } from "@/lib/library"
 import { cn } from "@/lib/utils"
 
@@ -32,8 +33,11 @@ type Props = {
   found?: number
 }
 
-/** Under this a printed line is lower than a finger, so its unit opens larger. */
-const LINES_FROM = 776
+/**
+ * Under this a printed line is lower than a finger, so its unit opens larger. A
+ * mouse is finer, and the page is narrower beside the panel.
+ */
+const LINES_FROM = matchMedia("(pointer: fine)").matches ? 600 : 776
 /** And under this the middle of the dots is left out, for larger words. */
 const WHOLE_LINE_FROM = 520
 /** Half the height of a line shown larger, as a part of the page's height. */
@@ -258,7 +262,13 @@ function Sheet({
   if (narrow && shown !== undefined) {
     const own = lines.filter((one) => one.unit === shown)
     return (
-      <div ref={node} data-contents={sheet.page} className="bk-leaf bk-unit">
+      <div
+        ref={node}
+        data-contents={sheet.page}
+        // Again on the paper: there the colours of the subject stay the light ones.
+        style={subjectStyle(book.title) as React.CSSProperties}
+        className="bk-leaf bk-unit"
+      >
         <button type="button" onClick={() => zoom()} className="app-act">
           <Icon name="leaf" />
           الصفحة كاملة
@@ -286,6 +296,7 @@ function Sheet({
     <div
       ref={node}
       data-contents={sheet.page}
+      style={subjectStyle(book.title) as React.CSSProperties}
       className="bk-leaf overflow-visible"
       onKeyDown={(event) => event.key === "Escape" && setCard(undefined)}
     >
@@ -362,7 +373,7 @@ function Line({
 }) {
   const { kind, page, first_page } = line
   const card = useRef<HTMLDivElement>(null)
-  // The card is brought up from under the assistant's bar.
+  // The card is brought up from under the assistant's key, or the bar it stands in.
   useLayoutEffect(() => {
     if (!open) return
     const bar = document
@@ -538,6 +549,11 @@ export function ContentsList({
           <>
             <span className="min-w-0">
               <span className="app-strong">{name}</span>
+              {locked && trial && (
+                <span className="app-t14 app-soft block">
+                  الدرس التجريبي، مفتوح لك
+                </span>
+              )}
               {row === here && (
                 <span className="bk-stay">توقفت في صفحة {numberIn(place)}</span>
               )}

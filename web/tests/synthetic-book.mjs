@@ -31,6 +31,7 @@ export const books = [
     review_status: "unreviewed",
     // The first lesson. Page 6 and the workbook need a plan.
     trial_lesson: { first_page: 1, last_page: 5 },
+    cover_url: "/api/v1/library/books/TEST_SE1/cover",
   },
   {
     id: "TEST_WB1",
@@ -43,6 +44,8 @@ export const books = [
     pages_prepared: 1,
     review_status: "reviewed",
     trial_lesson: null,
+    // It has none, so the web draws one.
+    cover_url: null,
   },
   // Of another grade: not among the subjects of a student in the twelfth.
   {
@@ -56,6 +59,7 @@ export const books = [
     pages_prepared: 5,
     review_status: "unreviewed",
     trial_lesson: null,
+    cover_url: "/api/v1/library/books/TEST_H11/cover",
   },
 ]
 

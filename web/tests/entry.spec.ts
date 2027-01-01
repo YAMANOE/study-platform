@@ -557,11 +557,15 @@ test("log in: what is missing, a wrong password, and the way in", async ({
   await password(page).fill(PASSWORD)
   await expect(alert).toBeEmpty()
   await password(page).press("Enter")
-  await expect(heading(page, "اليوم")).toBeVisible()
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^أهلًا / }),
+  ).toBeVisible()
   // A student who is in has no landing page and no log-in.
   await page.goto("/login")
   await expect(page).toHaveURL("/")
-  await expect(heading(page, "اليوم")).toBeVisible()
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^أهلًا / }),
+  ).toBeVisible()
 })
 
 test("long names fit on the page and on the strip", async ({ page }) => {

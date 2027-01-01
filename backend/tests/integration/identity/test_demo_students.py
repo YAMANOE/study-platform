@@ -186,6 +186,48 @@ async def test_each_gets_a_study_plan_and_a_second_run_leaves_it(
     assert await events(db_session, PROGRESS) == recorded
 
 
+async def test_the_home_of_a_demo_student_has_no_empty_card(
+    in_this_process: None,
+    client: AsyncClient,
+    db_session: AsyncSession,
+    shelf: Shelf,  # noqa: F811
+):
+    one = next(one for one in script.STUDENTS if one.grade == 11)
+    await fill(shelf, db_session)
+    await script.make(one)
+    entered = await client.post("/api/v1/auth/login", data={"username": one.username, "password": script.PASSWORD})
+    assert entered.status_code == 200, entered.text
+    await reset_password_budget(entered.json()["id"])
+
+    async def home() -> dict[str, Any]:
+        answer = await client.get("/api/v1/progress/home")
+        assert answer.status_code == 200, answer.text
+        return dict(answer.json())
+
+    seen = await home()
+    assert seen["stopped"]["lesson"] is not None
+    assert {one["state"] for one in seen["today_tasks"]} >= {"done", "planned"}
+    assert all(day["planned"] > 0 for day in seen["tasks"]["days"])
+    assert 0 < seen["tasks"]["done"] < seen["tasks"]["planned"]
+    days, weeks = seen["practice"]["days"], seen["practice"]["weeks"]
+    assert all(point["right"] > 0 and point["wrong"] > 0 for point in [*days["points"], *weeks["points"]])
+    assert days["change"] is not None
+    assert days["with_help"] > 0
+    assert days["solution_opened"] > 0
+    assert sum(1 for book in seen["books"] if book["place"]) >= 2
+    assert [(exam["score"], exam["total_marks"]) for exam in seen["exams"]] == [(2, 3), (2, 4)]
+
+    # Each sheet reads the same rows, and every lesson of them has its name.
+    practice = (await client.get("/api/v1/progress/practice")).json()
+    assert practice["count"]["right"] == days["right"]
+    assert all(row["lesson"] is not None for row in practice["rows"])
+    book = (await client.get(f"/api/v1/progress/books/{seen['stopped']['book_id']}")).json()
+    assert "done" in {lesson["state"] for lesson in book["lessons"]}
+
+    await script.make(one)
+    assert await home() == seen
+
+
 async def test_a_smaller_plan_is_said_and_not_taken_for_pro(in_this_process: None, db_session: AsyncSession):
     await script._sign_up(DEMO)
     student_id = await script._student_id(DEMO.username)

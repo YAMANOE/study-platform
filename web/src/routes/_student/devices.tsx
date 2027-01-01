@@ -8,6 +8,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 
+import { AccountPage } from "@/components/app/frame"
 import { FormError } from "@/components/auth-screen"
 import { PasswordCheck } from "@/components/password-check"
 import { MoveStudy, StudyingHere } from "@/components/study-device"
@@ -67,15 +68,12 @@ function DevicesPage() {
   const full = data.devices.length >= data.limit
 
   return (
-    <div className="flex max-w-140 flex-col gap-5">
-      <div>
-        <h1 className="text-title">أجهزتي</h1>
-        <p className="mt-1.5 text-body text-ink-secondary">
-          {data.devices.length === 0
-            ? "لم تُسجَّل أجهزة بعد."
-            : `سجّلت ${data.devices.length} من ${data.limit} أجهزة.`}
-        </p>
-      </div>
+    <AccountPage title="أجهزتي">
+      <p className="text-body text-ink-secondary">
+        {data.devices.length === 0
+          ? "لم تُسجَّل أجهزة بعد."
+          : `سجّلت ${data.devices.length} من ${data.limit} أجهزة.`}
+      </p>
       {data.devices.length > 0 && (
         <ul>
           {data.devices.map((device) => (
@@ -111,7 +109,7 @@ function DevicesPage() {
       <Button asChild variant="quiet">
         <Link to="/recovery-code">رمز الاستعادة</Link>
       </Button>
-    </div>
+    </AccountPage>
   )
 }
 

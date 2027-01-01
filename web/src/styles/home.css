@@ -1,0 +1,1284 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * «لوحتي» and its sheets of details, after the approved board J99, on the calm
+ * system of app-system.css. Its classes begin with `hm-`; `cv` is the cover of a
+ * book, here and in «موادي».
+ */
+@layer components {
+  .app-root {
+    --area: #146ee2;
+    --bar: #26795f;
+    --track: #c3e8d9;
+    --miss: #c8741a;
+    --grid: #e9edf4;
+    --hero: #d3f5df;
+    --hero-text: #044421;
+    --hero-new: #d6e8fd;
+    --hero-new-text: #0b2f63;
+  }
+  :root[data-theme="dark"] .app-root {
+    --area: #5fa3ff;
+    --bar: #62d0a4;
+    --track: #2a6265;
+    --miss: #f0b45a;
+    --grid: #25406a;
+    --hero: #0f3b31;
+    --hero-text: #ddf8e8;
+    --hero-new: #173f78;
+    --hero-new-text: #e3eeff;
+  }
+
+  /* ---- a cover ---- */
+  .cv {
+    container-type: inline-size;
+    position: relative;
+    display: block;
+    width: var(--w, 100%);
+    aspect-ratio: 69 / 100;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: #ffffff;
+    & > img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+  .cv-drawn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 34%;
+    border-color: color-mix(in srgb, var(--subject-edge) 34%, var(--face));
+    border-inline-start: 5px solid var(--subject-edge);
+    background: color-mix(in srgb, var(--subject-edge) 12%, var(--face));
+    color: var(--ink);
+    text-align: center;
+    & > b {
+      font-size: 15cqw;
+      line-height: 1.4;
+      font-weight: 700;
+    }
+    & > small {
+      margin-top: 3cqw;
+      font-size: 12.6cqw;
+      line-height: 1.5;
+    }
+  }
+
+  /* ---- the page ---- */
+  .hm-page {
+    width: 100%;
+    max-width: 1368px;
+    margin-inline: auto;
+  }
+  /* Two lines, and the first of them at the height of the handle. */
+  .app-title.hm-title {
+    padding-bottom: 0;
+  }
+  .hm-title p {
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .hm-title h1 {
+    /* Clipped where the line ends, and not the dots under its letters. */
+    margin-block: -8px;
+    padding-block: 8px;
+    overflow: hidden;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hm-title > div {
+    min-width: 0;
+  }
+  .hm-in {
+    display: grid;
+    gap: 20px;
+    padding: 0 var(--m) 96px;
+  }
+  .hm-cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+    gap: 20px;
+    /* What stands alone in its row takes the row. */
+    & > .hm-nothing:last-of-type,
+    & > [data-card="answers"]:not(:has(+ [data-card="tasks"])),
+    & > [data-card="books"]:not(:has(+ [data-card="exams"])),
+    & > :not([data-card="books"]) + [data-card="exams"] {
+      grid-column: 1 / -1;
+    }
+  }
+  .hm-card,
+  .hm-hero {
+    position: relative;
+    min-width: 0;
+    border-radius: 18px;
+    transition:
+      transform 240ms var(--ease),
+      box-shadow 240ms var(--ease);
+    @media (hover: hover) {
+      &:hover {
+        box-shadow: var(--sh-high);
+        transform: translateY(-3px);
+      }
+    }
+  }
+  .hm-card {
+    padding: 18px 20px;
+    background: var(--face);
+    box-shadow: var(--sh);
+    & h2 {
+      font-size: 18px;
+      line-height: 28px;
+      font-weight: 600;
+    }
+    & > header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 36px;
+      & > .app-quiet {
+        margin-block: -2px;
+      }
+    }
+  }
+  /* The name of a card is its key, as large as the card. */
+  .hm-open {
+    text-align: start;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 18px;
+    }
+    .app-root &:focus-visible {
+      outline: none;
+      &::after {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
+    }
+  }
+  .hm-card :is(.fr-seg, .hm-column, .hm-bar, .hm-rings > button, .app-quiet) {
+    z-index: 1;
+  }
+  .hm-card .app-quiet {
+    position: relative;
+  }
+  .hm-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--link);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    & > .app-icon {
+      transition: transform 200ms var(--ease);
+    }
+    .hm-card:hover & > .app-icon {
+      transform: translateX(-3px);
+    }
+  }
+  .hm-name {
+    display: grid;
+    min-width: 0;
+    & > b {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    & > small {
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+
+  /* ---- go on ---- */
+  .hm-hero {
+    display: flex;
+    align-items: center;
+    min-height: 228px;
+    padding: 24px;
+    overflow: hidden;
+    background: var(--subject-tint);
+    color: var(--subject-text);
+    & h2 {
+      font-size: 18px;
+      line-height: 28px;
+      font-weight: 600;
+    }
+  }
+  .hm-hero-maths {
+    background: var(--hero);
+    color: var(--hero-text);
+  }
+  .hm-hero-new {
+    background: var(--hero-new);
+    color: var(--hero-new-text);
+  }
+  .hm-hero-words {
+    position: relative;
+    z-index: 1;
+    max-width: 58%;
+    & > .app-key {
+      margin-top: 20px;
+      padding-inline: 24px;
+    }
+  }
+  .hm-where {
+    margin-top: 8px;
+    font-size: 32px;
+    line-height: 44px;
+    font-weight: 700;
+    text-wrap: balance;
+  }
+  .hm-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: var(--subject-edge);
+    stroke-width: 1.5;
+    opacity: 0.24;
+    -webkit-mask-image: linear-gradient(90deg, #000000 45%, transparent 72%);
+    mask-image: linear-gradient(90deg, #000000 45%, transparent 72%);
+  }
+  /* The upper part of the page itself, as printed. */
+  .hm-hero-page {
+    position: absolute;
+    bottom: -34px;
+    left: -14px;
+    width: min(46%, 400px);
+    aspect-ratio: 640 / 413;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #ffffff;
+    box-shadow: 0 12px 32px rgb(4 40 33 / 0.26);
+    transform: rotate(-5deg);
+    transition: transform 400ms var(--ease);
+    animation: hm-page-in 700ms var(--ease);
+    & > img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    @media (hover: hover) {
+      .hm-hero:hover & {
+        transform: rotate(-2deg) translateY(-10px);
+      }
+    }
+  }
+  .hm-fan {
+    position: absolute;
+    bottom: -26px;
+    left: 36px;
+    width: 280px;
+    height: 214px;
+    & > .cv {
+      --w: 132px;
+      position: absolute;
+      bottom: 0;
+      left: 76px;
+      box-shadow: 0 10px 26px rgb(7 43 94 / 0.24);
+      transform-origin: 50% 100%;
+      transition: transform 400ms var(--ease);
+    }
+    &[data-count="3"] > :nth-child(1),
+    &[data-count="2"] > :nth-child(1) {
+      transform: translateX(-58px) rotate(-10deg);
+    }
+    &[data-count="3"] > :nth-child(2) {
+      transform: translateX(58px) rotate(10deg);
+    }
+    @media (hover: hover) {
+      .hm-hero:hover &[data-count="3"] > :nth-child(1),
+      .hm-hero:hover &[data-count="2"] > :nth-child(1) {
+        transform: translateX(-70px) rotate(-13deg);
+      }
+      .hm-hero:hover &[data-count="3"] > :nth-child(2) {
+        transform: translateX(70px) rotate(13deg);
+      }
+    }
+  }
+
+  /* ---- today ---- */
+  .hm-tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: var(--subject-tint);
+    color: var(--subject-edge);
+    & > .app-icon {
+      stroke-width: 1.75;
+    }
+  }
+  .hm-tasks {
+    display: grid;
+    gap: 2px;
+    margin-top: 4px;
+    & > li {
+      position: relative;
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      min-height: 52px;
+      margin-inline: -10px;
+      padding-inline: 10px;
+      border-radius: 12px;
+      transition: background-color 120ms;
+      &:hover {
+        background: var(--sky);
+      }
+      & .hm-open::after {
+        border-radius: 12px;
+      }
+      & > .app-quiet {
+        justify-content: center;
+        min-width: 44px;
+        margin-inline: 0 -8px;
+      }
+    }
+  }
+  .hm-task-done .hm-name > b {
+    color: var(--soft);
+    font-weight: 500;
+  }
+  .hm-ticked {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: var(--good);
+    color: var(--face);
+    animation: hm-tick 420ms var(--ease) 700ms backwards;
+    & > .app-icon {
+      stroke-width: 2.5;
+    }
+  }
+  .hm-empty {
+    display: grid;
+    justify-items: start;
+    gap: 16px;
+    margin-top: 12px;
+    color: var(--soft);
+  }
+
+  /* ---- charts ---- */
+  .hm-lead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    & > b {
+      color: var(--ink);
+      font-size: 30px;
+      line-height: 40px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    & > .fr-seg {
+      position: relative;
+      align-self: center;
+      margin-inline-start: auto;
+    }
+  }
+  .hm-change {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: 4px;
+    font-weight: 500;
+    & > .app-icon {
+      align-self: center;
+    }
+  }
+  .hm-change-up {
+    color: var(--good);
+  }
+  .hm-line {
+    position: relative;
+    margin-top: 12px;
+    padding-left: 28px;
+    color: var(--soft);
+    direction: ltr;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .hm-plot {
+    position: relative;
+    height: 148px;
+    margin-top: 20px;
+    & > svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      animation: hm-draw 1100ms cubic-bezier(0.4, 0, 0.2, 1) 150ms backwards;
+    }
+  }
+  .hm-axis {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 24px;
+    height: 148px;
+    & > span {
+      position: absolute;
+      right: 0;
+      transform: translateY(50%);
+    }
+  }
+  .hm-grid {
+    position: absolute;
+    inset-inline: 0;
+    border-top: 1px solid var(--grid);
+  }
+  .hm-stroke {
+    fill: none;
+    stroke: var(--area);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .hm-column {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 8px;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -20px 0 -26px;
+    }
+    & > * {
+      pointer-events: none;
+    }
+  }
+  .hm-guide {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    border-left: 1px dashed var(--area);
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+  .hm-dot {
+    position: absolute;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border: 2.5px solid var(--area);
+    border-radius: 5px;
+    background: var(--face);
+    opacity: 0;
+    transition: opacity 120ms;
+    .hm-now > & {
+      opacity: 1;
+      animation: fr-fade 200ms 1100ms backwards;
+    }
+  }
+  .hm-tip {
+    position: absolute;
+    z-index: 3;
+    left: 50%;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--tip);
+    color: var(--tip-text);
+    direction: rtl;
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms;
+    translate: -50% calc(-100% - 10px);
+    & > b {
+      font-weight: 600;
+    }
+  }
+  .hm-tip-first {
+    left: 0;
+    translate: 0 calc(-100% - 10px);
+  }
+  .hm-tip-last {
+    right: 0;
+    left: auto;
+    translate: 0 calc(-100% - 10px);
+  }
+  :is(.hm-column, .hm-bar):is(:hover, :focus-visible)
+    :is(.hm-tip, .hm-guide, .hm-dot) {
+    opacity: 1;
+  }
+  .hm-under {
+    display: flex;
+    margin-top: 4px;
+    & > span {
+      flex: 1;
+      text-align: center;
+      white-space: nowrap;
+    }
+    & > .hm-now {
+      color: var(--ink);
+      font-weight: 600;
+    }
+  }
+  .hm-bars {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    margin-top: 32px;
+    direction: ltr;
+  }
+  .hm-bar {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    border-radius: 8px;
+    & > span {
+      position: relative;
+      width: 100%;
+      height: 120px;
+      & > i {
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        width: 18px;
+        margin-left: -9px;
+        border-radius: 6px;
+      }
+      & > .hm-done {
+        animation: hm-grow 700ms var(--ease) calc(200ms + var(--i) * 50ms)
+          backwards;
+      }
+    }
+    & > em {
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+      font-style: normal;
+      white-space: nowrap;
+    }
+    &.hm-now > em {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    &:hover .hm-planned {
+      filter: brightness(0.95);
+    }
+  }
+  .hm-done {
+    background: var(--bar);
+  }
+  .hm-planned {
+    background: var(--track);
+  }
+  .hm-right {
+    background: var(--area);
+  }
+  .hm-helped {
+    background: color-mix(in srgb, var(--area) 45%, var(--face));
+  }
+  .hm-wrong {
+    background: var(--miss);
+  }
+  .hm-legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 10px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    & > span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    & i {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+    }
+  }
+  .hm-rings {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+    & > button {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-radius: 12px;
+      text-align: start;
+      &:hover .hm-name > b {
+        color: var(--link);
+      }
+    }
+  }
+  .hm-ring {
+    position: relative;
+    flex: none;
+    width: 80px;
+    height: 80px;
+    & > svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg) scaleY(-1);
+    }
+    & circle {
+      fill: none;
+      stroke: var(--subject-edge);
+      stroke-opacity: 0.18;
+      stroke-width: 8;
+    }
+    & .hm-ring-on {
+      stroke-linecap: round;
+      stroke-opacity: 1;
+      animation: hm-ring 900ms var(--ease) calc(200ms + var(--i) * 120ms)
+        backwards;
+    }
+    & > b {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      font-weight: 700;
+    }
+  }
+  .hm-exams {
+    display: grid;
+    gap: 10px;
+    margin-top: 6px;
+    & > li > span:first-child {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+      line-height: 20px;
+      & > b {
+        font-weight: 500;
+      }
+      & > span {
+        color: var(--soft);
+        white-space: nowrap;
+      }
+    }
+  }
+  .hm-marks {
+    display: flex;
+    gap: 4px;
+    margin-top: 4px;
+    & > i {
+      flex: 1;
+      height: 8px;
+      border-radius: 4px;
+      background: var(--subject-edge);
+      opacity: 0.2;
+    }
+    & > .hm-mark-on {
+      opacity: 1;
+      transform-origin: 100% 50%;
+      animation: hm-piece 400ms var(--ease) calc(300ms + var(--i) * 100ms)
+        backwards;
+    }
+    & > .hm-marks-rest {
+      overflow: hidden;
+      background: color-mix(in srgb, var(--subject-edge) 20%, var(--face));
+      opacity: 1;
+      & > i {
+        display: block;
+        height: 8px;
+        border-radius: 4px;
+        background: var(--subject-edge);
+      }
+    }
+  }
+  .hm-nothing {
+    min-height: 260px;
+    overflow: hidden;
+    text-align: center;
+    & > h2 {
+      text-align: start;
+    }
+    & > div {
+      position: relative;
+      display: grid;
+      align-content: space-between;
+      height: 148px;
+      margin-block: 12px;
+      & > i {
+        border-top: 1px solid var(--grid);
+      }
+      & > span {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        width: 72px;
+        height: 72px;
+        margin: auto;
+        border-radius: 20px;
+        background: var(--tint);
+        color: var(--link);
+        & > .app-icon {
+          stroke-width: 1.75;
+        }
+      }
+    }
+    & > p {
+      color: var(--soft);
+    }
+  }
+
+  /* ---- a sheet of details ---- */
+  .hm-sheet {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(680px, calc(100% - var(--side)));
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--face);
+    box-shadow: 0 0 64px rgb(7 43 94 / 0.34);
+    color: var(--ink);
+    &[open] {
+      display: flex;
+      flex-direction: column;
+      animation: hm-sheet-in 280ms var(--ease);
+    }
+    &[data-leaves] {
+      transform: translateX(-100%);
+      transition: transform 200ms cubic-bezier(0.4, 0, 1, 1);
+      &::backdrop {
+        opacity: 0;
+        transition: opacity 200ms;
+      }
+    }
+    & > header {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 8px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      & h2 {
+        font-size: 20px;
+        line-height: 28px;
+        font-weight: 700;
+      }
+      & p {
+        color: var(--soft);
+        font-size: 14px;
+        line-height: 20px;
+      }
+    }
+    & > footer {
+      flex: none;
+      padding: 12px 28px;
+      border-top: 1px solid var(--line);
+    }
+    & h3 {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-weight: 600;
+      & > span {
+        color: var(--soft);
+        font-weight: 400;
+      }
+      & > small {
+        margin-inline-start: auto;
+        color: var(--soft);
+        font-size: 14px;
+        line-height: 20px;
+        white-space: nowrap;
+      }
+    }
+  }
+  .hm-body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 20px 28px 28px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+    & > .fr-seg {
+      margin-bottom: 16px;
+    }
+    & section {
+      margin-top: 28px;
+    }
+  }
+  .hm-figures {
+    display: flex;
+    gap: 40px;
+    & dt {
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+    & dd {
+      font-size: 28px;
+      line-height: 40px;
+      font-weight: 700;
+      & > small {
+        color: var(--soft);
+        font-size: 16px;
+        font-weight: 400;
+      }
+    }
+  }
+  .hm-stretches {
+    display: grid;
+    margin-top: 12px;
+    direction: ltr;
+    & > button {
+      display: grid;
+      justify-items: center;
+      gap: 4px;
+      padding-block: 8px 4px;
+      border-radius: 10px;
+      transition: background-color 120ms;
+      &:is(:hover, [aria-pressed="true"]) {
+        background: var(--sky);
+      }
+      & > span {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        gap: 2px;
+        width: 20px;
+        height: 112px;
+        & > i {
+          flex: none;
+          border-radius: 4px;
+        }
+      }
+      & > em {
+        color: var(--soft);
+        font-size: 14px;
+        line-height: 20px;
+        font-style: normal;
+        white-space: nowrap;
+      }
+      &[aria-pressed="true"] > em {
+        color: var(--ink);
+        font-weight: 600;
+      }
+    }
+  }
+  .hm-chosen {
+    margin-top: 8px;
+    font-weight: 500;
+  }
+  .hm-help {
+    display: flex;
+    gap: 2px;
+    height: 14px;
+    margin-top: 12px;
+    & > i {
+      border-radius: 4px;
+    }
+  }
+  .hm-help-list {
+    display: grid;
+    gap: 4px;
+    margin-top: 10px;
+    & > li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    & i {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+    }
+    & b {
+      font-weight: 700;
+    }
+  }
+  .hm-list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 12px;
+    min-height: 60px;
+    padding-block: 8px;
+    & + li {
+      border-top: 1px solid var(--line);
+    }
+    & .hm-name > b {
+      font-weight: 500;
+    }
+  }
+  .hm-list > .hm-list-tile {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .hm-two {
+    display: flex;
+    grid-column: 1 / -1;
+    gap: 2px;
+    min-width: 24px;
+    height: 8px;
+    & > i {
+      border-radius: 4px;
+    }
+  }
+  .hm-state {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    & > small {
+      color: var(--soft);
+      font-size: 14px;
+      font-weight: 400;
+    }
+  }
+  .hm-state-two {
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+  .hm-state-done {
+    color: var(--good);
+    font-weight: 500;
+  }
+  .hm-body .hm-day {
+    margin: 16px -12px 0;
+    padding: 8px 12px;
+    border-radius: 14px;
+  }
+  .hm-day-on {
+    background: var(--sky);
+  }
+  .hm-books {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 20px;
+    & > button {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border-radius: 12px;
+      box-shadow: inset 0 0 0 1px var(--line);
+      text-align: start;
+      transition: box-shadow 120ms;
+      &:hover {
+        box-shadow: inset 0 0 0 1px var(--control);
+      }
+      &[aria-checked="true"] {
+        box-shadow: inset 0 0 0 2px var(--blue);
+      }
+      & > .cv {
+        --w: 42px;
+        flex: none;
+        /* Too small for the words, which stand beside it. */
+        &.cv-drawn > * {
+          display: none;
+        }
+      }
+    }
+  }
+  .hm-way {
+    height: 8px;
+    margin-top: 12px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--subject-edge) 18%, var(--face));
+    & > i {
+      display: block;
+      height: 8px;
+      border-radius: 4px;
+      background: var(--subject-edge);
+    }
+  }
+  .hm-part {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background:
+      radial-gradient(circle, var(--face) 9px, transparent 9.5px),
+      conic-gradient(
+        from 0deg,
+        transparent calc(100% - var(--v)),
+        var(--subject-edge) 0
+      ),
+      color-mix(in srgb, var(--subject-edge) 18%, var(--face));
+  }
+  .hm-part-done {
+    background: var(--good);
+    color: var(--face);
+    & > .app-icon {
+      stroke-width: 2.5;
+    }
+  }
+  .hm-sheet-exams .hm-body section {
+    margin: 0;
+    padding-block: 20px;
+    border-bottom: 1px solid var(--line);
+    &:first-child {
+      padding-top: 0;
+    }
+    &:last-child {
+      border: 0;
+    }
+  }
+  .hm-sheet h3 > .hm-score {
+    color: var(--ink);
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 700;
+  }
+  .hm-questions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    & > li {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding-inline: 12px;
+      border: 1px solid;
+      border-radius: 10px;
+      color: var(--miss);
+      & > b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      &[data-outcome="correct"] {
+        border-color: transparent;
+        background: color-mix(in srgb, var(--good) 10%, var(--face));
+        color: var(--good);
+      }
+      &[data-outcome="blank"] {
+        border-style: dashed;
+        color: var(--soft);
+      }
+    }
+  }
+  .hm-missed {
+    margin-top: 12px;
+    color: var(--soft);
+    & > b {
+      color: var(--ink);
+      font-weight: 600;
+    }
+  }
+  .hm-sheet-exams .app-key:not(.app-key-main) {
+    margin-top: 12px;
+  }
+  .hm-task {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+    & > img {
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #ffffff;
+      box-shadow: var(--sh);
+    }
+    & dl > div {
+      padding-block: 10px;
+      border-bottom: 1px solid var(--line);
+      &:last-child {
+        border: 0;
+      }
+    }
+    & dt {
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+    & dd {
+      font-weight: 600;
+    }
+  }
+  .hm-task-alone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (max-width: 1120px) {
+    .hm-in,
+    .hm-cards {
+      gap: 16px;
+    }
+    .hm-rings > button {
+      flex-direction: column;
+      gap: 8px;
+      text-align: center;
+    }
+  }
+  @media (max-width: 860px) {
+    .hm-in {
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+    .hm-cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hm-card {
+      padding: 16px;
+    }
+    .hm-hero {
+      min-height: 212px;
+      padding: 20px;
+    }
+    .hm-hero-words {
+      max-width: none;
+      padding-bottom: 8px;
+    }
+    .hm-where {
+      font-size: 26px;
+      line-height: 36px;
+    }
+    .hm-hero-page {
+      bottom: -54px;
+      left: -30px;
+      width: 62%;
+    }
+    .hm-fan {
+      bottom: -40px;
+      left: -46px;
+      scale: 0.74;
+      transform-origin: 0 100%;
+    }
+    .hm-lead > .fr-seg {
+      margin: 8px 0 0;
+    }
+    .hm-plot,
+    .hm-axis {
+      height: 156px;
+    }
+    .hm-rings {
+      grid-template-columns: minmax(0, 1fr);
+      & > button {
+        flex-direction: row;
+        gap: 12px;
+        text-align: start;
+      }
+    }
+    .hm-ring {
+      width: 72px;
+      height: 72px;
+    }
+    .hm-sheet {
+      width: 100%;
+      box-shadow: none;
+      & > header {
+        padding: calc(12px + env(safe-area-inset-top)) 12px 12px;
+      }
+      & > footer {
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      }
+    }
+    .hm-body {
+      padding: 16px 16px 24px;
+    }
+    .hm-figures {
+      gap: 28px;
+    }
+    .hm-books > button {
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 4px;
+      text-align: center;
+      & .hm-name > b {
+        font-size: 14px;
+        line-height: 20px;
+      }
+    }
+    .hm-task {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      & > img {
+        width: 180px;
+        margin-inline: auto;
+      }
+    }
+  }
+}
+
+@keyframes hm-page-in {
+  from {
+    transform: rotate(-9deg) translateY(48px);
+  }
+}
+@keyframes hm-tick {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+}
+@keyframes hm-draw {
+  from {
+    clip-path: inset(-10px 100% -10px 0);
+  }
+  to {
+    clip-path: inset(-10px -10px -10px 0);
+  }
+}
+@keyframes hm-grow {
+  from {
+    height: 0;
+  }
+}
+@keyframes hm-ring {
+  from {
+    stroke-dasharray: 0 214;
+  }
+}
+@keyframes hm-piece {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes hm-sheet-in {
+  from {
+    transform: translateX(-100%);
+  }
+}

@@ -1,6 +1,7 @@
 /**
  * The whole API layer. Contracts: docs/api-auth.md, docs/api-library.md,
- * docs/api-practice.md, docs/api-entitlements.md and docs/api-exams.md.
+ * docs/api-practice.md, docs/api-entitlements.md, docs/api-exams.md and
+ * docs/api-student-summary.md.
  * The session lives in an HttpOnly cookie; nothing is kept in localStorage.
  */
 const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")
@@ -111,6 +112,7 @@ export type Book = {
   review_status: ReviewStatus
   /** Open without a plan or consent, when the subject's is in this book. */
   trial_lesson: { first_page: number; last_page: number } | null
+  cover_url?: string | null
 }
 
 export type PreparedPage = {
@@ -1499,3 +1501,192 @@ export function applyPlan(
 export function undoPlan(operationId: string) {
   return write<{ id: string }>("POST", "/plan/undo", "null", operationId)
 }
+
+// --- the student's summaries (docs/api-student-summary.md) ----------------------
+
+/** Answers by the first try (D241). `right` = `alone` + `with_help`. */
+export type AnswerCount = {
+  right: number
+  alone: number
+  with_help: number
+  wrong: number
+  /** Of the wrong ones: the solution was opened afterwards. */
+  solution_opened: number
+  solved_later: number
+  right_in_exams: number
+  wrong_in_exams: number
+}
+/** A day, where the two are the same, or a stretch of days. */
+export type AnswersOfDays = AnswerCount & { first: string; last: string }
+export type AnswerPeriod = AnswersOfDays & {
+  /** The oldest first. The last one ends today. */
+  points: AnswersOfDays[]
+  previous: AnswerCount | null
+  /** In right answers. Null when the student had not begun by then. */
+  change: number | null
+}
+export type TaskCount = {
+  planned: number
+  done: number
+  planned_minutes: number
+  /** The planned length of what is done: nobody measures how long one sat. */
+  done_minutes: number
+}
+export type TasksOfDays = TaskCount & {
+  first: string
+  last: string
+  days: (TaskCount & { day: string })[]
+}
+export type BookPosition = {
+  page: number
+  printed_page_number: string | null
+  /** Where the student stopped, from 0 to 1, and not how much they read. */
+  share: number
+  saved_at: string
+}
+export type BookOnHome = {
+  book_id: string
+  subject: string
+  kind: Book["kind"]
+  grade: number
+  semester: number
+  page_count: number
+  /** Null when the student never opened it. */
+  place: BookPosition | null
+}
+export type ExamOnHome = {
+  attempt_id: string
+  title: string
+  subject: string
+  kind: "lesson" | "unit"
+  submitted_at: string
+  score: number
+  total_marks: number
+}
+export type StudentHome = {
+  /** Jordan's day. */
+  today: string
+  /** The last book read. Null: none was opened. */
+  stopped:
+    | (BookOnHome & {
+        place: BookPosition
+        lesson: LessonPlace | null
+        activity: {
+          activity_id: string
+          kind: "example" | "question"
+          label: string | null
+          number: string | null
+        } | null
+        view: StoredPlace["view"]
+      })
+    | null
+  today_tasks: PlanTask[]
+  /** Null when the student never had a task. */
+  tasks: TasksOfDays | null
+  /** Null when the student never answered a question. */
+  practice: { days: AnswerPeriod; weeks: AnswerPeriod } | null
+  books: BookOnHome[]
+  exams: ExamOnHome[]
+  more_exams: boolean
+}
+export type LessonAnswers = AnswerCount & {
+  subject: string | null
+  book_id: string | null
+  first_page: number | null
+  lesson: LessonPlace | null
+}
+export type PracticeDetail = {
+  first: string
+  last: string
+  began_on: string | null
+  count: AnswerCount
+  days: AnswersOfDays[]
+  subjects: (AnswerCount & { subject: string | null })[]
+  /** The bank has a question of the lesson to give now. */
+  most_wrong: (LessonAnswers & { can_practise: boolean })[]
+  /** One for each lesson on each day. This is what is paged. */
+  rows: (LessonAnswers & { day: string })[]
+  has_more: boolean
+}
+export type TaskDetail = TaskCount & {
+  today: string
+  first: string
+  last: string
+  days: (TaskCount & { day: string; tasks: PlanTask[] })[]
+}
+export type BookSummary = BookOnHome & {
+  cover_url: string | null
+  /** In its lessons, left unsolved by the book. */
+  questions: number
+  /** Of those, with something on the student's sheet. */
+  written: number
+}
+export type LessonProgress = LessonPlace & {
+  last_page: number
+  printed_page_number: string | null
+  state: "done" | "in_progress" | "not_started"
+  questions: number
+  written: number
+  hints: number
+  solutions: number
+}
+export type BookDetail = BookSummary & { lessons: LessonProgress[] }
+export type ExamWithLessons = Tally & {
+  attempt_id: string
+  title: string
+  subject: string
+  submitted_at: string
+  score: number
+  total_marks: number
+  lessons: (Tally & {
+    lesson: LessonPlace | null
+    questions: { number: number; outcome: "correct" | "wrong" | "blank" }[]
+  })[]
+}
+
+export const getHome = () => request<StudentHome>("/progress/home")
+
+const between = (first: string, last: string) =>
+  new URLSearchParams({ first, last })
+
+/** With every row of these days: the pages of the answer are asked in turn. */
+export async function getPracticeDetail(first: string, last: string) {
+  const ask = (page: number) => {
+    const asked = between(first, last)
+    asked.set("page", String(page))
+    asked.set("items_per_page", "100")
+    return request<PracticeDetail>(`/progress/practice?${asked}`)
+  }
+  const found = await ask(1)
+  for (let page = 2, more = found.has_more; more; page++) {
+    const next = await ask(page)
+    found.rows.push(...next.rows)
+    more = next.has_more
+  }
+  return found
+}
+
+export const getTaskDetail = (first: string, last: string) =>
+  request<TaskDetail>(`/progress/tasks?${between(first, last)}`)
+
+export const getBookSummaries = async () =>
+  (await request<{ books: BookSummary[] }>("/progress/books")).books
+
+export const getBookDetail = (id: string) =>
+  request<BookDetail>(`/progress/books/${encodeURIComponent(id)}`)
+
+export const getExamDetails = (page: number) =>
+  request<{ exams: ExamWithLessons[]; has_more: boolean }>(
+    `/progress/exams?page=${page}`,
+  )
+
+/** Of every book that has one, also of those that are not ready. */
+export const getCovers = async () =>
+  (
+    await request<{ covers: { book_id: string; cover_url: string }[] }>(
+      "/library/covers",
+    )
+  ).covers
+
+/** Where the browser finds a picture the API named. */
+export const pictureUrl = (path: string) => `${API_URL}${path}`

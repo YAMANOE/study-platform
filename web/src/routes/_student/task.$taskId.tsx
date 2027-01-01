@@ -75,7 +75,7 @@ function BackToPlan({ day }: { day?: string | null }) {
   const back = useCanGoBack()
   return (
     <Link
-      to="/"
+      to="/today"
       search={day && day !== dayKey(new Date()) ? { day } : {}}
       aria-label="ارجع إلى خطتي"
       onClick={(event) => {
@@ -98,7 +98,7 @@ function Gone({ error }: ErrorComponentProps) {
       <Title back={<BackToPlan />}>تفاصيل المهمة</Title>
       <AppSheet className="app-sheet-plain">
         <p role="alert">{planErrorMessage(error)}</p>
-        <Link to="/" className="app-quiet">
+        <Link to="/today" className="app-quiet">
           افتح خطتي
         </Link>
       </AppSheet>
@@ -250,7 +250,7 @@ function Actions({ task, now }: { task: PlanTask; now: Date }) {
   const { run: remove, error: notRemoved } = useOperation(async () => {
     const removed = await removePlanTask(task)
     tell("حُذفت المهمة.", () => undoPlanTask(removed))
-    await navigate({ to: "/", replace: true })
+    await navigate({ to: "/today", replace: true })
     await planChanged(queryClient)
   })
   const done = task.state === "done"

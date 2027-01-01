@@ -22,6 +22,7 @@ import { Route as StudentPlanRouteImport } from './routes/_student/plan'
 import { Route as StudentProgressRouteImport } from './routes/_student/progress'
 import { Route as StudentRecoveryCodeRouteImport } from './routes/_student/recovery-code'
 import { Route as StudentSubjectsRouteImport } from './routes/_student/subjects'
+import { Route as StudentTodayRouteImport } from './routes/_student/today'
 import { Route as StudentWeekRouteImport } from './routes/_student/week'
 import { Route as ConsentWithdrawRouteImport } from './routes/consent_.withdraw'
 import { Route as DevMathlabRouteImport } from './routes/dev.mathlab'
@@ -110,6 +111,11 @@ const StudentRecoveryCodeRoute = StudentRecoveryCodeRouteImport.update({
 const StudentSubjectsRoute = StudentSubjectsRouteImport.update({
   id: '/subjects',
   path: '/subjects',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentTodayRoute = StudentTodayRouteImport.update({
+  id: '/today',
+  path: '/today',
   getParentRoute: () => StudentRoute,
 } as any)
 const StudentWeekRoute = StudentWeekRouteImport.update({
@@ -257,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/progress': typeof StudentProgressRoute
   '/recovery-code': typeof StudentRecoveryCodeRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/today': typeof StudentTodayRoute
   '/week': typeof StudentWeekRoute
   '/consent/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
@@ -294,6 +301,7 @@ export interface FileRoutesByTo {
   '/progress': typeof StudentProgressRoute
   '/recovery-code': typeof StudentRecoveryCodeRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/today': typeof StudentTodayRoute
   '/week': typeof StudentWeekRoute
   '/consent/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
@@ -335,6 +343,7 @@ export interface FileRoutesById {
   '/_student/progress': typeof StudentProgressRoute
   '/_student/recovery-code': typeof StudentRecoveryCodeRoute
   '/_student/subjects': typeof StudentSubjectsRoute
+  '/_student/today': typeof StudentTodayRoute
   '/_student/week': typeof StudentWeekRoute
   '/consent_/withdraw': typeof ConsentWithdrawRoute
   '/dev/mathlab': typeof DevMathlabRoute
@@ -377,6 +386,7 @@ export interface FileRouteTypes {
     | '/progress'
     | '/recovery-code'
     | '/subjects'
+    | '/today'
     | '/week'
     | '/consent/withdraw'
     | '/dev/mathlab'
@@ -414,6 +424,7 @@ export interface FileRouteTypes {
     | '/progress'
     | '/recovery-code'
     | '/subjects'
+    | '/today'
     | '/week'
     | '/consent/withdraw'
     | '/dev/mathlab'
@@ -454,6 +465,7 @@ export interface FileRouteTypes {
     | '/_student/progress'
     | '/_student/recovery-code'
     | '/_student/subjects'
+    | '/_student/today'
     | '/_student/week'
     | '/consent_/withdraw'
     | '/dev/mathlab'
@@ -587,6 +599,13 @@ declare module '@tanstack/react-router' {
       path: '/subjects'
       fullPath: '/subjects'
       preLoaderRoute: typeof StudentSubjectsRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/today': {
+      id: '/_student/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof StudentTodayRouteImport
       parentRoute: typeof StudentRoute
     }
     '/_student/week': {
@@ -775,6 +794,7 @@ interface StudentRouteChildren {
   StudentProgressRoute: typeof StudentProgressRoute
   StudentRecoveryCodeRoute: typeof StudentRecoveryCodeRoute
   StudentSubjectsRoute: typeof StudentSubjectsRoute
+  StudentTodayRoute: typeof StudentTodayRoute
   StudentWeekRoute: typeof StudentWeekRoute
   StudentIndexRoute: typeof StudentIndexRoute
   StudentExamsExamIdRoute: typeof StudentExamsExamIdRoute
@@ -801,6 +821,7 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentProgressRoute: StudentProgressRoute,
   StudentRecoveryCodeRoute: StudentRecoveryCodeRoute,
   StudentSubjectsRoute: StudentSubjectsRoute,
+  StudentTodayRoute: StudentTodayRoute,
   StudentWeekRoute: StudentWeekRoute,
   StudentIndexRoute: StudentIndexRoute,
   StudentExamsExamIdRoute: StudentExamsExamIdRoute,

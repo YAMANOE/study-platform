@@ -31,7 +31,7 @@ async function device(browser: Browser) {
 
 async function signUp(page: Page, username: string) {
   const code = await makeAccount(page, username)
-  await expect(heading(page, "اليوم")).toBeVisible()
+  await expect(heading(page, "أهلًا أحمد")).toBeVisible()
   return code
 }
 
@@ -44,7 +44,7 @@ async function fillLogIn(page: Page, username: string, password = PASSWORD) {
   await page.getByLabel("اسم المستخدم").fill(username)
   await page.getByLabel("كلمة المرور", { exact: true }).fill(password)
   await page.getByRole("button", { name: "دخول", exact: true }).click()
-  await expect(heading(page, "اليوم")).toBeVisible()
+  await expect(heading(page, "أهلًا أحمد")).toBeVisible()
 }
 
 /** What must hold on every screen, plus the picture of it. */
@@ -272,6 +272,8 @@ test("the recovery code sets a new password", async ({ page }) => {
   await pressAccount(page, "تسجيل الخروج")
 
   await page.getByRole("link", { name: "نسيت كلمة المرور؟" }).click()
+  // The page before has a field of the same name.
+  await expect(heading(page, "نسيت كلمة المرور")).toBeVisible()
   await page.getByLabel("اسم المستخدم").fill(username)
   await page.getByLabel("رمز الاستعادة").fill("0000-0000-0000-0000")
   await page
@@ -312,9 +314,12 @@ test("without the code, a person checks and the link sets the password", async (
   await signUp(page, username)
   await pressAccount(page, "تسجيل الخروج")
   await page.getByRole("link", { name: "نسيت كلمة المرور؟" }).click()
+  // The page before has a field of the same name.
+  await expect(heading(page, "نسيت كلمة المرور")).toBeVisible()
   await page
     .getByRole("link", { name: "ضاع الرمز، أو نسيت اسم المستخدم" })
     .click()
+  await expect(page.getByLabel("ماذا تعرف عن حسابك؟")).toBeVisible()
   await page.getByLabel(/^اسم المستخدم/).fill(username)
   await page.getByLabel("ماذا تعرف عن حسابك؟").fill("أحمد، الصف الثاني عشر")
   await checkScreen(page, "help")
@@ -405,7 +410,6 @@ test("another student who signs in here finds nothing of the one before", async 
   // The app may already be on its way to the login page: give it a moment before choosing the other way there.
   await page.waitForURL("**/login", { timeout: 3000 }).catch(() => {})
   if (!page.url().endsWith("/login")) {
-    await page.locator("summary").click()
     await pressAccount(page, "أجهزتي")
   }
   await fillLogIn(page, omar)

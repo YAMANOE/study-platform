@@ -6,8 +6,22 @@
  * Its classes begin with `app-` (the frame) and `bk-` (the book).
  */
 @layer components {
-  .app-root {
+  /*
+   * The colours. The light ones stand on the app and again on whatever is
+   * printed paper, which stays as printed in the dark (styles/dark.css).
+   */
+  .app-root,
+  .app-paper,
+  .bk-leaf,
+  .bk-mini,
+  .ex-clip,
+  .sj-picture,
+  .sj-door-picture:has(img) {
     --sky: #eaf4fe;
+    /* What stands on the sky: a sheet, a card, a field. */
+    --face: #ffffff;
+    /* The marked one of a few, on a track. */
+    --chosen: #ffffff;
     --blue: #146ee2;
     --hover: #105dc2;
     --deep: #0c4a9c;
@@ -17,12 +31,69 @@
     --soft: #5c5c66;
     --line: #e6e6ec;
     --link: #0f57b8;
+    --control: #83838f;
+    --good: #26795f;
+    --bad: #c50220;
+    --warn: #8a5700;
+    --warn-tint: #fff1d0;
+    --lift: 0 8px 24px rgb(12 74 156 / 0.16);
+    --key-main: #146ee2;
+    --key-main-hover: #105dc2;
+    --key-main-press: #0c4a9c;
+    --key-main-text: #ffffff;
+    --key-second: rgb(12 74 156 / 0.1);
+    --key-second-hover: rgb(12 74 156 / 0.16);
+    --key-second-press: rgb(12 74 156 / 0.22);
+    --key-second-text: #1f1e24;
+    --key-chip: rgb(12 74 156 / 0.08);
+    --key-quiet-text: #0f57b8;
+    --key-quiet-text-hover: #0c4a9c;
+    --key-off: rgb(31 30 36 / 0.06);
+    --key-off-text: #5c5c66;
+  }
+  :root[data-theme="dark"] .app-root {
+    --sky: #0b1a33;
+    --face: #13274a;
+    --chosen: #1e3963;
+    --blue: #2470da;
+    --hover: #1c62c4;
+    --deep: #8fc0ff;
+    --tint: #1e3963;
+    --edge: #2a456f;
+    --ink: #edf3fc;
+    --soft: #afc0da;
+    --line: #2a456f;
+    --link: #8fc0ff;
+    --control: #7e95b8;
+    --good: #62d0a4;
+    --bad: #ff8a96;
+    --warn: #f0b45a;
+    --warn-tint: #43381f;
+    --lift: 0 0 0 1px #2a456f, 0 12px 48px rgb(0 0 0 / 0.5);
+    --key-main: #2470da;
+    --key-main-hover: #1c62c4;
+    --key-main-press: #1553ab;
+    --key-main-text: #ffffff;
+    --key-second: rgb(143 192 255 / 0.15);
+    --key-second-hover: rgb(143 192 255 / 0.22);
+    --key-second-press: rgb(143 192 255 / 0.3);
+    --key-second-text: #edf3fc;
+    --key-chip: rgb(143 192 255 / 0.12);
+    --key-quiet-text: #8fc0ff;
+    --key-quiet-text-hover: #b9d8ff;
+    --key-off: rgb(237 243 252 / 0.06);
+    --key-off-text: #afc0da;
+  }
+
+  .app-root {
     --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     --fast: 120ms var(--ease);
     --slow: 240ms var(--ease);
-    --lift: 0 8px 24px rgb(12 74 156 / 0.16);
-    --m: 32px;
-    --pad: 32px;
+    --m: 28px;
+    --pad: 24px;
+    /* The width of the side panel, and the middle of what is left beside it. */
+    --side: 0px;
+    --mid: calc((100% - var(--side)) / 2);
     position: relative;
     display: flex;
     flex-direction: column;
@@ -41,8 +112,7 @@
    * no shadow. The second key and the chip are a veil of blue, so they work on
    * white, on sky and on the paper of a page.
    */
-  .app-root,
-  .app-inside {
+  .app-root {
     --key-h: 40px;
     --key-x: 20px;
     --key-x2: 16px;
@@ -50,19 +120,6 @@
     --key-chip-h: 28px;
     --key-chip-x: 10px;
     --key-chip-r: 6px;
-    --key-main: #146ee2;
-    --key-main-hover: #105dc2;
-    --key-main-press: #0c4a9c;
-    --key-main-text: #ffffff;
-    --key-second: rgb(12 74 156 / 0.1);
-    --key-second-hover: rgb(12 74 156 / 0.16);
-    --key-second-press: rgb(12 74 156 / 0.22);
-    --key-second-text: #1f1e24;
-    --key-chip: rgb(12 74 156 / 0.08);
-    --key-quiet-text: #0f57b8;
-    --key-quiet-text-hover: #0c4a9c;
-    --key-off: rgb(31 30 36 / 0.06);
-    --key-off-text: #5c5c66;
   }
   .app-root :focus-visible:not(dialog *) {
     outline: 2px solid var(--ink);
@@ -86,7 +143,7 @@
     color: var(--soft);
   }
   .app-no {
-    color: #8a5700;
+    color: var(--warn);
   }
   .app-icon {
     flex: none;
@@ -97,68 +154,16 @@
     stroke-linejoin: round;
   }
 
-  /* the bar at the top and the three places */
+  /* the bar at the top of a running exam. The frame of the other screens is in frame.css */
   .app-top {
     display: flex;
     justify-content: space-between;
     width: 100%;
-    max-width: 1280px;
+    max-width: 1368px;
     height: calc(64px + env(safe-area-inset-top));
     margin-inline: auto;
     padding-inline: var(--m);
     padding-top: env(safe-area-inset-top);
-  }
-  .app-tabs {
-    display: flex;
-    gap: 32px;
-  }
-  .app-tab {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 64px;
-    color: var(--soft);
-    font-weight: 600;
-    transition: color var(--fast);
-    &::after {
-      content: "";
-      position: absolute;
-      inset: auto 0 0;
-      height: 4px;
-      transition: background-color var(--fast);
-    }
-    &:hover,
-    &[aria-current="page"] {
-      color: var(--ink);
-    }
-    &:hover::after {
-      background: var(--edge);
-    }
-    &[aria-current="page"]::after {
-      background: var(--blue);
-    }
-    &[aria-current="page"] .app-icon {
-      color: var(--blue);
-    }
-  }
-  .app-me {
-    position: relative;
-    z-index: 6;
-    align-self: center;
-    & > summary {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      height: 48px;
-      border-radius: 8px;
-      font-weight: 600;
-      list-style: none;
-      cursor: pointer;
-      &::-webkit-details-marker {
-        display: none;
-      }
-    }
   }
   .app-initial {
     display: grid;
@@ -166,18 +171,8 @@
     width: 32px;
     height: 32px;
     border-radius: 16px;
-    background: #ffffff;
+    background: var(--face);
     font-weight: 700;
-  }
-  .app-menu {
-    position: absolute;
-    inset-inline-end: 0;
-    top: calc(100% + 4px);
-    width: max-content;
-    padding: 8px;
-    border-radius: 16px;
-    background: #ffffff;
-    box-shadow: var(--lift);
   }
   .app-menu-line {
     display: flex;
@@ -204,10 +199,11 @@
     align-items: center;
     gap: 4px;
     width: 100%;
-    max-width: 1280px;
-    min-height: 80px;
+    max-width: 1368px;
+    min-height: 84px;
     margin-inline: auto;
-    padding-inline: var(--m);
+    /* The middle of the name is at 32, where the handle of the panel is. */
+    padding: 0 var(--m) 20px;
     & > h1 {
       min-width: 0;
       /* Clipped where the line ends, and not under its letters. */
@@ -216,8 +212,8 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 40px;
-      line-height: 56px;
+      font-size: 24px;
+      line-height: 32px;
       font-weight: 700;
     }
   }
@@ -247,22 +243,26 @@
   }
   .app-sheet {
     display: grid;
-    flex: 1;
-    grid-template-columns: 288px minmax(0, 1fr);
+    flex: none;
+    grid-template-columns: 272px minmax(0, 1fr);
     align-content: start;
     width: calc(100% - 2 * var(--m));
-    max-width: 1216px;
-    margin-inline: auto;
-    padding: var(--pad) var(--pad) 128px;
-    border-radius: 16px 16px 0 0;
-    background: #ffffff;
+    max-width: 1312px;
+    margin: 0 auto 96px;
+    padding: var(--pad) var(--pad) 32px;
+    border-radius: 18px;
+    background: var(--face);
   }
   .app-sheet-plain {
     display: block;
   }
+  /* A sheet with no name over it does not hang from the edge of the window. */
+  .app-sheet:first-child {
+    margin-top: 24px;
+  }
   .app-panel {
-    width: 320px;
-    padding-inline-end: 32px;
+    width: 288px;
+    padding-inline-end: 16px;
   }
   .app-stick {
     position: sticky;
@@ -270,8 +270,8 @@
   }
   .app-canvas {
     min-width: 0;
-    margin-inline-start: 32px;
-    padding-inline-start: 32px;
+    margin-inline-start: 16px;
+    padding-inline-start: 16px;
     border-inline-start: 1px solid var(--line);
     container: canvas / inline-size;
   }
@@ -466,7 +466,7 @@
     padding-inline: 8px;
     border: 1px solid var(--line);
     border-radius: var(--key-r);
-    background: #ffffff;
+    background: var(--face);
     text-align: center;
     transition: background-color var(--fast);
     &:hover {
@@ -511,7 +511,7 @@
         color: var(--ink);
       }
       &:is([aria-current="page"], [aria-pressed="true"]) {
-        background: #ffffff;
+        background: var(--chosen);
         color: var(--link);
         font-weight: 600;
         box-shadow: 0 0 0 1px rgb(12 74 156 / 0.14);
@@ -520,58 +520,26 @@
   }
 
   /* what floats */
-  .app-helper,
   .app-tell {
     position: fixed;
     z-index: 5;
-    left: 50%;
+    bottom: calc(32px + env(safe-area-inset-bottom));
+    left: var(--mid);
+    width: max-content;
+    max-width: calc(100% - var(--side) - 32px);
+    padding: 12px 16px;
     transform: translateX(-50%);
     border-radius: 16px;
-  }
-  .app-helper {
-    bottom: calc(16px + env(safe-area-inset-bottom));
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: min(560px, calc(100% - 64px));
-    height: 56px;
-    padding-inline: 16px;
-    background: rgb(255 255 255 / 0.9);
-    box-shadow: var(--lift);
-    text-align: start;
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
-    & .app-icon {
-      color: var(--link);
-    }
-  }
-  .app-tell {
-    bottom: calc(88px + env(safe-area-inset-bottom));
-    width: max-content;
-    max-width: calc(100% - 32px);
-    padding: 12px 16px;
     background: var(--ink);
-    color: #ffffff;
+    color: var(--face);
     &:empty {
       display: none;
     }
   }
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1120px) {
     .app-root {
       --m: 24px;
-      --pad: 24px;
-    }
-    .app-tabs {
-      gap: 24px;
-    }
-    .app-panel {
-      width: 304px;
-      padding-inline-end: 16px;
-    }
-    .app-canvas {
-      margin-inline-start: 16px;
-      padding-inline-start: 16px;
     }
   }
   /* one with `useSmall` of components/app/small.ts */
@@ -584,43 +552,18 @@
       align-items: center;
       height: calc(56px + env(safe-area-inset-top));
     }
-    .app-tabs {
-      position: fixed;
-      z-index: 5;
-      inset: auto 0 0;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 0;
-      height: calc(64px + env(safe-area-inset-bottom));
-      padding-bottom: env(safe-area-inset-bottom);
-      border-top: 1px solid var(--line);
-      background: #ffffff;
-    }
-    .app-tab {
-      flex-direction: column;
-      justify-content: center;
-      gap: 0;
-      font-size: 14px;
-      line-height: 20px;
-      &::after {
-        inset: 0 24px auto;
-      }
-    }
-    .app-menu {
-      inset-inline: 0 auto;
-    }
     .app-title {
-      min-height: 56px;
-      & > h1 {
-        font-size: 28px;
-        line-height: 36px;
-      }
+      min-height: 76px;
+      padding-bottom: 0;
     }
     .app-sheet {
       display: flex;
       flex-direction: column;
+      flex: 1;
       width: 100%;
-      padding-bottom: calc(176px + env(safe-area-inset-bottom));
+      margin-bottom: 0;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+      border-radius: 18px 18px 0 0;
     }
     .app-sheet-plain {
       display: block;
@@ -638,19 +581,14 @@
       border: 0;
       border-top: 1px solid var(--line);
     }
-    .app-helper {
-      bottom: calc(72px + env(safe-area-inset-bottom));
-      width: calc(100% - 32px);
-    }
     .app-tell {
-      bottom: calc(136px + env(safe-area-inset-bottom));
+      bottom: calc(80px + env(safe-area-inset-bottom));
     }
   }
 
   /* The thumb needs 44 whatever the eye sees. */
   @media (max-width: 860px), (pointer: coarse) {
-    .app-root,
-    .app-inside {
+    .app-root {
       --key-h: 44px;
     }
   }
@@ -666,7 +604,7 @@
     overflow: clip;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--face);
   }
   .bk-source {
     position: absolute;
@@ -909,7 +847,7 @@
     position: relative;
     padding: 16px;
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--face);
   }
   .bk-words {
     outline: 0;
@@ -968,7 +906,7 @@
       overflow: hidden;
       border: 1px solid var(--line);
       border-radius: 8px;
-      background: #ffffff;
+      background: var(--face);
       transition: border-color var(--fast);
     }
     & img {
@@ -1007,7 +945,7 @@
     height: calc(56px + env(safe-area-inset-top));
     margin: -16px -16px 0;
     padding: env(safe-area-inset-top) 16px 0;
-    background: #ffffff;
+    background: var(--face);
     & > p {
       display: flex;
       align-items: baseline;
@@ -1162,7 +1100,7 @@
       height: 48px;
       padding: 12px 8px;
       border-radius: 8px;
-      background: #ffffff;
+      background: var(--face);
       & > span {
         filter: blur(6px);
         font-size: 16px;
@@ -1301,7 +1239,7 @@
     gap: 4px 24px;
     padding: 12px;
     border-radius: 16px;
-    background: #ffffff;
+    background: var(--face);
     box-shadow: var(--lift);
     animation: bk-card 240ms var(--ease);
     & > .app-act {
@@ -1325,7 +1263,7 @@
       box-sizing: content-box;
       padding: 4px;
       border-radius: 8px;
-      background: #ffffff;
+      background: var(--face);
     }
   }
   .bk-unit {
@@ -1395,9 +1333,9 @@
       width: 100%;
       height: var(--key-h);
       padding-inline: 12px;
-      border: 1px solid #83838f;
+      border: 1px solid var(--control);
       border-radius: 8px;
-      background: #ffffff;
+      background: var(--face);
     }
   }
   .bk-list-line {
@@ -1444,7 +1382,7 @@
  * inside the app: a lock, a device, the plan. Outside any layer, since those
  * keys are made of utilities. Before the log-in they keep their own look.
  */
-:is(.app-root, .app-inside) .ui-key-main {
+.app-root .ui-key-main {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1470,7 +1408,7 @@
     cursor: default;
   }
 }
-:is(.app-root, .app-inside) .ui-key-quiet {
+.app-root .ui-key-quiet {
   min-height: var(--key-h);
   margin-inline: -8px;
   padding-inline: 8px;

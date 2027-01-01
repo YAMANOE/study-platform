@@ -4,11 +4,11 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 
+import { AccountPage } from "@/components/app/frame"
 import { FormError } from "@/components/auth-screen"
-import { Arrow } from "@/components/book/arrow"
 import { CodeToKeep } from "@/components/recovery"
 import { Button } from "@/components/ui/button"
 import {
@@ -49,7 +49,7 @@ function RecoveryCodePage() {
       takeRecoveryCode(password, operationId(password)),
     onSuccess: () => {
       form.reset()
-      // The one shown on «خطتي» after signing up is the old one now.
+      // The one shown on «لوحتي» after signing up is the old one now.
       queryClient.setQueryData(newCodeQuery.queryKey, null)
       return queryClient.invalidateQueries(recoveryCodeQuery)
     },
@@ -70,17 +70,7 @@ function RecoveryCodePage() {
   const has = !!data.issued_at
 
   return (
-    <div className="flex w-full max-w-140 flex-col gap-5 lg:mx-auto">
-      <div className="flex items-center gap-1">
-        <Link
-          to="/devices"
-          aria-label="رجوع"
-          className="-ms-2.5 grid size-11 flex-none place-items-center rounded-chip"
-        >
-          <Arrow d="M4 12h16M14 6l6 6-6 6" />
-        </Link>
-        <h1 className="text-title">رمز الاستعادة</h1>
-      </div>
+    <AccountPage title="رمز الاستعادة" back="/devices">
       {taking.data ? (
         <CodeToKeep code={taking.data} />
       ) : (
@@ -131,6 +121,6 @@ function RecoveryCodePage() {
           </Form>
         </>
       )}
-    </div>
+    </AccountPage>
   )
 }

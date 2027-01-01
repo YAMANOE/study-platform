@@ -1,107 +1,257 @@
 import { Link, type LinkProps } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
 import { type ICONS, Icon } from "@/components/app/icon"
+import { AssistantMark } from "@/components/app/mark"
+import { Settings } from "@/components/app/settings"
+import { useSmall } from "@/components/app/small"
+import { Waves } from "@/components/app/waves"
+import type { Student } from "@/lib/api"
+import { setLook, useDark } from "@/lib/look"
 import { cn } from "@/lib/utils"
 
+export type Place = "/" | "/today" | "/subjects" | "/progress"
+
 const PLACES: {
-  to: LinkProps["to"]
+  to: Extract<LinkProps["to"], Place>
   label: string
   icon: keyof typeof ICONS
 }[] = [
-  { to: "/", label: "خطتي", icon: "plan" },
+  { to: "/", label: "لوحتي", icon: "home" },
+  { to: "/today", label: "خطتي", icon: "plan" },
   { to: "/subjects", label: "موادي", icon: "subjects" },
   { to: "/progress", label: "تقدّمي", icon: "progress" },
 ]
 
 /**
- * The calm frame of a signed-in screen (docs/plan D257, styles/app-system.css):
- * the three places on top, or at the bottom of a phone, and the assistant's bar.
+ * The frame of a signed-in screen (board J99, styles/frame.css): the four
+ * places in a panel at the side, or in a bar at the foot of a phone, with the
+ * settings, and the one key of the assistant: round at the corner of a wide
+ * screen, and one of the items of the bar on a phone.
  */
 export function AppFrame({
-  name,
+  me,
   current,
-  menu,
   assistant = true,
   children,
 }: {
-  /** The student's. */
-  name: string
-  /** The place this screen belongs to. */
-  current: LinkProps["to"]
-  /** The lines under the student's name. */
-  menu: React.ReactNode
+  me: Student
+  /** The place this screen belongs to, if it belongs to one. */
+  current?: Place
   /** Not where an exam is about to begin (D20). */
   assistant?: boolean
   children: React.ReactNode
 }) {
+  const small = useSmall()
+  const [open, setOpen] = usePanel()
+  const [settings, setSettings] = useState(false)
+  const [moves, setMoves] = useState(false)
+  /** Pressed since the screen opened, so what follows is a movement. */
+  const [turned, setTurned] = useState(false)
+  const [away, setAway] = useState(document.hidden)
+
+  useEffect(() => {
+    // The first drawing of the panel is not a movement of it.
+    const timer = setTimeout(() => setMoves(true), 60)
+    const seen = () => setAway(document.hidden)
+    document.addEventListener("visibilitychange", seen)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", seen)
+    }
+  }, [])
+
+  const places = PLACES.map(({ to, label, icon }) => (
+    <Link
+      key={to}
+      to={to}
+      activeOptions={{ exact: true, includeSearch: false }}
+      activeProps={{}}
+      aria-current={to === current ? "page" : undefined}
+      onClick={() => setOpen(false, true)}
+      className="fr-place"
+    >
+      <Icon name={icon} size={20} />
+      <span className="fr-name">{label}</span>
+    </Link>
+  ))
+
   return (
-    <div className="app-root">
-      <header className="app-top">
-        <nav aria-label="التنقّل" className="app-tabs">
-          {PLACES.map(({ to, label, icon }) => (
-            <Link
-              key={label}
-              to={to}
-              activeOptions={{ exact: true }}
-              aria-current={to === current ? "page" : undefined}
-              className="app-tab"
-            >
-              <Icon name={icon} size={24} />
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <Account name={name}>{menu}</Account>
-      </header>
+    <div
+      className="app-root fr-root"
+      data-side={small ? undefined : open ? "open" : "folded"}
+      data-moves={moves || undefined}
+      data-turned={turned || undefined}
+      data-away={away || undefined}
+    >
+      {!small && (
+        <Panel
+          me={me}
+          open={open}
+          onOpen={(next) => {
+            setTurned(true)
+            setOpen(next)
+          }}
+          onSettings={() => setSettings(true)}
+        >
+          {places}
+        </Panel>
+      )}
       {children}
-      {assistant && <Assistant />}
+      {small && (
+        <>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label="الإعدادات"
+            onClick={() => setSettings(true)}
+            className="fr-gear"
+          >
+            <Icon name="gear" size={20} />
+          </button>
+          <nav aria-label="التنقّل" className="fr-bar">
+            {places}
+            {assistant && <Assistant inBar />}
+          </nav>
+        </>
+      )}
+      {assistant && !small && <Assistant />}
+      {settings && <Settings me={me} onClose={() => setSettings(false)} />}
     </div>
   )
 }
 
-function Account({
-  name,
+function Panel({
+  me,
+  open,
+  onOpen,
+  onSettings,
   children,
 }: {
-  name: string
+  me: Student
+  open: boolean
+  onOpen: (open: boolean, over?: boolean) => void
+  onSettings: () => void
   children: React.ReactNode
 }) {
-  const node = useRef<HTMLDetailsElement>(null)
-  useEffect(() => {
-    const close = (event: Event) => {
-      const { current } = node
-      if (!current?.open) return
-      if (event instanceof KeyboardEvent) {
-        if (event.key !== "Escape") return
-        current.querySelector("summary")?.focus()
-      } else if (current.contains(event.target as Node)) return
-      current.open = false
-    }
-    document.addEventListener("pointerdown", close)
-    document.addEventListener("keydown", close)
-    return () => {
-      document.removeEventListener("pointerdown", close)
-      document.removeEventListener("keydown", close)
-    }
-  }, [])
+  const dark = useDark()
   return (
-    <details ref={node} className="app-me">
-      <summary aria-label={`حسابي، ${name}`}>
-        <span aria-hidden="true" className="app-initial">
-          {[...name][0]}
-        </span>
-        <bdi>{name}</bdi>
-      </summary>
-      <div className="app-menu">{children}</div>
-    </details>
+    <nav id="panel" aria-label="التنقّل" className="fr-side">
+      <Waves />
+      {/* On the seam between the panel and the page. It points where it goes. */}
+      <button
+        type="button"
+        aria-controls="panel"
+        aria-expanded={open}
+        aria-label={open ? "صغّر القائمة" : "كبّر القائمة"}
+        title={open ? "صغّر القائمة" : "كبّر القائمة"}
+        onClick={() => onOpen(!open)}
+        className="fr-handle"
+      >
+        <Icon name="previous" />
+      </button>
+      <div className="fr-places">{children}</div>
+      <div className="fr-foot">
+        <div className="fr-me">
+          <span aria-hidden="true" className="fr-initial">
+            {[...me.name][0]}
+          </span>
+          <span>
+            <b>
+              <bdi>{me.name}</bdi>
+            </b>
+            <small>{gradeName(me.grade)}</small>
+          </span>
+        </div>
+        <div className="fr-keys">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={onSettings}
+            className="fr-place"
+          >
+            <Icon name="gear" size={20} />
+            <span className="fr-name">الإعدادات</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setLook(dark ? "light" : "dark")}
+            className="fr-place fr-theme"
+          >
+            <Icon name={dark ? "sun" : "moon"} size={20} />
+            <span className="fr-name">بدّل المظهر</span>
+          </button>
+        </div>
+      </div>
+    </nav>
   )
+}
+
+export const gradeName = (grade: number) =>
+  grade === 11 ? "الحادي عشر" : "الثاني عشر"
+
+const PANEL = "panel"
+/** One with the media query of styles/frame.css. */
+const slim = matchMedia("(max-width: 1120px)")
+
+const keptOpen = () => {
+  try {
+    return localStorage.getItem(PANEL) !== "folded"
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Open or folded to icons, as this device was left. In a narrower window it is
+ * icons at first, and what is opened there lies over the page and is not kept.
+ */
+function usePanel() {
+  const [open, setOpen] = useState(() => !slim.matches && keptOpen())
+  useEffect(() => {
+    const changed = () => setOpen(!slim.matches && keptOpen())
+    slim.addEventListener("change", changed)
+    return () => slim.removeEventListener("change", changed)
+  }, [])
+  // Over the page it leaves as whatever lies over a page does.
+  useEffect(() => {
+    if (!open) return
+    const leave = (event: Event) => {
+      if (!slim.matches) return
+      if (event instanceof KeyboardEvent) {
+        if (event.key === "Escape") setOpen(false)
+      } else if (!(event.target as Element).closest?.(".fr-side"))
+        setOpen(false)
+    }
+    document.addEventListener("pointerdown", leave)
+    document.addEventListener("keydown", leave)
+    return () => {
+      document.removeEventListener("pointerdown", leave)
+      document.removeEventListener("keydown", leave)
+    }
+  }, [open])
+
+  /** `over`: only where it lies over the page. */
+  const set = (next: boolean, over = false) => {
+    if (over && !slim.matches) return
+    setOpen(next)
+    if (slim.matches) return
+    try {
+      localStorage.setItem(PANEL, next ? "open" : "folded")
+    } catch {
+      // It then holds until the page is closed.
+    }
+  }
+  return [open, set] as const
 }
 
 const TOLD_MS = 3200
 
-/** The assistant is not built yet (S10), so its bar says so and asks nothing. */
-function Assistant() {
+/**
+ * The assistant is not built yet (S10), so its key says so and asks nothing.
+ * Its window waits for the owner.
+ */
+function Assistant({ inBar = false }: { inBar?: boolean }) {
   const [told, setTold] = useState(false)
   useEffect(() => {
     if (!told) return
@@ -113,11 +263,13 @@ function Assistant() {
       <button
         type="button"
         data-assistant
+        aria-label={inBar ? undefined : "اسأل مساعدك"}
+        title={inBar ? undefined : "اسأل مساعدك"}
         onClick={() => setTold(true)}
-        className="app-helper"
+        className={inBar ? "fr-place" : "fr-ask"}
       >
-        اسأل مساعدك
-        <Icon name="voice" size={24} />
+        <AssistantMark size={inBar ? 28 : 56} />
+        {inBar && <span className="fr-name">مساعدك</span>}
       </button>
       <p role="status" className="app-tell">
         {told && "مساعدك غير جاهز بعد."}
@@ -139,6 +291,36 @@ export function TitleRow({
       {back}
       <h1 tabIndex={-1}>{children}</h1>
     </div>
+  )
+}
+
+/** A screen of the account: its name, and one column on the sheet. */
+export function AccountPage({
+  title,
+  back,
+  children,
+}: {
+  title: string
+  back?: LinkProps["to"]
+  children: React.ReactNode
+}) {
+  return (
+    <>
+      <TitleRow
+        back={
+          back && (
+            <Link to={back} aria-label="رجوع" className="app-square">
+              <Icon name="back" size={24} />
+            </Link>
+          )
+        }
+      >
+        {title}
+      </TitleRow>
+      <AppSheet className="app-sheet-plain">
+        <div className="flex w-full max-w-160 flex-col gap-5">{children}</div>
+      </AppSheet>
+    </>
   )
 }
 

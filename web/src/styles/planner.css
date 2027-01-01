@@ -39,14 +39,14 @@
       right: 56px;
       left: 0;
       height: 1px;
-      background: #c50220;
+      background: var(--bad);
     }
     & > time {
       position: absolute;
       right: 0;
       top: -10px;
-      background: #ffffff;
-      color: #c50220;
+      background: var(--face);
+      color: var(--bad);
       font-size: 14px;
       line-height: 20px;
       font-weight: 700;
@@ -90,17 +90,17 @@
   .pl-block-over {
     border: 1px solid var(--line);
     border-inline-start: 4px solid var(--subject-edge);
-    background: #ffffff;
+    background: var(--face);
     color: var(--soft);
     & .app-icon {
-      color: #26795f;
+      color: var(--good);
     }
   }
   .pl-block-missed > :nth-child(2) {
-    color: #8a5700;
+    color: var(--warn);
   }
   .pl-block-plain {
-    --subject-edge: #83838f;
+    --subject-edge: var(--control);
     --subject-tint: var(--sky);
     --subject-text: var(--ink);
   }
@@ -202,10 +202,11 @@
       white-space: nowrap;
     }
     &:not([data-slot="free"]) {
-      border-color: #8a5700;
-      background: #fff1d0;
+      border-color: var(--warn);
+      background: var(--warn-tint);
       & > b {
-        background: #8a5700;
+        background: var(--warn);
+        color: var(--face);
       }
     }
   }
@@ -348,7 +349,7 @@
   .pl-answer,
   .pl-told {
     position: fixed;
-    left: 50%;
+    left: var(--mid);
     z-index: 8;
     transform: translateX(-50%);
     border-radius: 16px;
@@ -357,11 +358,11 @@
     bottom: calc(16px + env(safe-area-inset-bottom));
     display: grid;
     gap: 12px;
-    width: min(560px, calc(100% - 64px));
+    width: min(560px, calc(100% - var(--side) - 64px));
     max-height: calc(100dvh - 32px);
     padding: 16px;
     overflow-y: auto;
-    background: #ffffff;
+    background: var(--face);
     box-shadow: var(--lift);
     animation: pl-up 240ms var(--ease);
     & > .app-quiet {
@@ -372,21 +373,21 @@
     }
   }
   /* the assistant leaves while a question waits */
-  .app-root:has(.pl-answer) .app-helper {
+  .app-root:has(.pl-answer) .fr-ask {
     visibility: hidden;
   }
   .pl-told {
-    bottom: calc(88px + env(safe-area-inset-bottom));
+    bottom: calc(32px + env(safe-area-inset-bottom));
     z-index: 10;
     display: flex;
     align-items: center;
     gap: 16px;
     width: max-content;
-    max-width: calc(100% - 32px);
+    max-width: calc(100% - var(--side) - 32px);
     min-height: 48px;
     padding: 4px 16px;
     background: var(--ink);
-    color: #ffffff;
+    color: var(--face);
     &[data-told="false"] {
       min-height: 0;
       padding: 0;
@@ -398,7 +399,7 @@
       text-decoration: underline;
       text-underline-offset: 4px;
       &:focus-visible {
-        outline-color: #ffffff;
+        outline-color: var(--face);
       }
     }
   }
@@ -415,7 +416,7 @@
     padding: 0;
     border: 0;
     border-radius: 16px 0 0 16px;
-    background: #ffffff;
+    background: var(--face);
     color: var(--ink);
     box-shadow: var(--lift);
     &::backdrop {
@@ -543,9 +544,9 @@
     min-width: 0;
     height: 48px;
     padding-inline: 12px;
-    border: 1px solid #83838f;
+    border: 1px solid var(--control);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--face);
   }
   .pl-two-fields {
     display: grid;
@@ -607,7 +608,7 @@
       max-height: calc(100dvh - 88px);
     }
     .pl-told {
-      bottom: calc(136px + env(safe-area-inset-bottom));
+      bottom: calc(80px + env(safe-area-inset-bottom));
     }
     .app-sheet:has(.pl-answer) {
       padding-bottom: 440px;

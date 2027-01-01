@@ -54,9 +54,9 @@ export function NotFoundPage() {
     <Sky className="pt-14 lg:p-6">
       <Sheet className="gap-3">
         <h1 className="text-title">هذه الصفحة غير موجودة</h1>
-        <p className="text-body">تأكّد من الرابط، أو ارجع إلى خطتك.</p>
+        <p className="text-body">تأكّد من الرابط، أو ارجع إلى لوحتك.</p>
         <Button asChild variant="quiet">
-          <Link to="/">افتح خطتي</Link>
+          <Link to="/">افتح لوحتي</Link>
         </Button>
       </Sheet>
     </Sky>

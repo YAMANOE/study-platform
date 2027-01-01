@@ -67,8 +67,9 @@ async function check(page: Page, name: string) {
     if (document.querySelectorAll("main").length !== 1)
       found.push("not one main")
     const sizes = new Set<string>()
-    for (const node of document.querySelectorAll("main *, .sj-title *")) {
-      if (node.closest(".katex, [data-watermark], svg")) continue
+    for (const node of document.querySelectorAll("main *, .app-title *")) {
+      // The words of a drawn cover are as large as the cover.
+      if (node.closest(".katex, [data-watermark], svg, .cv")) continue
       const style = getComputedStyle(node)
       sizes.add(style.fontSize)
       if (style.animationIterationCount === "infinite") found.push("a loop")
@@ -82,7 +83,7 @@ async function check(page: Page, name: string) {
         found.push(`cut, or a picture behind: ${node.outerHTML}`)
     }
     for (const size of sizes)
-      if (!["14px", "16px", "20px", "28px", "40px"].includes(size))
+      if (!["14px", "16px", "18px", "20px", "24px", "28px"].includes(size))
         found.push(`text of ${size}`)
     if (document.querySelectorAll(".app-key-main").length > 1)
       found.push("too many blue keys")
@@ -102,44 +103,47 @@ async function check(page: Page, name: string) {
   })
 }
 
-test("before any book is opened: the shared subjects, and what is not ready", async ({
+test("the shelf: what is ready by its covers, and once what is not", async ({
   page,
 }) => {
   await open(page, "/subjects")
   await expect(heading(page, "موادي")).toBeVisible()
-  await expect(page.locator(".sj-note")).toHaveText("الثاني عشر")
-  await expect(page.locator("[data-subject] h2")).toHaveText([
-    "الرياضيات",
-    "اللغة العربية",
-    "الإنجليزي",
-    "التربية الإسلامية",
-    "تاريخ الأردن",
+  await expect(page.locator(".hm-title p")).toHaveText("الثاني عشر")
+  await expect(page.locator("[data-subject]")).toHaveCount(1)
+  const maths = subject(page, "الرياضيات")
+  // The student's book has its cover. The workbook has none, and gets a drawn one.
+  await expect(maths.locator("[data-cover=official] img")).toHaveCount(1)
+  await expect(maths.locator("[data-cover=drawn]")).toContainText(
+    "كتاب التمارين",
+  )
+  await expect(page.getByText("غير جاهزة بعد")).toHaveCount(1)
+  await expect(page.locator("[data-coming]")).toHaveText([
+    "الفيزياء",
+    /اللغة العربية/,
+    /الإنجليزي/,
+    /التربية الإسلامية/,
+    /تاريخ الأردن/,
   ])
-  // A subject whose books are to come is no link, and invents nothing.
-  const waiting = subject(page, "اللغة العربية")
-  await expect(waiting).toContainText("كتبها غير جاهزة بعد.")
-  await expect(waiting.getByRole("link")).toHaveCount(0)
-  await expect(page.getByText("باقي مواد صفّك غير جاهزة بعد.")).toBeVisible()
+  await expect(page.locator("[data-coming] a")).toHaveCount(0)
+  // The cover of a book that is not loaded is known all the same.
+  await expect(
+    page.locator("[data-coming=الفيزياء] [data-cover=official]"),
+  ).toHaveCount(1)
+  await check(page, "shelf")
+})
 
-  await expect(lead(page)).toContainText("لم تفتح كتابًا بعد")
-  await expect(book(page, "TEST_SE1")).toContainText("لم تفتحه بعد")
-  await expect(book(page, "TEST_SE1")).toContainText("المجهّز منه 6 من 40 صفحة")
-  const [first, second] = [
-    await book(page, "TEST_SE1").boundingBox(),
-    await book(page, "TEST_WB1").boundingBox(),
-  ]
-  expect(first?.y).toBe(second?.y)
-  expect(first?.x).toBeGreaterThan(second?.x ?? 0)
-  await check(page, "first")
-
-  await page.getByRole("button", { name: "ابحث في كتبك" }).click()
-  await expect(page.getByText("البحث غير جاهز بعد.")).toBeVisible()
-
-  await book(page, "TEST_WB1").click()
-  await expect(page).toHaveURL("/book/TEST_WB1")
-  await page.goBack()
-  await main(page).click()
-  await expect(page).toHaveURL("/book/TEST_SE1/1")
+test("a cover that does not come leaves a drawn one, and no broken picture", async ({
+  page,
+}) => {
+  await page.route("**/library/books/*/cover", (route) =>
+    route.fulfill({ status: 404, json: { code: "no_cover" } }),
+  )
+  await open(page, "/subjects")
+  const maths = subject(page, "الرياضيات")
+  await expect(maths.locator("[data-cover=drawn]")).toHaveCount(2)
+  await expect(maths).toContainText("كتاب الطالب")
+  await expect(page.locator("[data-cover] img")).toHaveCount(0)
+  await check(page, "shelf-drawn")
 })
 
 test("the field of the account is named, and never a subject of it", async ({
@@ -152,93 +156,74 @@ test("the field of the account is named, and never a subject of it", async ({
     await route.fulfill({ response: answer, json })
   })
   await open(page, "/subjects")
-  await expect(page.locator(".sj-note")).toHaveText("الثاني عشر، الصحي")
-  await expect(
-    page.getByText("باقي مواد حقلك (الصحي) غير جاهزة بعد."),
-  ).toBeVisible()
-  await expect(page.locator("[data-subject]")).toHaveCount(5)
+  await expect(page.locator(".hm-title p")).toHaveText("الثاني عشر، الصحي")
 })
 
-test("with a place in a book: the blue key goes on from it", async ({
+test("a pair opens side by side, each book with its own place, and then the book", async ({
   page,
 }) => {
   await open(page, "/subjects")
-  await place(page, "TEST_WB1", 5)
-  await place(page, "TEST_SE1", 3, "pr1.q1")
+  await subject(page, "الرياضيات").getByRole("link").click()
+  await expect(page).toHaveURL(encodeURI(SUBJECT))
+  await expect(heading(page, "الرياضيات")).toBeVisible()
+  const [student, workbook] = [book(page, "TEST_SE1"), book(page, "TEST_WB1")]
+  const [first, second] = [
+    await student.boundingBox(),
+    await workbook.boundingBox(),
+  ]
+  expect(first?.y).toBe(second?.y)
+  expect(first?.x).toBeGreaterThan(second?.x ?? 0)
+  await expect(student).toContainText("لم تفتحه بعد")
+  await expect(student).toContainText("فيه 32 سؤالًا")
+  await expect(student).toContainText("المجهّز منه 6 من 40 صفحة")
+  await expect(main(page)).toHaveText("ابدأ من صفحة 11")
+  await check(page, "pair-new")
+
+  await place(page, "TEST_SE1", 3)
+  await write(page, "TEST_SE1/p003/pr1.q1")
   await page.reload()
-  await expect(lead(page)).toContainText("توقفت هنا")
-  await expect(lead(page)).toContainText("صفحة 13، السؤال 1")
-  await expect(subject(page, "الرياضيات")).toContainText("آخر مادة فتحتها")
-  await expect(page.locator(".sj-book-current")).toHaveAttribute(
-    "data-book",
-    "TEST_SE1",
-  )
-  await check(page, "place")
-  await main(page).click()
-  await expect(page).toHaveURL("/book/TEST_SE1/3?open=pr1.q1")
+  await expect(student).toContainText("صفحة 13 من 40")
+  await expect(student).toContainText("كتبت في سؤال واحد من 32")
+  await expect(workbook).toContainText("لم تفتحه بعد")
+  await check(page, "pair")
+
+  await student.getByRole("link", { name: "فهرس كتاب الطالب" }).click()
+  await expect(page).toHaveURL("/book/TEST_SE1")
+  await page.goBack()
+  await page.getByRole("link", { name: "تقدّمك في هذه المادة" }).click()
+  await expect(page).toHaveURL(encodeURI("/progress/12/الرياضيات"))
+  await page.goBack()
+  await workbook.getByRole("link", { name: "ابدأ من صفحة 15" }).click()
+  await expect(page).toHaveURL("/book/TEST_WB1/5")
+  await page.goBack()
+  await page.getByRole("link", { name: "كمّل من صفحة 13" }).click()
+  await expect(page).toHaveURL("/book/TEST_SE1/3")
+  await page.goBack()
+  await page.getByRole("link", { name: "رجوع إلى موادي" }).click()
+  await expect(page).toHaveURL("/subjects")
 })
 
 test("one book of a subject is ready, in the eleventh grade", async ({
   page,
 }) => {
   await open(page, "/subjects", { grade: 11 })
-  const history = subject(page, "تاريخ الأردن")
-  await expect(history).toContainText("الجاهز منها كتاب الطالب فقط.")
+  await expect(heading(page, "موادي")).toBeVisible()
   await check(page, "one-book")
-  await history.getByRole("link", { name: "تاريخ الأردن" }).click()
+  await subject(page, "تاريخ الأردن").getByRole("link").click()
   await expect(heading(page, "تاريخ الأردن")).toBeVisible()
-  await expect(page.locator(".sj-card")).toHaveCount(1)
-  await expect(
-    page.getByRole("button", { name: "ابحث في الكتاب" }),
-  ).toBeVisible()
+  await expect(page.locator("[data-book]")).toHaveCount(1)
   await check(page, "subject-one-book")
 
   await page.goto("/subjects/11/الكيمياء")
   await expect(heading(page, "هذه المادة غير موجودة")).toBeVisible()
 })
 
-test("a subject: each book's place and the unit it is in", async ({ page }) => {
-  await open(page, SUBJECT)
-  const [student, workbook] = [book(page, "TEST_SE1"), book(page, "TEST_WB1")]
-  await expect(lead(page)).toContainText("لم تفتح كتابًا بعد")
-  await expect(student).toContainText("لم تفتحه بعد")
-  await check(page, "subject-first")
-
-  await place(page, "TEST_SE1", 3, "pr1.q1")
-  await page.reload()
-  await expect(lead(page)).toContainText("آخر ما فتحته")
-  await expect(student).toContainText("توقفت في صفحة 13")
-  await expect(student.locator("[data-here]")).toContainText("درس تجريبي")
-  await expect(student.getByRole("heading", { level: 3 })).toHaveText(
-    "الوحدة 1، وحدة تجريبية",
-  )
-  // What there is of a lesson that is not whole is said, and opens.
-  await expect(student.getByRole("link", { name: /^درس تالٍ/ })).toContainText(
-    "المجهّز منه 1 من 3",
-  )
-  await expect(workbook).toContainText("ابدأ من أي درس")
-  await expect(workbook.locator("[data-here]")).toHaveCount(0)
-  await expect(page.locator(".sj-waits")).toContainText("غير جاهزة بعد.")
-  await check(page, "subject-half")
-
-  await place(page, "TEST_WB1", 5)
-  await page.reload()
-  await expect(workbook).toContainText("توقفت في صفحة 15")
-  await check(page, "subject-place")
-  await workbook.getByRole("link", { name: "افتح صفحة 15" }).click()
-  await expect(page).toHaveURL("/book/TEST_WB1/5")
-  await page.goBack()
-  await student.getByRole("link", { name: "فهرس كتاب الطالب" }).click()
-  await expect(page).toHaveURL("/book/TEST_SE1")
-  await page.goBack()
-  await page.getByRole("link", { name: "ارجع إلى موادي" }).click()
-  await expect(page).toHaveURL("/subjects")
-})
-
-test("without a plan the trial lesson is the way in", async ({ page }) => {
+test("without a consent the books are there, and the trial lesson is the way in", async ({
+  page,
+}) => {
   await open(page, "/subjects", { plan: false })
-  await expect(lead(page)).toContainText("ابدأ بالدرس التجريبي")
-  await expect(book(page, "TEST_SE1")).toContainText("الدرس التجريبي مفتوح لك")
+  await subject(page, "الرياضيات").getByRole("link").click()
+  await expect(main(page)).toHaveText("افتح الدرس التجريبي")
   await check(page, "trial")
   await main(page).click()
   await expect(page).toHaveURL("/book/TEST_SE1/1")
@@ -594,7 +579,7 @@ test("«اختبر نفسك»: the phone's back button closes the full screen, w
   expect(await positionOf(page)).toBe(stopped)
 })
 
-test("by keyboard: back, the tool, the blue key, then what is in the sheet", async ({
+test("by keyboard: back, then each book by its keys, the blue one first", async ({
   page,
 }) => {
   await open(page, SUBJECT)
@@ -602,15 +587,18 @@ test("by keyboard: back, the tool, the blue key, then what is in the sheet", asy
   const order = await page.evaluate(() => {
     const all = [
       ...document.querySelectorAll<HTMLElement>(
-        ".sj-title a, .sj-title button, main a, main button",
+        ".app-title a, .app-title button, main a, main button",
       ),
-    ].filter((one) => one.offsetParent)
+    ].filter((one) => one.offsetParent && one.tabIndex >= 0)
     return all.map((one) => one.className.split(" active")[0])
   })
-  expect(order.slice(0, 3)).toEqual([
-    "app-square",
-    "sj-find",
+  expect(order).toEqual([
+    "sh-back",
     "app-key app-key-main",
+    "app-quiet",
+    "app-key",
+    "app-quiet",
+    "app-quiet sh-progress",
   ])
   await main(page).focus()
   await page.keyboard.press("Enter")

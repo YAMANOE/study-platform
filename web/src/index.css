@@ -6,8 +6,11 @@
 @import "katex/dist/katex.min.css";
 @import "./styles/entry.css";
 @import "./styles/app-system.css";
+@import "./styles/frame.css";
+@import "./styles/home.css";
 @import "./styles/plan.css";
 @import "./styles/planner.css";
+@import "./styles/dark.css";
 
 /*
  * «سماء» design tokens. Source: docs/DESIGN.md.

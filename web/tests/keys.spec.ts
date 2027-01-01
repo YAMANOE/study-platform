@@ -7,12 +7,14 @@ import { makeAccount, subscribe } from "./student"
 // Family 1 of the keys, «صافٍ»: what each key is, in every state.
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
 
+/** On «خطتي» before there is a plan. */
 const PLAN_KEY = "افتح موادي"
 
 async function enter(page: Page) {
   await makeAccount(page, `k_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
   await expect(page).toHaveURL("/")
   await subscribe(page)
+  await page.goto("/today")
 }
 
 const boxOf = async (one: Locator) => {
@@ -100,6 +102,8 @@ test("the plan has one blue thing: the day and the view are only marked", async 
       .filter(
         (one) =>
           getComputedStyle(one).backgroundColor === "rgb(20, 110, 226)" &&
+          // The assistant's round key floats over every screen.
+          !one.matches("[data-assistant]") &&
           one.getBoundingClientRect().width > 0,
       )
       .map((one) => one.textContent),

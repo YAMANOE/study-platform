@@ -75,13 +75,16 @@ test("without consent or a plan the trial lesson works to its end", async ({
 }) => {
   const refused: string[] = []
   page.on("response", (response) => {
-    // «خطتي», the first screen, has its own lock. It is not of the lesson.
-    if (response.status() === 403 && !response.url().includes("/v1/plan?"))
+    // «لوحتي» and «موادي» need the consent themselves. They are not the lesson.
+    if (
+      response.status() === 403 &&
+      !/progress\/(home|books)$/.test(response.url())
+    )
       refused.push(response.url())
   })
   await signUp(page)
-  await page.goto("/subjects")
-  await page.locator("[data-book=TEST_SE1]").click()
+  await page.goto("/subjects/12/الرياضيات")
+  await page.getByRole("link", { name: "افتح الدرس التجريبي" }).click()
   await expect(page).toHaveURL(TRIAL)
   await expect(page.getByRole("img", { name: /^صفحة 11 من/ })).toBeAttached()
 
@@ -116,20 +119,20 @@ test("another lesson is locked: marked in the index, and said on its page", asyn
   page,
 }) => {
   await signUp(page)
-  await page.goto("/subjects/12/الرياضيات")
-  const lessons = page.getByRole("listitem")
+  await page.goto("/book/TEST_SE1")
+  const lessons = page.getByRole("main").getByRole("listitem")
   await expect(lessons.filter({ hasText: "درس تجريبي" })).toContainText(
     "الدرس التجريبي، مفتوح لك",
   )
   await expect(
     lessons.filter({ hasText: "درس تالٍ" }).getByText("مقفل", { exact: true }),
   ).toBeVisible()
-  await expect(
-    lessons.filter({ hasText: /^درس ناقص/ }).getByText("مقفل", { exact: true }),
-  ).toBeVisible()
   await check(page, "index-locked")
 
-  await page.getByRole("link", { name: /^درس تالٍ/ }).click()
+  await page
+    .getByRole("link", { name: /^درس تالٍ/ })
+    .first()
+    .click()
   await expect(page).toHaveURL(OTHER)
   await expect(heading(page, "درس «درس تالٍ» مقفل")).toBeVisible()
   await expectLocked(page, "consent_required", NEEDS_CONSENT)

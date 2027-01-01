@@ -8,6 +8,7 @@ import { createServer } from "node:http"
 import { examRule, exams, runningExam } from "./stub-exams.mjs"
 import { plan, planRule } from "./stub-plan.mjs"
 import { progress } from "./stub-progress.mjs"
+import { covers, isSummary, summary, summaryRule } from "./stub-summary.mjs"
 import {
   bookContents,
   bookPage,
@@ -89,6 +90,9 @@ async function handle(request) {
   if (route === "GET /api/v1/students/me")
     return [200, students.get(session.username).profile]
 
+  const cover = covers(request)
+  if (cover) return cover
+
   const own = students.get(session.username)
   if (route === "GET /api/v1/entitlements/me") return [200, myPlan(own)]
   if (request.url.startsWith("/api/v1/students/me/consent"))
@@ -148,6 +152,8 @@ async function handle(request) {
     takeStudy(student, session),
   )
   if (planned) return planned
+  const summed = summary(student, session, request, raw, csrfOk)
+  if (summed) return summed
   const learnt = progress(student, session, request, raw, csrfOk)
   if (learnt) return learnt
   const flow = lessonFlow(student, request, raw, csrfOk)
@@ -720,6 +726,13 @@ function guard(student, { method, url }, raw) {
     const [key, kept] = planRule(method, at)
     const locked = refusal(student, key, { kept })
     return locked && [403, { detail: "Locked", ...locked }]
+  }
+  if (isSummary(at)) {
+    const key = summaryRule(at)
+    const locked = refusal(student, key ?? "progress.record", { kept: true })
+    if (!locked || (!key && locked.code !== "consent_required"))
+      return undefined
+    return [403, { detail: "Locked", ...locked }]
   }
   if (at.startsWith("progress/")) {
     const key =

@@ -24,6 +24,12 @@ async function signUp(page: Page, path: string, grade = "الثاني عشر") {
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true })
 const tile = (page: Page, book: string) => page.locator(`[data-book=${book}]`)
+const MATHS = "/subjects/12/الرياضيات"
+/** The key under a book, which goes on from its own place. */
+const goOn = (page: Page, book: string) =>
+  tile(page, book)
+    .getByRole("link", { name: /^كمّل من صفحة/ })
+    .click()
 const panel = (page: Page) => page.locator("[data-panel]")
 
 /** What must hold on every screen, plus the picture of it. */
@@ -65,10 +71,10 @@ test("each book opens where the student stopped in it", async ({ page }) => {
   await expect(heading(page, "درس ناقص")).toBeVisible()
 
   // Back to the first book, in the middle of a question's sheet (D121).
-  await page.goto("/subjects")
-  await expect(tile(page, "TEST_WB1")).toContainText("صفحة 15درس ناقص")
-  await expect(tile(page, "TEST_SE1")).toContainText("صفحة 12درس تجريبي")
-  await tile(page, "TEST_SE1").click()
+  await page.goto(MATHS)
+  await expect(tile(page, "TEST_WB1")).toContainText("صفحة 15 من 20")
+  await expect(tile(page, "TEST_SE1")).toContainText("صفحة 12 من 40")
+  await goOn(page, "TEST_SE1")
   await expect(page).toHaveURL("/book/TEST_SE1/2")
   await page.getByRole("link", { name: "الصفحة التالية" }).last().click()
   await expect(page).toHaveURL("/book/TEST_SE1/3")
@@ -80,25 +86,25 @@ test("each book opens where the student stopped in it", async ({ page }) => {
   // Left at once: what is shown next already knows the place.
   await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
   await expect(page.locator(".app-lead")).toContainText("صفحة 13، السؤال 1")
-  await page.goto("/subjects")
+  await page.goto(MATHS)
   await expect(tile(page, "TEST_SE1")).toContainText("صفحة 13")
   await check(page, "resume")
-  await tile(page, "TEST_SE1").click()
+  await goOn(page, "TEST_SE1")
   await expect(page).toHaveURL("/book/TEST_SE1/3?open=pr1.q1")
   await expect(panel(page)).toBeVisible()
 
   await page.locator('[data-pair$="/pr1.q2"] [data-open=sheet]').click()
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
-  await page.goto("/subjects")
-  await tile(page, "TEST_SE1").click()
+  await page.goto(MATHS)
+  await goOn(page, "TEST_SE1")
   await expect(page).toHaveURL("/book/TEST_SE1/3?mathlab=pr1.q2")
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
   await leave(page)
   await expect(screen(page)).toHaveCount(0)
 
   // And the workbook is where it was.
-  await page.goto("/subjects")
-  await tile(page, "TEST_WB1").click()
+  await page.goto(MATHS)
+  await goOn(page, "TEST_WB1")
   await expect(page).toHaveURL("/book/TEST_WB1/5")
 })
 
