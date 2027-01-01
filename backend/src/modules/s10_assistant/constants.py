@@ -38,6 +38,9 @@ RELEVANT = 0.28
 """The least part of a question's weight the book must hold for the book to be asked at all."""
 RELEVANT_WORDS = 3
 """Or this many of its words in one passage, for a long message about one thing."""
+FOLLOW_UP_WORDS = 3
+"""«طيب وبعدين؟» goes on from the answer before. A longer message that the books know nothing of is another question,
+and no model is paid to say so."""
 SAME_QUESTION = 0.72
 """From here on the student's words are a question of the book, copied."""
 

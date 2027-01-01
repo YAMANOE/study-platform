@@ -64,6 +64,10 @@
       transform: translateY(100%);
     }
   }
+  /* The round key has become the window. */
+  .app-root:has(.as-win) :is(.fr-ask, .ml-ask) {
+    visibility: hidden;
+  }
   /* A page under the sheet of a phone can still be brought above it. */
   .app-root:has(.as-win) .rd-small .rd-stage {
     padding-bottom: 70dvh;
@@ -219,10 +223,12 @@
   }
   .as-said {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
   .as-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     justify-items: start;
     min-width: 0;

@@ -46,8 +46,8 @@ class Source:
 
     @property
     def text(self) -> str:
-        """All that a sentence citing it may rest on."""
-        words = [self.passage.heading or "", self.passage.text]
+        """All that a sentence citing it may rest on: what its cutting shows, and so not the heading over it."""
+        words = [self.passage.text]
         if self.solution is not None:
             words += [f"{step.text} {step.reason or ''}" for step in self.solution.steps] + [self.solution.result or ""]
 

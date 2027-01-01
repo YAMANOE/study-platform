@@ -20,8 +20,9 @@ from ..s08_practice.lessons import list_places
 from ..s12_agent_ops.model.port import Model, Prompt, most_micros
 from ..s12_agent_ops.service import open_call
 from . import held, intent, memory, requests, scripture, wording
-from .arabic import formula_key
+from .arabic import formula_key, terms
 from .constants import (
+    FOLLOW_UP_WORDS,
     MEMORY_FEATURE,
     REPLY_FEATURE,
     REQUEST_FEATURE,
@@ -397,7 +398,7 @@ async def _get_ready(
     before = [one for one in await messages_of(db, conversation.id) if one.position < answer.position - 1]
     last = next((one for one in reversed(before) if one.author == "assistant" and one.kind == Kind.ANSWER.value), None)
     carried = [one["element_id"] for one in last.more.get("citations", [])] if last is not None else []
-    if not seen.relevant and not carried:
+    if not seen.relevant and not (carried and len(set(terms(asked.text, typed=True))) <= FOLLOW_UP_WORDS):
         await finish(db, answer.id, State.DONE, Kind.MISSING, wording.MISSING_BOOK, AnswerParts(), why="not_in_the_book")
         return None
 

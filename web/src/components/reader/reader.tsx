@@ -779,7 +779,7 @@ export function Reader({
     <div
       className={sky}
       data-reader={form}
-      style={{ paddingInlineEnd: taken }}
+      style={{ "--beside": `${taken}px` } as React.CSSProperties}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return
         if (listed) {

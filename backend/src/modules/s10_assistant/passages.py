@@ -46,7 +46,7 @@ class Passage:
     unsettled: bool
     """The reader could not settle something in it."""
     parts: tuple[Part, ...]
-    """The element first, whole, and then what it is made of."""
+    """The element first, whole, and then its own words and what it is made of."""
 
 
 KINDS = {
@@ -123,8 +123,13 @@ def _whole(element: Mapping[str, Any], children: Mapping[str | None, list[Mappin
 
 
 def _parts(element: Mapping[str, Any], children: Mapping[str | None, list[Mapping[str, Any]]]) -> Iterator[Part]:
-    box = element.get("bbox")
-    yield Part(element["id"], _cited_as(element), tuple(box) if box else None, _whole(element, children))
+    kind = _cited_as(element)
+    box: Box | None = tuple(element["bbox"]) if element.get("bbox") else None
+    yield Part(element["id"], kind, box, _whole(element, children))
+    below = [child["bbox"][1] for child in children.get(element["id"], ()) if child.get("bbox")]
+    if box is not None and below and element.get("text") and min(below) > box[1]:
+        # Its own words alone, down to where the first of its parts begins.
+        yield Part(element["id"], kind, (*box[:3], min(below)), element["text"])
     for child in children.get(element["id"], ()):
         if (child["type"] != "question" or element["type"] == "example") and _whole(child, children):
             yield from _parts(child, children)

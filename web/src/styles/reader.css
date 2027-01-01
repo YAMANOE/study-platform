@@ -9,11 +9,14 @@
   .rd-root {
     --rd-bar: calc(48px + env(safe-area-inset-top));
     --rd-foot: 0px;
+    /* What the window of the assistant takes at the left of a wide screen. */
+    --beside: 0px;
     position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
     min-width: 0;
+    padding-inline-end: var(--beside);
   }
   .rd-small {
     --rd-foot: calc(60px + env(safe-area-inset-bottom));
@@ -29,6 +32,7 @@
     gap: 16px;
     align-items: center;
     height: var(--rd-bar);
+    margin-inline-end: calc(-1 * var(--beside));
     padding: env(safe-area-inset-top) 12px 0;
     border-bottom: 1px solid var(--line);
     background: var(--face);
@@ -661,7 +665,7 @@
       background-color var(--fast),
       color var(--fast);
     &[data-step="next"] {
-      left: 4px;
+      left: calc(4px + var(--beside));
     }
     &[data-step="previous"] {
       right: 4px;

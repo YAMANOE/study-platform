@@ -68,10 +68,14 @@ def build(
 
 def _source(one: Source) -> dict[str, object]:
     if one.solution is None:
-        text = one.passage.text
-        if one.passage.heading and one.passage.heading not in text:
-            text = f"{one.passage.heading}\n{text}"
-        return {"n": one.n, "from": one.kind, "page": one.passage.printed_page_number, "kind": one.passage.kind, "text": text}
+        return {
+            "n": one.n,
+            "from": one.kind,
+            "page": one.passage.printed_page_number,
+            "under": one.passage.heading,
+            "kind": one.passage.kind,
+            "text": one.passage.text,
+        }
 
     steps = [f"{step.text} {f'({step.reason})' if step.reason else ''}".strip() for step in one.solution.steps]
 

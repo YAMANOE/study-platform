@@ -36,7 +36,7 @@ TALK = frozenset(
         هلق الان اول اولا ثاني ثانيا ثالث ثالثا رابع خامس اخيرا بعدين بعدها دورك انت بنفسك حالك لحالك ارجع ارجعي محاولتك كمل
         كملي نكمل فكر فكري سوالك كلامك خطوه الخطوات فكره الفكره مثال ملاحظه خلاصه الخلاصه حل الحل اقرا اقراه صوره الصوره
         كتابك نص النص احكيلي احكي خبرني وقفت وصلت صح صحيح غلط نعم اه لا تقلق يلا اذن لذلك هيك واضح سهل بسيط قصير شرح الشرح
-        واحده وحده تفكر رايك ساعدك اساعدك تحب بدك مره مرات ثانيه اخري غيرها"""
+        واحده وحده رد تجريبي بلا نموذج تفكر رايك ساعدك اساعدك تحب بدك مره مرات ثانيه اخري غيرها"""
     ).split()
 )
 """Words that carry an answer along and state nothing of the subject. A sentence of these alone needs no page."""
@@ -50,6 +50,7 @@ UNFIT = re.compile(
 
 FEW_WORDS = 3
 """A sentence of so few words of its own is held to one of them, and a longer one to two."""
+TOLD_APART = 2
 WEIGHT = {"=": 3.0, "~": 0.25}
 """Of a whole formula, and of a piece of one, where a word is 1."""
 
@@ -114,7 +115,7 @@ class AnswerCheck:
     """What the student said and wrote. Theirs to have said back, and no proof of anything."""
     question: str = ""
     shown: str = ""
-    cited: dict[tuple[int, str], Cited] = field(default_factory=dict)
+    cited: dict[tuple[int, Part], Cited] = field(default_factory=dict)
     cut: bool = False
     _waiting: str = ""
     _proved: list[str] = field(default_factory=list)
@@ -167,7 +168,7 @@ class AnswerCheck:
         places: list[Cited] = []
         for source in sources:
             part = part_about(words, source)
-            key = (source.n, part.element_id)
+            key = (source.n, part)
             if key not in self.cited:
                 self.cited[key] = Cited(len(self.cited) + 1, source, part)
                 new.append(self.cited[key])
@@ -262,7 +263,7 @@ def states_something(words: str) -> bool:
 
 
 def part_about(sentence: str, source: Source) -> Part:
-    """The part of the source that shares most with the sentence, or all of it where two share the same."""
+    """The part of the source that shares most with the sentence: the first of two alike, and all of it where more are."""
     whole, *parts = source.passage.parts
     if source.solution is not None or not parts:
         return whole
@@ -271,7 +272,7 @@ def part_about(sentence: str, source: Source) -> Part:
     best = max(shares.values())
     those = [part for part, share in shares.items() if share == best]
 
-    return those[0] if best > 0 and len(those) == 1 else whole
+    return those[0] if best > 0 and len(those) <= TOLD_APART else whole
 
 
 def _numbers(text: str) -> set[str]:
