@@ -297,11 +297,10 @@ test("turning, the strip of the lesson, and «توقفت هنا» at the next vi
     )
   await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
   await expect(page).toHaveURL("/book/TEST_SE1")
-  await expect(page.locator("[data-saved-place]")).toHaveText("توقفت هنا")
-  await expect(page.locator(".app-lead")).toContainText(
-    "صفحة 11، مثال 1، الفرع 2",
+  await expect(page.locator(".bk-under-strip")).toContainText(
+    "توقفت عند مثال 1، الفرع 2.",
   )
-  await page.getByRole("link", { name: "كمّل من مكانك" }).click()
+  await page.getByRole("link", { name: "كمّل من مكانك صفحة 11" }).click()
   await expect(page).toHaveURL("/book/TEST_SE1/1")
   await expect(page.locator("[data-stay]")).toHaveText("توقفت هنا")
   await picture(page, "stay")
@@ -406,6 +405,19 @@ test("the book's own contents page: each line opens what it names", async ({
     const box = await line.boundingBox()
     expect(box?.height).toBeGreaterThanOrEqual(44)
   }
+  if (small(page)) {
+    // A line shown larger is as wide as the page: nothing is left empty.
+    const hit = lines.first().locator(".bk-print-hit")
+    const empty = await hit.evaluate((one) => {
+      const own = [...one.querySelectorAll("svg:not(.app-icon)")]
+      const drawn = own.reduce(
+        (sum, cut) => sum + cut.getBoundingClientRect().width,
+        0,
+      )
+      return one.getBoundingClientRect().width - drawn
+    })
+    expect(empty).toBeLessThanOrEqual(5)
+  }
   await picture(page, "contents")
   await expect(
     page.getByRole("button", { name: "اختبار نهاية الوحدة، غير مجهّزة بعد" }),
@@ -418,6 +430,8 @@ test("the book's own contents page: each line opens what it names", async ({
   const card = page.getByRole("group", { name: "درس تجريبي" })
   await expect(card.getByRole("link")).toHaveText([
     "افتح الدرس، صفحة 11",
+    "ملخّص الدرس",
+    "الخرائط الذهنية",
     "ختام الدرس",
   ])
   await picture(page, "contents-card")
@@ -425,11 +439,14 @@ test("the book's own contents page: each line opens what it names", async ({
   await expect(card).toHaveCount(0)
 
   // A number shows its line, and says what is there or what there is.
-  const number = page.getByLabel("عندك رقم الصفحة؟")
-  await number.fill("99")
+  const number = page.getByLabel("رقم الصفحة المطبوع على صفحة الكتاب")
+  await page.getByRole("button", { name: "افتحها" }).click()
+  await expect(number).toBeFocused()
   await expect(number).toHaveAccessibleDescription(
-    "صفحات هذا الكتاب من 11 إلى 30.",
+    "اكتب الرقم المطبوع على صفحة الكتاب.",
   )
+  await number.fill("99")
+  await expect(number).toHaveAccessibleDescription("الكتاب من 11 لـ 30.")
   await number.fill("25")
   await expect(number).toHaveAccessibleDescription("صفحة 25 غير مجهّزة بعد.")
   await number.fill("١٤")
@@ -442,7 +459,7 @@ test("the book's own contents page: each line opens what it names", async ({
 
 test("a book with no contents page lists its lessons", async ({ page }) => {
   await openBook(page, "/book/TEST_H11")
-  await expect(page.locator(".app-canvas").getByRole("link")).toHaveText([
+  await expect(page.locator(".app-sheet").getByRole("link")).toHaveText([
     /الغلاف/,
     /الوحدة 1/,
     /درس الخريطة/,
