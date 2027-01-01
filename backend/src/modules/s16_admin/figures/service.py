@@ -76,7 +76,8 @@ async def count_day(db: AsyncSession, day: date, now: datetime, *, over: bool) -
         await activity.settle_lessons(db, day)
         rows += await _lesson_rows(db, day, now)
 
-    written = insert(DailyFigure)
+    # The table and not the class, as in ``activity``: one statement for rows with and without a base.
+    written = insert(DailyFigure.__table__)
     names = ("top", "base", "students", "complete", "counted_at")
     await db.execute(
         written.on_conflict_do_update(

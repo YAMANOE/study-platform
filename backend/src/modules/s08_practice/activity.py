@@ -170,7 +170,8 @@ async def _settle_book(
     if not rows:
         return
 
-    written = insert(StudentLesson)
+    # The table and not the class: through the class, rows with a null and rows without go in separate small statements.
+    written = insert(StudentLesson.__table__)
     await db.execute(
         written.on_conflict_do_update(
             index_elements=["student_id", "book_id", "first_page", "rule_version"],
