@@ -3,7 +3,7 @@
 They ground the assistant beside the student's books. In tables of their own, so that nothing that lists or shows a
 student's books can show one. Nothing is loaded into them yet.
 
-Revision ID: 0020
+Revision ID: 0023
 Revises: 0019
 Create Date: 2027-01-01
 
@@ -16,7 +16,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "0020"
+revision: str = "0023"
 down_revision: str | Sequence[str] | None = "0019"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
