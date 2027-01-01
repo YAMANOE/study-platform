@@ -18,7 +18,7 @@ import {
 } from "@/components/reader/keys"
 import { usePage } from "@/components/reader/use-page"
 import { usePlaces } from "@/components/reader/use-places"
-import { ApiError, type BookPage, imageWait } from "@/lib/api"
+import { ApiError, type BookPage, type Box, imageWait } from "@/lib/api"
 import { bookPageQuery, FIGURE_PARTS, spoken } from "@/lib/library"
 import { stopOf } from "@/lib/notices"
 import type { Places, Spot } from "@/lib/page-places"
@@ -73,6 +73,8 @@ export type LeafProps = {
   /** Said there until he presses something. */
   staying: boolean
   covers: Covers
+  /** What an answer of the assistant rests on, in fractions of the page. */
+  cited?: Box
   /** The example whose line runs in the spine, over both pages. */
   joined?: string
   watermark?: string | null
@@ -461,12 +463,30 @@ function Marks({
   width,
   marked,
   covers,
+  cited,
   joined,
   actions,
 }: LeafProps & { model: ReaderPage; opened?: PhonePage }) {
   const lit = marked.split(",")
   return (
     <>
+      {cited && (
+        <i
+          aria-hidden="true"
+          data-cited
+          className="rd-cited"
+          style={placeOf(
+            [
+              Math.max(0, cited[0] - 0.008),
+              cited[1] - 0.005,
+              Math.min(1, cited[2] + 0.008),
+              cited[3] + 0.005,
+            ],
+            opened,
+            width,
+          )}
+        />
+      )}
       {model.units
         .filter(({ tail }) => !tail)
         .map(({ id, box, example, steps }) => (

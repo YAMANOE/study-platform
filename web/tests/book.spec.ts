@@ -403,7 +403,7 @@ test("the assistant's key, and the way out of the account", async ({
 }) => {
   await openBook(page)
   await page.getByRole("button", { name: /مساعدك$/ }).click()
-  await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "مساعدك" })).toBeVisible()
   // The open book has no key of the settings over it.
   await page.goto("/subjects")
   await pressAccount(page, "تسجيل الخروج")

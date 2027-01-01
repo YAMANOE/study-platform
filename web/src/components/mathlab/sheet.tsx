@@ -7,9 +7,8 @@ import {
   useRef,
   useState,
 } from "react"
-
+import { Assistant } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
-import { AssistantMark } from "@/components/app/mark"
 import { LookKey } from "@/components/book/full-screen"
 import { Sign } from "@/components/exam/icon"
 import { useTell } from "@/components/exam/not-ready"
@@ -1027,18 +1026,7 @@ function Sheet({
             <Icon name="minus" size={20} />
           </button>
         </div>
-        {assistant && (
-          <button
-            type="button"
-            data-assistant
-            aria-label="اسأل مساعدك"
-            title="اسأل مساعدك"
-            className="ml-ask"
-            onClick={() => tell("مساعدك غير جاهز بعد.")}
-          >
-            <AssistantMark size={56} />
-          </button>
-        )}
+        {assistant && <Assistant where="sheet" />}
       </div>
       {line}
 

@@ -407,6 +407,20 @@
     }
   }
 
+  /* It was put away, and how to have it back. */
+  .as-told {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding-block: 2px;
+    & > button {
+      height: 44px;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+
   /* ---- the settings: a card in the middle, or at the foot of a phone ---- */
   .fr-set {
     position: fixed;

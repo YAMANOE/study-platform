@@ -1,0 +1,387 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * The window of the assistant (board J98, D270): at the corner of a wide
+ * screen, large over half of it, and a sheet on a phone. Its classes begin
+ * with `as-`. The colours are those of app-system.css and of the panel.
+ */
+@layer components {
+  .as-win {
+    position: fixed;
+    z-index: 8;
+    bottom: 20px;
+    left: 20px;
+    display: flex;
+    flex-direction: column;
+    width: 400px;
+    height: min(600px, calc(100dvh - 40px));
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--sky);
+    box-shadow:
+      var(--lift),
+      0 16px 48px rgb(7 43 94 / 0.22);
+    text-align: start;
+    animation: as-grow 300ms cubic-bezier(0.4, 0, 0.2, 1);
+    &[data-assistant-window="large"] {
+      width: calc(50vw - 20px);
+      height: calc(100dvh - 84px);
+    }
+    & small {
+      font-size: 14px;
+      line-height: 20px;
+    }
+    & b,
+    & h2,
+    & h3 {
+      font-weight: 600;
+    }
+    @media (max-width: 860px) {
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 66dvh;
+      border-radius: 20px 20px 0 0;
+      animation-name: as-rise;
+      &[data-assistant-window="large"] {
+        width: 100%;
+        height: calc(100dvh - 48px - env(safe-area-inset-top));
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+  @keyframes as-grow {
+    from {
+      clip-path: circle(28px at 28px calc(100% - 28px));
+    }
+    to {
+      clip-path: circle(150% at 28px calc(100% - 28px));
+    }
+  }
+  @keyframes as-rise {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  /* A page under the sheet of a phone can still be brought above it. */
+  .app-root:has(.as-win) .rd-small .rd-stage {
+    padding-bottom: 70dvh;
+  }
+
+  .as-head {
+    display: flex;
+    flex: none;
+    gap: 4px;
+    align-items: center;
+    height: 92px;
+    padding: 0 16px 28px 8px;
+    background: linear-gradient(200deg, var(--panel-a), var(--panel-b));
+    color: #ffffff;
+    & > svg {
+      flex: none;
+    }
+  }
+  .as-name {
+    flex: 1;
+    min-width: 0;
+    margin-inline-start: 8px;
+    & > p {
+      color: var(--panel-text);
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+  .as-key {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    &:is(:hover, [aria-pressed="true"]) {
+      background: rgb(220 235 254 / 0.16);
+    }
+    .app-root &:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: -2px;
+    }
+  }
+
+  /* what it sees lies on the edge of the head */
+  .as-sees {
+    position: relative;
+    display: flex;
+    flex: none;
+    gap: 12px;
+    align-items: center;
+    height: 56px;
+    margin: -28px 12px 0;
+    padding-inline: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--face);
+    color: var(--ink);
+    text-align: start;
+    & > span {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+    }
+    & small,
+    & > svg {
+      color: var(--soft);
+    }
+    & b {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .as-thread {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 16px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    & > * {
+      flex: none;
+    }
+    .as-win[data-assistant-window="large"] & {
+      padding-inline: max(16px, calc((100% - 560px) / 2));
+    }
+  }
+  .as-hero {
+    display: grid;
+    justify-items: center;
+    margin-bottom: 4px;
+    text-align: center;
+    & > h3 {
+      margin-top: 8px;
+      font-size: 20px;
+      line-height: 28px;
+    }
+    & > p {
+      color: var(--soft);
+    }
+    @media (max-height: 640px), (max-width: 860px) {
+      & > svg {
+        width: 56px;
+        height: 56px;
+      }
+    }
+  }
+  .as-move,
+  .as-card,
+  .as-list {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--face);
+  }
+  .as-move {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: 52px;
+    padding: 8px 14px;
+    text-align: start;
+    & > :nth-last-child(2) {
+      flex: 1;
+    }
+    & > span {
+      display: grid;
+    }
+    & small {
+      color: var(--soft);
+    }
+    & > svg {
+      color: var(--link);
+    }
+    &:hover {
+      border-color: var(--blue);
+    }
+  }
+
+  /* the talk */
+  .as-me {
+    align-self: flex-start;
+    max-width: 86%;
+    padding: 8px 14px;
+    border-radius: 14px 4px 14px 14px;
+    background: var(--blue);
+    color: #ffffff;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .as-said {
+    display: grid;
+    gap: 10px;
+  }
+  .as-card {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+    min-width: 0;
+    padding: 12px 14px;
+  }
+  .as-words {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  .as-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  /* Paper, and white in the dark too: it is the page's own picture. */
+  .as-cut {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 0 0 1px #d5e3f5;
+    color: #5c5c66;
+    &:is(:hover, [aria-pressed="true"]) {
+      box-shadow: 0 0 0 2px #146ee2;
+    }
+  }
+  .as-chip {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #e3effd;
+    color: #0f57b8;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .as-print {
+    display: block;
+    max-width: 100%;
+    max-height: 240px;
+    overflow: clip;
+  }
+  .as-cited {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .as-wait {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    color: var(--soft);
+  }
+
+  /* what is sent, with its switches */
+  .as-list > li {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: 64px;
+    padding: 8px 14px 8px 8px;
+    & + li {
+      border-top: 1px solid var(--line);
+    }
+    & > span {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+    }
+    & small {
+      color: var(--soft);
+    }
+    & > svg {
+      color: var(--link);
+    }
+    &.as-off > :is(span, svg) {
+      opacity: 0.65;
+    }
+  }
+  .as-switch {
+    position: relative;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 11px 3px;
+      border: 1.5px solid var(--control);
+      border-radius: 11px;
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      top: 15.5px;
+      right: 8px;
+      width: 13px;
+      height: 13px;
+      border-radius: 7px;
+      background: var(--control);
+      transition: transform 200ms;
+    }
+    &[aria-checked="true"]::before {
+      border-color: var(--blue);
+      background: var(--blue);
+    }
+    &[aria-checked="true"]::after {
+      background: #ffffff;
+      transform: translateX(-15px);
+    }
+  }
+
+  .as-field {
+    display: flex;
+    flex: none;
+    gap: 4px;
+    align-items: center;
+    height: 52px;
+    margin: 0 12px calc(12px + env(safe-area-inset-bottom));
+    padding: 0 16px 0 4px;
+    border: 1px solid var(--control);
+    border-radius: 14px;
+    background: var(--face);
+    &:focus-within {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 1px var(--blue);
+    }
+    & > input {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      background: none;
+      .app-root &:focus-visible {
+        outline: 0;
+      }
+      &::placeholder {
+        color: var(--soft);
+        opacity: 1;
+      }
+    }
+  }
+  .as-send {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--key-main);
+    color: var(--key-main-text);
+  }
+}

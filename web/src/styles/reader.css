@@ -389,6 +389,15 @@
       background: #dcebfd;
     }
   }
+  /* what an answer of the assistant rests on */
+  .rd-cited {
+    position: absolute;
+    z-index: 2;
+    border: 2px solid var(--blue);
+    border-radius: 8px;
+    background: rgb(20 110 226 / 0.1);
+    pointer-events: none;
+  }
   .rd-line {
     --c: #a9cbf3;
     position: absolute;

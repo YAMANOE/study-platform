@@ -230,7 +230,7 @@ test("the assistant has one key: in the corner, and in the bar of a phone", asyn
     expect(await key.evaluate((one) => !!one.closest(".fr-bar"))).toBe(phone)
   }
   await page.getByRole("button", { name: /مساعدك/ }).click()
-  await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "مساعدك" })).toBeVisible()
 })
 
 test("its mark lives while it is seen, and rests otherwise", async ({
