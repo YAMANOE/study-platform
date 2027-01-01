@@ -43,7 +43,9 @@ from src.modules.s01_identity.contact.constants import Channel  # noqa: E402
 from src.modules.s01_identity.contact.senders import in_development, last_development_code  # noqa: E402
 from src.modules.s01_identity.signup import service as signup  # noqa: E402
 from src.modules.s01_identity.signup.schemas import SignupCodeConfirm, SignupFinish, SignupStart  # noqa: E402
+from src.modules.s01_identity.student.constants import AccountKind  # noqa: E402
 from src.modules.s01_identity.student.models import Student  # noqa: E402
+from src.modules.s01_identity.student.service import mark_account  # noqa: E402
 from src.modules.s01_identity.user.models import User  # noqa: E402
 from src.modules.s04_entitlements import service as entitlements  # noqa: E402
 from src.modules.s04_entitlements.catalogue import Plan  # noqa: E402
@@ -191,6 +193,8 @@ async def make(one: Demo) -> str:
         raise SeedError(f"{one.username} was not made.")
     if not made:
         await _refuse_somebodys_own(one.username)
+    async with local_session() as db, db.begin():
+        await mark_account(db, student_id, AccountKind.DEMO)
     await _consent(student_id)
     await _plan(student_id, one.username)
     planned = await _study_plan(student_id, one.grade)

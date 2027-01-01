@@ -64,8 +64,8 @@ async def standing_of(db: AsyncSession, student_id: uuid.UUID) -> tuple[Standing
 
 async def check_feature(
     db: AsyncSession, student_id: uuid.UUID, key: str, *, trial_lesson: bool = False, after_end: timedelta = _NOW
-) -> None:
-    """Return when the student may use the feature now, and raise when not. Writes nothing.
+) -> Standing:
+    """Answer the student's standing when they may use the feature now, and raise when not. Writes nothing.
 
     ``trial_lesson`` says the request is about the trial lesson of a subject. The caller knows; S04 has no lessons.
     ``after_end`` keeps the feature open that long after a plan that had it. Consent has no such time: once it is
@@ -78,9 +78,9 @@ async def check_feature(
     standing, _, _ = await standing_of(db, student_id)
     refused = refusal(standing, feature, trial_lesson=trial_lesson)
     if refused is None:
-        return
+        return standing
     if after_end and standing.consented and await held_within(db, student_id, feature, after_end):
-        return
+        return standing
 
     raise refused
 

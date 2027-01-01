@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 90 | 15 |
-| How long to keep it is open | 80 | 10 |
-| How to delete it is open | 79 | 6 |
+| With a card | 93 | 15 |
+| How long to keep it is open | 83 | 10 |
+| How to delete it is open | 82 | 6 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
@@ -460,6 +460,48 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s08_practice.student_activity`
+
+| | |
+|---|---|
+| Purpose | That a student opened a page, moved in an explanation, saved work on a sheet or answered a question, once a day for each page. The saved places keep the last one alone (D54, D178). Other uses: The daily figures count different students from it. They keep no id. |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s08_practice |
+| Readers | Nobody reads a student's rows. S16 asks S08 who was active on a day, to count them. |
+| Writers | The student's own acts, through one function, and only while a consent is in force (D246). |
+| Source | The same requests that save the place, the position, the sheet or the answer. |
+| Relations | `s01_identity.student`, `s05_library.book_page` |
+| Original or copy | original (أصلية) |
+| Version | none: a row is never changed |
+| When corrected | None. A row says that something was done, and not how well. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): 90 days is proposed, in ACTIVITY_RETENTION_DAYS |
+| Deleted | **Open** (D210): the daily job deletes older rows only once ACTIVITY_PURGE_ENABLED is switched on, and it is off |
+| Withdrawn | **Open** (D246, D210): withdrawing consent stops new rows, and the erasure it should start is not designed |
+
+#### `s08_practice.student_lesson`
+
+| | |
+|---|---|
+| Purpose | The day a student started a lesson and the day they completed it, by a rule whose version is on the row (D178). Other uses: The daily figures count lessons from it. They keep no id. |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s08_practice |
+| Readers | S16 asks S08 for the lessons of a day, to count them. No screen shows it. |
+| Writers | The daily job. |
+| Source | Worked out from s08_practice.student_activity, and kept after its rows are deleted. |
+| Relations | `s01_identity.student`, `s05_library.book_edition` |
+| Original or copy | original (أصلية) |
+| Version | `rule_version` |
+| When corrected | A new version of the rule writes new rows beside the old. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent stops new rows, also for the day it is withdrawn on, and the erasure it should start is not designed |
 
 #### `s08_practice.help_opening`
 
@@ -1018,7 +1060,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Who the student is on the platform, with a fixed id: grade, track, the family's phone, an email that was not confirmed yet, when each of the two was confirmed, whether the student said they are 18, and the code drawn over the pages (D123, D157). Other uses: The watermark code can lead from a leaked page back to the account. Only the owners may make that link (D161, D206), and no screen for it exists. |
+| Purpose | Who the student is on the platform, with a fixed id: grade, track, the family's phone, an email that was not confirmed yet, when each of the two was confirmed, whether the student said they are 18, whether the account is a real student's, a demo or a test, and the code drawn over the pages (D123, D157). Other uses: The watermark code can lead from a leaked page back to the account. Only the owners may make that link (D161, D206), and no screen for it exists. |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
 | Readers | The student reads their own. Other modules ask S01 whether a student exists and which grade they are in. The phone is also counted, never shown, to limit how many accounts confirm one number. |
@@ -2084,6 +2126,27 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided, and marks stay for ever today |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | **Open** (D246, D210): the events stay, and name no student |
+
+#### `s16_admin.daily_figure`
+
+| | |
+|---|---|
+| Purpose | One figure of one day, for everyone or for a grade: how many, out of how many, and how many different students are behind it (D178). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s16_admin |
+| Readers | Nobody yet. The analytics pages of the administration are to read it. |
+| Writers | The scheduled count. |
+| Source | Counted from S01 and S08 by their own services, real students alone. It names no student. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | `definition_version` |
+| When corrected | Counting a day again replaces its rows. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): nothing deletes a row today |
+| Withdrawn | none: no row leads to a student. A figure of very few students is for the page to hide |
 
 ### Operation: stores outside the module tables
 
