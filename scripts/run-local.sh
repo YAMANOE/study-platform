@@ -291,6 +291,23 @@ load_books() {
   say "The move is finished."
 }
 
+# The official covers are licensed pictures, so they stay outside the project: a folder named official-covers beside the
+# project folder, holding one BOOK_ID.webp for each book. Without the folder the books show a drawn cover. Putting the
+# same pictures in again changes nothing. docker cp, not macOS's tar, which would add its own hidden files.
+load_covers() {
+  local place api one
+  for place in "${ROOT}/../official-covers" "${ROOT}/official-covers"; do
+    if ls "${place}"/*.webp >/dev/null 2>&1; then
+      step "Putting the official covers of the books in place."
+      api="$(dc ps -q api)"
+      docker exec "${api}" sh -c 'rm -rf /tmp/covers && mkdir -p /tmp/covers' || return 1
+      for one in "${place}"/*.webp; do docker cp -q "${one}" "${api}:/tmp/covers/" || return 1; done
+      dc exec -T -e LOG_LEVEL=ERROR api python -m src.modules.s05_library.covers /tmp/covers || return 1
+      return 0
+    fi
+  done
+}
+
 # start ----------------------------------------------------------------------------------------------------------------
 
 answers() { curl -fsS --noproxy localhost,127.0.0.1 -m 5 -o /dev/null "$1" 2>/dev/null; }
@@ -345,6 +362,8 @@ start() {
     fi
     load_books
   fi
+  # In a subshell, like the demo students below: a failure says so and leaves the start as it is.
+  (load_covers) || say "NOTE: the covers of the books were not put in place (the reason is above). The site itself is running."
   welcome
   say "" "LOG IN with a ready student (development only):"
   # In a subshell: a failure here says so and leaves the start, which succeeded, as it is.
