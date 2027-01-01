@@ -20,6 +20,7 @@ from .schemas import (
     DeviceRegister,
     DeviceRemove,
     DeviceRemoved,
+    FieldChoice,
     SessionList,
     SessionsEnd,
     SessionsEnded,
@@ -76,6 +77,23 @@ count_password_attempt = auth.rate_limit(PASSWORD_ATTEMPT_ACTION, key=KeyBy.USER
 @router.get("/me", summary="Read the signed-in student", responses={401: {"description": "Not authenticated"}})
 async def read_me(caller: CurrentStudentDep) -> StudentRead:
     return caller.student
+
+
+@router.post(
+    "/me/field",
+    response_model=FieldChoice,
+    summary="Choose or change my field",
+    responses={
+        400: {"description": "Operation id missing or not a UUID"},
+        401: {"description": "Not authenticated"},
+        409: {"description": "Not in grade 12, or operation id reused with different content"},
+    },
+)
+async def choose_my_field(
+    asked: FieldChoice, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep
+) -> Response:
+    """The student's work in every subject stays as it is: only what the shelf shows changes."""
+    return (await service.choose_field(db, caller.student.id, operation_id, asked)).as_response()
 
 
 @router.get("/me/devices", summary="List my devices", responses={401: {"description": "Not authenticated"}})

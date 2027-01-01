@@ -110,7 +110,9 @@ test("the shelf: what is ready by its covers, and once what is not", async ({
 }) => {
   await open(page, "/subjects")
   await expect(heading(page, "موادي")).toBeVisible()
-  await expect(page.locator(".hm-title p")).toHaveText("الثاني عشر")
+  await expect(page.locator(".hm-title p")).toHaveText(
+    "الثاني عشر، العلوم والتكنولوجيا والهندسة",
+  )
   await expect(page.locator("[data-subject]")).toHaveCount(1)
   const maths = subject(page, "الرياضيات")
   // The student's book has its cover. The workbook has none, and gets a drawn one.

@@ -57,6 +57,24 @@ Decisions behind it: D45 (the original page is kept untouched; the student reads
 
 - `cover_url`: where the book's cover is, or null when there is none. See «Covers» below.
 
+## `GET /library/subjects`
+
+«موادي»: the subjects of the signed-in student, each with its books.
+
+```json
+{"complete": true, "subjects": [
+  {"title": "الكيمياء", "exam": "required", "books": []},
+  {"title": "الرياضيات", "exam": "choice", "books": [{"id": "MT12_SE1", "...": "as in /library/books"}]}
+]}
+```
+
+- `complete: true`: these are all the subjects of the student's field (`docs/api-auth.md`, the fields), in the order to show them. One with empty `books` is «غير جاهزة بعد».
+- `complete: false`: in grade 11, without a field, and while the field's list is not confirmed from an official source. Then only the subjects of the grade that have a book are here, and `exam` is null. **Every field answers this today.**
+- `exam`: `required`, `choice` or `none`, as in the fields.
+- A book whose title no field names is listed at the end with `exam: null`. A book finds its subject by its `title`, which has to be the same words as the subject's name in `study_plan.toml`.
+
+It decides what the shelf shows and locks nothing: `GET /library/books` and the pages answer for every subject as before.
+
 ### Choosing the trial lesson
 
 In the loader's book list, `"trial_lesson": 103` on a book names the sheet the lesson starts on. The loader works out where it ends. Left out, the book keeps the one it has; `null` takes the mark away. A page no loaded lesson starts on is refused, and so is a second one in the same subject (same title and grade).

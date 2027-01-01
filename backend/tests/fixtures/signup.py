@@ -66,6 +66,8 @@ async def register(
     """The whole sign-up. Answers the last step's answer, or that of the step that was refused."""
     last = {"name": "أحمد", "grade": 11, "adult": False}
     last |= {name: more.pop(name) for name in ("name", "grade", "adult", "track") if name in more}
+    if last["grade"] == 12:
+        last.setdefault("track", "stem")
     await reset_signup_budgets()
     token, answer = await confirmed(client, username, **more)
     if answer.status_code != 200:

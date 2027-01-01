@@ -124,7 +124,7 @@ async def test_what_the_sign_up_refuses_is_not_done(
     with pytest.raises(UsernameTakenError):
         await script.make(DEMO)
     # The email belongs to another student.
-    other = script.Demo("demo_free", DEMO.name, 12, DEMO.phone, "ahmad_11@example.com")
+    other = script.Demo("demo_free", DEMO.name, 12, "stem", DEMO.phone, "ahmad_11@example.com")
     await register(client, channel="email")
     with pytest.raises(EmailInUseError):
         await script.make(other)
