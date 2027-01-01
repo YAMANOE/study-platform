@@ -208,11 +208,17 @@ export function Ring({
   )
 }
 
-/** More marks than this are one bar, and not a piece for each. */
-const PIECES = 12
-
-export function Marks({ score, total }: { score: number; total: number }) {
-  if (total > PIECES || total < 1)
+/** More marks than `pieces` are one bar, and not a piece for each. */
+export function Marks({
+  score,
+  total,
+  pieces = 12,
+}: {
+  score: number
+  total: number
+  pieces?: number
+}) {
+  if (total > pieces || total < 1)
     return (
       <span aria-hidden="true" className="hm-marks">
         <i className="hm-marks-rest">

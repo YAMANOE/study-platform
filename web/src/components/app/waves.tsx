@@ -81,3 +81,20 @@ export const Waves = () => (
     ))}
   </div>
 )
+
+/** The same lines, standing still on the card that leads a page. */
+export const Lines = () => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 600 260"
+    preserveAspectRatio="xMidYMid slice"
+    className="hm-art"
+  >
+    {Array.from({ length: 7 }, (_, i) => (
+      <path
+        key={i}
+        d={`M-20 ${210 - i * 9}C90 ${200 - i * 8} 120 ${40 + i * 16} 230 ${60 + i * 14}S360 ${230 - i * 4} 440 ${150 - i * 2} 540 ${20 + i * 12} 640 ${50 + i * 10}`}
+      />
+    ))}
+  </svg>
+)

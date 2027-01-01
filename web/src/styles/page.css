@@ -1,0 +1,194 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * A page inside the frame, after the boards J40 to J74 (D271): its top line,
+ * and cards that take the width, on the calm system of app-system.css. No card
+ * of facts stands between the panel and the page. Its classes begin with `pg-`.
+ */
+@layer components {
+  .pg-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 20px;
+    width: 100%;
+    max-width: 1368px;
+    margin-inline: auto;
+    /* At the left the assistant's round key has a margin of its own. */
+    padding: 0 var(--m) 104px;
+    padding-inline-end: 88px;
+  }
+  .pg-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: 0 20px;
+    min-height: 84px;
+    /* The line under it is a little nearer than two cards are. */
+    margin-bottom: -20px;
+    padding-block: 16px 12px;
+  }
+  .pg-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    & > h1 {
+      min-width: 0;
+      overflow-wrap: break-word;
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 700;
+      &:focus {
+        outline: none;
+      }
+    }
+    & > .app-square {
+      align-self: flex-start;
+      margin-block: calc((32px - var(--key-h)) / 2);
+      margin-inline-start: calc((24px - var(--key-h)) / 2);
+    }
+  }
+  .pg-facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 18px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 24px;
+    & > b {
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .pg-top-back > & {
+      padding-inline-start: 40px;
+    }
+  }
+  .pg-tool,
+  .pg-key {
+    grid-row: 1 / 3;
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .pg-card {
+    min-width: 0;
+    padding: 18px 20px;
+    border-radius: 18px;
+    background: var(--face);
+    box-shadow: var(--sh);
+    & > h2,
+    & > header > h2 {
+      font-size: 18px;
+      line-height: 28px;
+      font-weight: 600;
+    }
+    & > header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0 16px;
+      min-height: 40px;
+    }
+  }
+  /* a slim line of the page itself: no box */
+  .pg-slim {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 20px;
+    min-width: 0;
+    & > p {
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+    & > .app-act,
+    & > .app-quiet {
+      margin-inline: -8px;
+    }
+  }
+  /* a wide card and a narrow one beside it, as on «لوحتي» */
+  .pg-two {
+    display: grid;
+    grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+    & > :only-child {
+      grid-column: 1 / -1;
+    }
+  }
+  /* what is said where the page would be, at the width of a line */
+  .pg-notes {
+    display: grid;
+    gap: 12px;
+    max-width: 640px;
+    &:empty {
+      display: none;
+    }
+  }
+
+  @media (max-width: 1120px) {
+    .pg-page,
+    .pg-two {
+      gap: 16px;
+    }
+    .pg-top {
+      margin-bottom: -16px;
+    }
+  }
+  @media (max-width: 860px) {
+    .pg-page {
+      padding-inline: var(--m);
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+    /* The settings stand at the corner, on the line of the name. */
+    .pg-top {
+      min-height: 76px;
+      padding-block: 10px 14px;
+      &:not(:has(> .pg-tool)) {
+        & > .pg-name {
+          grid-column: 1 / -1;
+          /* The middle of the name is where the middle of the settings is. */
+          padding-block: 12px 4px;
+          padding-inline-end: 52px;
+        }
+        & > .pg-facts {
+          grid-column: 1 / -1;
+        }
+      }
+    }
+    .pg-name {
+      gap: 4px;
+      .pg-top-back > & > h1 {
+        font-size: 22px;
+        line-height: 30px;
+      }
+    }
+    .pg-facts {
+      gap: 0 14px;
+      .pg-top-back > & {
+        padding: 0;
+      }
+    }
+    .pg-tool {
+      margin-inline-end: 52px;
+    }
+    .pg-key {
+      grid-row: 3;
+      grid-column: 1 / -1;
+      margin-top: 10px;
+    }
+    .pg-card {
+      padding: 16px;
+    }
+    .pg-two {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
