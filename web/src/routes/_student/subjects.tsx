@@ -39,7 +39,7 @@ function SubjectsPage() {
   const { ready, coming } = shelvesOf(books, me.grade, covers)
   return (
     <>
-      <header className="app-title hm-title">
+      <header className="app-title hm-title sh-title">
         <div>
           <h1 tabIndex={-1}>موادي</h1>
           <p>{classLine(me.grade, me.track)}</p>

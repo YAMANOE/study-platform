@@ -256,6 +256,10 @@
   .app-sheet-plain {
     display: block;
   }
+  /* A sheet with no name over it does not hang from the edge of the window. */
+  .app-sheet:first-child {
+    margin-top: 24px;
+  }
   .app-panel {
     width: 288px;
     padding-inline-end: 16px;

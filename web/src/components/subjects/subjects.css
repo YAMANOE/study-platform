@@ -26,6 +26,13 @@
       margin: 0;
       padding: 0;
     }
+    /* Its name is at the height of every other name. */
+    @media (min-width: 861px) {
+      padding-bottom: 20px;
+      & > .app-title {
+        min-height: 64px;
+      }
+    }
     &:has(.app-square) > .app-title {
       /* The arrow hangs over the edge, and is not cut there. */
       overflow: visible;

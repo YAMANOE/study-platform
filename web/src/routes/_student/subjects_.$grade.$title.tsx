@@ -86,7 +86,7 @@ function SubjectPage() {
   const several = own.some(({ semester }) => semester !== own[0].semester)
   return (
     <>
-      <header className="app-title hm-title">
+      <header className="app-title hm-title sh-title">
         {back}
         <div>
           <h1 tabIndex={-1}>{title}</h1>

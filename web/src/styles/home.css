@@ -84,6 +84,9 @@
     line-height: 20px;
   }
   .hm-title h1 {
+    /* Clipped where the line ends, and not the dots under its letters. */
+    margin-block: -8px;
+    padding-block: 8px;
     overflow: hidden;
     font-size: 24px;
     line-height: 32px;
