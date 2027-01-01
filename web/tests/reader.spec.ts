@@ -417,7 +417,9 @@ test("«تكبير»: the print grows, its keys are in words, and it still turns
   await drawn(page)
   await expectOpen(page, "3")
   // From 13 pixels to 21 on a computer, and by half on a phone.
-  expect((await width()) / before).toBeGreaterThan(small(page) ? 1.45 : 1.55)
+  await expect
+    .poll(async () => (await width()) / before)
+    .toBeGreaterThan(small(page) ? 1.45 : 1.55)
   const rest = leaf(page).locator('[data-rest$="/pr1.q1"] button')
   await expect(rest.nth(1)).toHaveText("إظهار الحل")
   await step(page, "التالية").click()

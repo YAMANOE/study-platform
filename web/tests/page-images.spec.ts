@@ -156,14 +156,14 @@ test("a page refused for turning too fast opens by itself when the server says",
 }) => {
   await signUp(page)
   await page.clock.install()
-  await page.goto("/book/TEST_SE1/1")
-  await shown(page)
   let asked = 0
-  // The page after was read along with this one, so the one after that.
+  // It can be asked for ahead, as soon as the pages before it have come.
   await page.route(`${BOOK}/3`, (route) => {
     asked += 1
     return asked === 1 ? route.fulfill(tooMany(20)) : route.fallback()
   })
+  await page.goto("/book/TEST_SE1/1")
+  await shown(page)
   await turn(page, 2)
   await expect.poll(() => asked).toBe(1)
   // On a computer it is the page beside this one, and on a phone the next.

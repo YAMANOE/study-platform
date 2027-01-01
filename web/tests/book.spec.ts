@@ -284,7 +284,7 @@ test("figure parts: what is printed, and a meaning only when there is one", asyn
   page,
 }) => {
   await openBook(page, "/book/TEST_SE1/2")
-  await page.getByRole("button", { name: "أجزاء الرسمة" }).click()
+  await leaf(page).getByRole("button", { name: "أجزاء الرسمة" }).click()
   await panel(page)
     .getByRole("button", { name: /^المحور/ })
     .click()
