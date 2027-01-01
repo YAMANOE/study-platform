@@ -9,6 +9,7 @@ from pydantic import SecretStr
 from src.infrastructure.config.base import EnvironmentOption
 from src.infrastructure.config.settings import settings
 from src.modules.s12_agent_ops.exceptions import ModelUnavailableError
+from src.modules.s12_agent_ops.model.anthropic_messages import AnthropicModel
 from src.modules.s12_agent_ops.model.chat_completions import ChatCompletionsModel
 from src.modules.s12_agent_ops.model.choose import NEEDED, chosen_model
 from src.modules.s12_agent_ops.model.fake import FakeModel
@@ -145,3 +146,8 @@ def test_a_real_one_without_its_key_or_price_names_what_is_missing(monkeypatch: 
     monkeypatch.setattr(settings, missing, SecretStr("") if missing == "MODEL_API_KEY" else type(given[missing])())
     with pytest.raises(ModelUnavailableError, match=missing):
         chosen_model()
+
+
+def test_no_adapter_that_reaches_a_provider_is_given_a_students_handwriting():
+    """The port carries words alone, so only the stand-in may be asked to correct a sheet (D268)."""
+    assert (AnthropicModel.reads_sheets, ChatCompletionsModel.reads_sheets, FakeModel().reads_sheets) == (False, False, True)

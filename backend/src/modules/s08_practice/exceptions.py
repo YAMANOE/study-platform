@@ -2,7 +2,13 @@
 
 import uuid
 
-from ..common.exceptions import ContentTooLargeError, ResourceExistsError, ResourceNotFoundError, ValidationError
+from ..common.exceptions import (
+    ContentTooLargeError,
+    ResourceExistsError,
+    ResourceNotFoundError,
+    ServiceUnavailableError,
+    ValidationError,
+)
 from .constants import SHEET_MAX_BYTES
 from .schemas import PositionRead, SheetRead
 
@@ -77,6 +83,29 @@ class SheetTooLargeError(ContentTooLargeError):
     def __init__(self) -> None:
         super().__init__(f"body over {SHEET_MAX_BYTES} bytes")
         self.extra = {"maximum_bytes": SHEET_MAX_BYTES}
+
+
+class SheetChangedError(ResourceExistsError):
+    """What is on the student's screen is not the sheet that is saved."""
+
+    public_detail = "The saved sheet is at another revision."
+    code = "sheet_changed"
+
+
+class NothingToCorrectError(ValidationError):
+    public_detail = "Nothing is written on this sheet."
+    code = "nothing_to_correct"
+
+
+class CorrectionUnavailableError(ServiceUnavailableError):
+    """No model that can read a sheet is set up, or it gave no answer that holds together. No attempt is counted."""
+
+    public_detail = "Sheets are not corrected now."
+    code = "correction_unavailable"
+
+    def __init__(self, why: str) -> None:
+        super().__init__(why)
+        self.extra = {"message": "التصحيح غير جاهز بعد."}
 
 
 class NoBankQuestionsError(ResourceNotFoundError):

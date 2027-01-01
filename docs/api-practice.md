@@ -28,6 +28,8 @@ What the full-screen «فيديو الشرح» player plays. The approved produc
   "duration_ms": 16640,
   "question": "أجد مشتقة كل اقتران ممّا يأتي: $f(x)=\\cos 2x$",
   "has_voice": false,
+  "video_url": null,
+  "captions_url": null,
   "questions": [],
   "steps": [
     {"id": "MT12_SE1/p104/ex1.q1.s1", "question_id": "MT12_SE1/p104/ex1.q1", "index": 1, "text": "$f(x)=\\cos 2x$", "reason": "الاقتران المعطى", "unresolved": null, "start_ms": 0, "end_ms": 4800}
@@ -41,6 +43,7 @@ What the full-screen «فيديو الشرح» player plays. The approved produc
 - `status`: `board_draft` (steps from the book, no voice), `published` (reserved for the real thing), `not_prepared`. With `not_prepared`, `not_prepared_reason` says why, `questions` and `steps` are empty and the other fields are null (`has_voice` is false):
   - `no_steps`: the book prints no steps for it. All unsolved questions today, also those with a loaded solution.
   - `page_missing`: part of it is on a page that is not prepared. An activity is never shown in part (D200, S05). None in the real lesson; ten in the sample pages of the other books.
+- `video_url` and `captions_url`: the recorded explanation and its WebVTT captions (D254, D269). Both are null on every explanation today, because nothing is recorded, and nothing stores them yet: whoever produces the recordings adds the columns with them. The player already takes both. With a `video_url` it plays the file, and a step's `start_ms` is where that step begins in the recording, `duration_ms` its length; without one it writes the steps on a board, by the same times. A `<video>` needs an address that answers range requests, so that he can move in it.
 - An example with several numbered questions: asking for the example id returns all its questions' steps in printed order, each step carrying `question_id`, and `questions` lists them: `{"id", "number", "text", "result"}`. The top-level `result` is then null, because each question has its own. Asking for one question id returns only that question, its `question` text being the example's statement followed by its own.
 - An example without numbered questions: `question_id` is null on every step, `questions` is empty.
 - An example that continues on the next page returns the steps of both pages. A question that continues is one entry, under the id it starts with.
@@ -86,13 +89,15 @@ One current sheet per student and activity. Sheets put away for a new one are in
 
 - `started_from` is null when the student opened MathLab directly (a clean sheet with the question, D180), and set when the student paused the explanation and chose «بدي أكمّل لحالي» (D104, D253). The lines written on the board up to that point are NOT stored in the sheet: the web rebuilds them from the explanation and `started_from`, so the sheet holds only the student's own work.
 - `PUT` replaces the whole sheet. `base_revision` is 0 for the first save. Any other number when nothing is stored answers 404 `no_sheet`.
-- `x` and `y` are fractions of the sheet's width, so `y` passes 1 on a tall sheet. Accepted: `x` from -1 to 2, `y` from -1 to 100, `p` from 0 to 1. `tool` is `pen` or `eraser`. A stroke has at least one point. Unknown fields are refused with 422.
+- Ink is points and never a picture. The board has no edges (D268), so `x` and `y` are counted in columns of writing: the web draws one as 640 pixels at 100 %, the origin is the left end of the first line under what stands typeset on the sheet, and both can be negative. Accepted: `x` from -20 to 20, `y` from -20 to 100, `p` (pressure) from 0 to 1. A stroke has at least one point. Unknown fields are refused with 422.
+- A stroke may also carry `color` (`blue`, `green`, `violet` or `rose`: the name, because the tone follows light and dark), `width` (`thin` or `bold`) and `draft` (`true`: set aside by the student, D112, and left out of the correction). Left out, they are not sent back either.
+- Sheets saved before the board stay readable as they are: their strokes have none of the three, `x` is between 0 and 1, and `tool` can be `eraser`, which rubbed out what was drawn before it. The board never writes an `eraser` stroke: it takes the strokes away.
 - `PUT` answers 200 with `{"revision": 4, "saved_at": "…"}`. If `base_revision` is not the stored revision it answers 409 `sheet_conflict` with the stored sheet under `sheet`, and the server keeps the refused work too (D109: both copies are protected) and names it in the same body as `rejected_copy_id`. The same work refused twice is kept once.
 - `GET /practice/sheet/rejected-copies/{rejected_copy_id}` returns that work: `id`, `activity_id`, `base_revision`, `rejected_at`, `started_from`, `strokes`, `typed`; or 404 `no_rejected_copy`, also for another student's copy.
 - `GET` answers the stored sheet with `revision`, or 404 `no_sheet`.
 - Limits: 2000 strokes, 30000 points over all strokes, 200 typed lines, 1000 characters in a line. Past one: 422 `sheet_limit` with `limit` (`strokes`, `points`, `typed_lines` or `typed_line_length`), `maximum` and `received`. The body is at most 2 MiB (2097152 bytes): past it, 413 `sheet_too_large` with `maximum_bytes`. Round `x`, `y` and `p` to four decimals, or the body limit comes before the point limit.
 - Counted in characters (code points), and a formula's two dollar signs count. The web stops the student at the same limits first, and says so. When a save is refused all the same, the work stays on the screen: a 413 or 422 says what is too much and leaves the sheet open for something to go, and any other refusal stops writing and offers «حاول مرة ثانية».
-- Not built yet: correction («خلصت، صحّحلي»), photo of a paper solution, sync between two devices open at once beyond the conflict rule.
+- Not built yet: photo of a paper solution, sync between two devices open at once beyond the conflict rule.
 
 ### 3.1 A new sheet, and the ones put away (D180)
 
@@ -129,6 +134,27 @@ The list, the last one put away first:
 - No limit on how many are kept.
 
 Events: `SheetCleared` and `SheetRestored`, with the sheet's id and its new revision.
+
+### 3.2 «صحّح حلّي»: correcting a sheet (D105, D106, D235, D268)
+
+`POST /practice/sheet/correction` with `{"activity_id": "…", "revision": 4}` corrects the saved sheet against the model solution: the steps the book prints, or the solution loaded for the question. It needs `X-CSRF-Token` and no operation id, because it changes and records nothing. It asks for `mathlab.review_steps` (Plus), also in the trial lesson.
+
+**No real model corrects anything today.** The handwriting must reach the model as a picture, and the model port (`s12_agent_ops/model/port.py`) carries words alone: an adapter says so with `reads_sheets = False`. So:
+
+- with `MODEL_ADAPTER=none`, `anthropic` or `chat_completions`: 503 `correction_unavailable` with the Arabic `message` «التصحيح غير جاهز بعد.», and no provider is called;
+- with `MODEL_ADAPTER=fake` (development only): 200 with `"sample": true`, made up from the number of lines alone. The web says beside it that it is a sample. One line: all right. Two: right so far, the second unfinished. Three or more: the third is the first mistake and the rest follow from it.
+
+```json
+{"activity_id": "…", "revision": 4, "sample": true, "complete": true, "lines": [
+  {"number": 1, "box": [0.1, 0.1, 0.6, 0.2], "typed": null, "verdict": "right", "reason": null, "model_step": 1}
+]}
+```
+
+- The server numbers the lines itself: the typed ones first, then the written ones from the top. `box` is where a written line stands, in the units of its strokes. `typed` is the index of a typed one. Strokes set aside are no line.
+- `verdict`: `right`, `first_wrong` (one at most, with its `reason`), `follows_wrong`, `unfinished`, `unreadable`. `complete` is whether the solution reaches its end.
+- An answer of the model that does not fit this shape is refused, and is 503 as above.
+- 404 `no_sheet`, 409 `sheet_changed` when `revision` is not the saved one, 409 `exam_in_progress`, 422 `nothing_to_correct`.
+- Missing before a real model may answer: drawing the sheet as a picture for it, entering the call in S12's log under a ceiling of its own, keeping the answer with the revision so it is asked once, and the independent check of D235.
 
 ## 4. Solutions under unsolved questions (S05, in the page API)
 

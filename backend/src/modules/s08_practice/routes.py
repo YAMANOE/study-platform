@@ -1,7 +1,8 @@
 import uuid
-from typing import Any
+from collections.abc import Callable
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.bodies import route_with_body_limit
@@ -10,12 +11,15 @@ from ..s01_identity.student.routes import CurrentStudentDep
 from ..s01_identity.study.access import require_study_device
 from ..s04_entitlements.access import ENDED_LONG_AGO, LAST_SAVE
 from ..s09_exams.access import no_exam_running
-from . import hints, lessons, service
+from ..s12_agent_ops.model.choose import chosen_model
+from ..s12_agent_ops.model.port import Model
+from . import correction, hints, lessons, service
 from .constants import SHEET_MAX_BYTES
 from .exceptions import SheetTooLargeError
 from .guards import LOCKED, OWN_LESSON, ActivityQuery, BookQuery, FirstPageQuery, check_activities, check_place, own_work
 from .schemas import (
     ArchivedSheetList,
+    CorrectionRead,
     HintList,
     HintOpen,
     LessonWork,
@@ -26,6 +30,7 @@ from .schemas import (
     PositionWrite,
     RejectedCopyRead,
     SheetClear,
+    SheetCorrect,
     SheetRead,
     SheetReplaced,
     SheetRestore,
@@ -37,6 +42,12 @@ from .schemas import (
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 BAD_OPERATION: dict[int | str, dict[str, Any]] = {400: {"description": "Operation id missing or not a UUID"}}
+
+
+def sheet_reader() -> Callable[[], Model]:
+    """Asked only once there is a sheet to read. A test puts its own model in its place."""
+    return chosen_model
+
 
 router = APIRouter(
     tags=["Practice"], responses=UNAUTHENTICATED, route_class=route_with_body_limit(SHEET_MAX_BYTES, SheetTooLargeError)
@@ -158,6 +169,29 @@ async def restore_sheet(
     activity_id = await service.activity_of_archived(db, caller.student.id, asked.archived_sheet_id)
     await check_activities(db, caller.student.id, "mathlab.draft", [activity_id])
     return (await service.restore_sheet(db, caller.student.id, operation_id, asked)).as_response()
+
+
+@router.post(
+    "/sheet/correction",
+    summary="Have my saved sheet corrected",
+    dependencies=[no_exam_running, require_study_device()],
+    responses={
+        **LOCKED,
+        404: {"description": "No such activity, or no sheet saved"},
+        409: {"description": "The saved sheet is at another revision, or an exam is under way"},
+        422: {"description": "Nothing is written on it"},
+        503: {"description": "No model that reads sheets is set up"},
+    },
+)
+async def correct_sheet(
+    asked: SheetCorrect,
+    caller: CurrentStudentDep,
+    db: AsyncSessionDep,
+    reader: Annotated[Callable[[], Model], Depends(sheet_reader)],
+) -> CorrectionRead:
+    """«صحّح حلّي», only when the student asks (D105, D268). Nothing is changed or recorded, so it needs no operation id."""
+    await check_activities(db, caller.student.id, "mathlab.review_steps", [asked.activity_id])
+    return await correction.correct_sheet(db, caller.student.id, asked, reader)
 
 
 @router.get(

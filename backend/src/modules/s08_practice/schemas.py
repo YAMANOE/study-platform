@@ -2,9 +2,17 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from ..common.schemas import EncodableText
 from ..s05_library.constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN, BOOK_ID_MAX_LENGTH, BOOK_ID_PATTERN
@@ -56,8 +64,21 @@ class Point(Asked):
 
 
 class Stroke(Asked):
+    """One line of ink, as points and never as a picture."""
+
     tool: Literal["pen", "eraser"]
+    """``eraser`` is only on sheets from before the board (D268), where erasing was a stroke of its own."""
     points: Annotated[list[Point], Field(min_length=1)]
+    color: Literal["blue", "green", "violet", "rose"] | None = None
+    """The name and not the tone, which follows light and dark. Without one it is from before the board, and is blue."""
+    width: Literal["thin", "bold"] | None = None
+    draft: bool | None = None
+    """Set aside by the student: it stays on the sheet and is left out of the correction (D112)."""
+
+    @model_serializer(mode="wrap")
+    def _without_what_is_not_said(self, write: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """An older stroke goes back as it came, and a page of ink is not made longer by nulls."""
+        return {name: value for name, value in write(self).items() if value is not None}
 
 
 class SheetContent(Asked):
@@ -122,6 +143,62 @@ class RejectedCopyRead(SheetContent):
     activity_id: str
     base_revision: int
     rejected_at: datetime
+
+
+class SheetCorrect(Asked):
+    activity_id: ActivityId
+    revision: Annotated[int, Field(ge=1, le=MAX_VERSION)]
+    """The saved sheet that is on the student's screen."""
+
+
+Verdict = Literal["right", "first_wrong", "follows_wrong", "unfinished", "unreadable"]
+
+
+class JudgedLine(Asked):
+    """What a model says of one line, which it names by the number we gave it (D235)."""
+
+    line: Annotated[int, Field(ge=1)]
+    verdict: Verdict
+    reason: Annotated[str, Field(min_length=1, max_length=300)] | None = None
+    model_step: Annotated[int, Field(ge=1)] | None = None
+    """The step of the model solution this line stands beside."""
+
+
+class Judgement(Asked):
+    """The only shape of an answer that is accepted."""
+
+    lines: Annotated[list[JudgedLine], Field(min_length=1)]
+    complete: bool
+    """Whether the solution reaches its end."""
+
+    @model_validator(mode="after")
+    def _names_one_mistake(self) -> Self:
+        if [one.line for one in self.lines] != list(range(1, len(self.lines) + 1)):
+            raise ValueError("lines are numbered from 1 without gaps")
+        if sum(one.verdict == "first_wrong" for one in self.lines) > 1:
+            raise ValueError("only one line is the first wrong one (D106)")
+
+        return self
+
+
+class CorrectedLine(BaseModel):
+    number: int
+    box: tuple[float, float, float, float] | None
+    """Left, top, right and bottom of a written line, in the units of its strokes. Null for a typed one."""
+    typed: int | None
+    """Which of the ``typed`` lines it is, from 0. Null for a written one."""
+    verdict: Verdict
+    reason: str | None
+    model_step: int | None
+
+
+class CorrectionRead(BaseModel):
+    activity_id: str
+    revision: int
+    sample: bool
+    """Made by the stand-in model: it read nothing, and the web says so beside it."""
+    complete: bool
+    lines: list[CorrectedLine]
 
 
 class PreparedHint(Asked):

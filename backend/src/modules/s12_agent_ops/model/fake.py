@@ -23,9 +23,42 @@ def first_source(prompt: Prompt) -> str:
     return f"(ردّ تجريبي، لا نموذج خلفه.) الموضع المناسب في كتابك يبدأ هكذا: {' '.join(words[:14])} [[1]]"
 
 
+CORRECT_SHEET = "correct_sheet"
+SAMPLE_REASON = "نتيجة تجريبية: هنا يظهر سبب أول خطأ في سطر الطالب."
+
+
+def sample_correction(prompt: Prompt) -> str:
+    """A correction made up from the number of lines alone, so that each face of the result can be seen.
+
+    One line is all right, two are right as far as they go, and of three or more the third is the first mistake.
+    """
+    asked = json.loads(prompt.turns[-1].text)
+    count, steps = len(asked["lines"]), len(asked["model_steps"])
+    verdicts = {1: ["right"], 2: ["right", "unfinished"]}.get(
+        count, ["right", "right", "first_wrong", *["follows_wrong"] * (count - 3)]
+    )
+    lines = [
+        {
+            "line": number,
+            "verdict": verdict,
+            "reason": SAMPLE_REASON if verdict == "first_wrong" else None,
+            "model_step": min(number, steps) or None,
+        }
+        for number, verdict in enumerate(verdicts, start=1)
+    ]
+
+    return json.dumps({"lines": lines, "complete": count != 2}, ensure_ascii=False)
+
+
+def stand_in(prompt: Prompt) -> str:
+    asked = json.loads(prompt.turns[-1].text)
+
+    return sample_correction(prompt) if asked.get("task") == CORRECT_SHEET else first_source(prompt)
+
+
 @dataclass
 class FakeModel:
-    """Answers with the next of ``script``, and with ``first_source`` once it is used up."""
+    """Answers with the next of ``script``, and with ``stand_in`` once it is used up."""
 
     script: list[Script] = field(default_factory=list)
     wait_before: float = 0
@@ -38,13 +71,14 @@ class FakeModel:
     input_usd_per_million: float = 1.0
     output_usd_per_million: float = 1.0
     thinking_tokens: int = 0
+    reads_sheets: bool = True
 
     def will_say(self, *script: Script) -> None:
         self.script.extend(script)
 
     async def answer(self, prompt: Prompt) -> AsyncIterator[Piece]:
         self.asked.append(prompt)
-        line: Script = self.script.pop(0) if self.script else first_source
+        line: Script = self.script.pop(0) if self.script else stand_in
         await asyncio.sleep(self.wait_before)
         if isinstance(line, ModelError):
             raise line

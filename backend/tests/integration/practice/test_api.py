@@ -320,7 +320,11 @@ async def test_a_body_past_the_limit_is_refused_with_or_without_a_length(student
     [
         {"strokes": [{"tool": "crayon", "points": STROKE["points"]}]},
         {"strokes": [{"tool": "pen", "points": []}]},
-        {"strokes": [{"tool": "pen", "points": [{"x": 5, "y": 0, "p": 0}]}]},
+        {"strokes": [{"tool": "pen", "points": [{"x": 21, "y": 0, "p": 0}]}]},
+        {"strokes": [{"tool": "pen", "points": [{"x": 0, "y": 101, "p": 0}]}]},
+        {"strokes": [{**STROKE, "color": "#ff0000"}]},
+        {"strokes": [{**STROKE, "width": 12}]},
+        {"strokes": [{**STROKE, "picture": "data:image/png;base64,AAAA"}]},
         {"strokes": [{"tool": "pen", "points": [{"x": 0, "y": 0, "p": 2}]}]},
         {"typed": ["a\0b"]},
         {"base_revision": -1},
@@ -330,6 +334,21 @@ async def test_a_body_past_the_limit_is_refused_with_or_without_a_length(student
 )
 async def test_a_sheet_that_makes_no_sense(student: Student, change: dict[str, Any]):
     assert (await student.put(SHEET, sheet(**change))).status_code == 422
+
+
+async def test_ink_of_the_board_comes_back_as_it_was_written(student: Student):
+    """D268: a colour by its name, two widths, what is set aside, and writing on every side of the first column."""
+    board = [
+        {"tool": "pen", "points": [{"x": -3.5, "y": -2.25, "p": 0.5}, {"x": 7.125, "y": 40, "p": 1}], "color": "rose"},
+        {**STROKE, "color": "green", "width": "bold", "draft": True},
+    ]
+    old = [STROKE, {**STROKE, "tool": "eraser"}]
+
+    saved = await student.put(SHEET, sheet(strokes=[*old, *board]))
+
+    assert saved.status_code == 200
+    # An older stroke gains no fields, so the same old sheet put away twice is still one (its content is hashed).
+    assert (await student.get(SHEET)).json()["strokes"] == [*old, *board]
 
 
 async def test_an_infinite_point_is_refused(student: Student):
