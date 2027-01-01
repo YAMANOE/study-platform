@@ -1,7 +1,8 @@
 # نظام التصميم «سماء» — معتمد
 
 هذا الملف يكفي لرسم شاشة جديدة بنفس الشكل. «سماء» اسم الاتجاه فقط، مش اسم المنتج.
-**الفكرة:** سماء زرقاء خفيفة فوق، ورقة بيضاء للمحتوى، لون خفيف لكل مادة، وشريط مساعد زجاجي واحد يطفو فوق الكل.
+**الفكرة:** سماء زرقاء خفيفة فوق، ورقة بيضاء للمحتوى، لون خفيف لكل مادة، ولوحة زرقاء على اليمين فيها أماكن المنصة.
+**صفحات ما بعد الدخول:** القسم 7 (الإطار) والقسم 8 (الوضع الداكن) هما المرجع، وما خالفهما في الأقسام السابقة قديم.
 لا تخترع لونًا جديدًا؛ المسموح فقط نسخة شفافة (`rgba`) من لون موجود.
 
 ## 1. الألوان
@@ -52,7 +53,7 @@
 | `app_background` | `linear-gradient(180deg, #CFE7FE 0%, #EAF4FE 40%, #FAFAFC 100%)` | خلفية الشاشة كاملة | البطاقات والأزرار |
 | `hero` | `linear-gradient(180deg, #0997FE 0%, #5AB5FD 55%, #C9E4FC 100%)` | الترحيب وصفحة الهبوط، بنص `#1F1E24` فقط | شاشات الدراسة، والنص الأبيض |
 | `progress` | `linear-gradient(270deg, #0C5CC9 0%, #1B82EE 100%)` | شريط أو حلقة التقدّم | الأزرار والخلفيات |
-| `button` | `linear-gradient(180deg, #1A72E4 0%, #0F5FCB 100%)` | الزر الرئيسي الواحد | أي زر ثانٍ |
+| `button` | `linear-gradient(180deg, #1A72E4 0%, #0F5FCB 100%)` | صفحات الدخول فقط | كل زر بعد الدخول: لونه مسطّح |
 
 ## 2. الخط
 
@@ -153,36 +154,20 @@ padding:12px 10px 14px;display:grid;grid-template-columns:repeat(7, minmax(0, 1f
 
 آخر صف: الخط يقف عند النقطة (`top: 0; height: 25px`)، وأسفل المهمة `padding-bottom: 48px` حتى تمر تحت الزجاج ونصها ظاهر.
 
-### الزر الرئيسي والرابط الهادئ
-```css
-/* primary;54px inside a task */ align-self:stretch;border:0;min-height:56px;padding:0 20px;border-radius:20px;background:linear-gradient(180deg, #1A72E4 0%, #0F5FCB 100%);color:#FFFFFF;font:inherit;font-size:17px;font-weight:600;
-/* quiet link */ align-self:flex-start;min-height:44px;display:flex;align-items:center;color:#0F57B8;font-size:17px;line-height:26px;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px;
-```
+### الأزرار: عائلة «صافٍ»
+لا تكتب وصفة بيدك: استعمل الأصناف الموجودة في `web/src/styles/app-system.css`.
 
-عند المرور: خلفية `#105DC2`. عند الضغط: `#0C4A9C`.
+| الصنف | متى |
+|---|---|
+| `.app-key .app-key-main` | الزر الأزرق، وواحد فقط في كل شاشة |
+| `.app-key` | الزر الثاني، أزرق شفاف خفيف |
+| `.app-quiet` | رابط هادئ بلا خلفية وبلا خط تحته |
+| `.app-two` | اختيار بين اثنين أو ثلاثة، قطعة واحدة |
+| `.app-square` | زر أيقونة وحدها، ومعه `aria-label` |
 
-### شريط المساعد الزجاجي
-```html
-<div style="position:absolute;right:16px;left:16px;bottom:84px;box-sizing:border-box;padding:6px;border-radius:32px;border:1px solid rgba(20, 110, 226, 0.22);background:rgba(255, 255, 255, 0.46);-webkit-backdrop-filter:blur(10px) saturate(1.7);backdrop-filter:blur(10px) saturate(1.7);box-shadow:inset 0 1px 0 #FFFFFF, 0 14px 34px rgba(12, 74, 156, 0.2);display:flex;align-items:center;gap:6px">
-  <button type="button" style="flex:1;min-height:46px;border:0;background:none;padding:0 14px;font:inherit;font-size:17px;font-weight:500;color:#1F1E24;text-align:right">اسأل مساعدك</button>
-  <button type="button" aria-label="تحدّث مع مساعدك" style="width:46px;height:46px;flex:none;border:0;padding:0;border-radius:50%;background:#E3EFFD;color:#0F57B8;display:grid;place-items:center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10.5v3M8 7v10M12 4v16M16 8v8M20 10.5v3"></path></svg></button>
-</div>
-```
-
-داخل السؤال يصير زرًا صغيرًا فوق الزر الرئيسي: نفس الحد (border) والأيقونة (22px بلون `#0F57B8`) والنص، مع `min-height: 46px; padding: 0 16px; border-radius: 23px; gap: 10px; background: rgba(255, 255, 255, 0.58)`، وتمويه `blur(18px) saturate(1.7)`، والظل الصغير من القسم 3.
-
-### شريط التبويب
-```html
-<nav aria-label="التنقّل" style="position:absolute;right:0;left:0;bottom:0;padding:6px 16px 10px;border-top:1px solid rgba(20, 110, 226, 0.14);background:rgba(255, 255, 255, 0.72);-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7);display:grid;grid-template-columns:repeat(3, minmax(0, 1fr))">
-  <a href="#" aria-current="page" style="min-height:54px;color:#0F57B8;text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:14px;line-height:22px;font-weight:700"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 4v16M14 6H5M14 12H8M14 18H5"></path></svg>خطتي</a>
-</nav>
-```
-
-التبويب غير المختار: نفس الرابط بلا `aria-current`، لون `#5C5C66`، بلا `font-weight`، و`stroke-width="1.8"`، وبداخل نفس الـsvg:
-```html
-<!-- موادي --><path d="M12 7c-2-1.7-5-2-8-2v13c3 0 6 .3 8 2 2-1.700 5-2 8-2V5c-3 0-6 .3-8 2zM12 7v13"></path>
-<!-- تقدّمي --><path d="M20 17l-5.500-6-4 4L4 7M4 12V7h5"></path>
-```
+- الارتفاع 40 بالفأرة و44 باللمس أو على الهاتف. العرض بعرض الكلمات. اللون مسطّح بلا تدرّج ولا حافة سفلية.
+- الأزرق `#146EE2`، عند المرور `#105DC2`، عند الضغط `#0C4A9C`.
+- صفحات الهبوط والدخول وإنشاء الحساب والدفع لها أزرارها في `entry.css` ولا تتغيّر.
 
 ### الشريط العلوي والتقدّم
 ```html
@@ -230,18 +215,33 @@ padding:12px 10px 14px;display:grid;grid-template-columns:repeat(7, minmax(0, 1f
 ## 5. قواعد ثابتة
 
 1. زر رئيسي واحد بكل شاشة.
-2. الزجاج للأشرطة العائمة فقط (المساعد والتبويب)، أبدًا للمحتوى.
+2. لا زجاج على المحتوى أبدًا.
 3. لون المادة دائمًا مع اسمها، والصح والخطأ دائمًا مع كلمة وأيقونة.
 4. مساحة اللمس 44px أو أكثر. تباين النص 4.5:1 أو أكثر، و3:1 من حجم 24px.
 5. RTL: سهم الرجوع لليمين، التقدّم يمتلئ من اليمين، الأحد على اليمين. لا تعكس الأرقام ولا الوقت ولا ✓.
 6. لا اسم منتج ولا شعار بأي مكان؛ الاسم لسا ما تقرر.
 7. لا emoji، ولا إحصائيات مخترعة. الأيقونات SVG بخط 1.8–2.2.
 
-## 6. الكمبيوتر (1280px) — اقتراح لم يُرسم بعد
+## 6. الكمبيوتر
 
-- نفس خلفية السماء، وورقة بيضاء كبيرة بزاوية 32 وهامش 24.
-- يمين: عمود 300px فيه مهام اليوم بنفس الخط الزمني، والزر الرئيسي داخل «الآن».
-- الوسط: شبكة الأسبوع، 7 أعمدة والأحد يمين، خطوطها `#EAEAEE`، والمهام بنفس ألوان المواد وزاوية 16.
-- التبويبات الثلاثة تنتقل لأعلى الصفحة كنص مع أيقونة.
-- شريط المساعد يطفو أسفل الوسط بعرض أقصاه 560px وبنفس وصفة الزجاج.
-- السؤال: عمود واحد بعرض أقصاه 640px. أحجام الخط نفسها.
+الشاشات كما هي مبنية: الإطار في القسم 7، وورقة بيضاء بزاوية 18 (`.app-sheet`) بعرض أقصاه 1312. السؤال عمود واحد بعرض أقصاه 640px.
+
+## 7. الإطار بعد الدخول
+
+الكود: `web/src/components/app/frame.tsx` و `web/src/styles/frame.css`. لا ترسم شريطًا علويًا ولا تبويبات فوق الصفحة.
+
+- **اللوحة اليمنى:** زرقاء غامقة وخلفها خطوط تتحرّك ببطء (تقف مع «تقليل الحركة»). فيها لوحتي، خطتي، موادي، تقدّمي، وفي أسفلها الطالب و«الإعدادات» وزر المظهر.
+- **تصغيرها:** مقبض دائري على الحد بين الأزرق والصفحة، بارتفاع عنوان الصفحة. ظاهره 28px ومساحة ضغطه 44px، وسهمه يشير إلى حيث تتحرّك اللوحة. لا زر فوق «لوحتي». المصغّرة أيقونات، واسم كل واحدة يظهر عند الوقوف عليها. الاختيار محفوظ على الجهاز.
+- **تحت 1120px:** اللوحة مصغّرة، والمقبض نفسه يفتحها فوق الصفحة.
+- **الهاتف (860px فأقل):** شريط سفلي بالأماكن الأربعة و«لوحتي» أولًا، والإعدادات ترس في أعلى الصفحة.
+- **المساعد:** زر دائري يسار الأسفل. شكله مؤقت: علامته ونافذته لم تُعتمدا.
+- **بلا لوحة:** المشغّل، MathLab، الامتحان الجاري وتسليمه.
+- **قاعدة:** لا بطاقة معلومات ضيقة في عمود وحدها بين اللوحة والمحتوى. شاشات قديمة ما زالت تخالفها وتنتظر رسمًا جديدًا.
+
+## 8. الوضع الداكن
+
+- ثلاثة اختيارات: فاتح، داكن، حسب الجهاز (وهو البداية). الاختيار محفوظ على الجهاز، ويُقرأ قبل أول رسم حتى لا تومض الصفحة.
+- يعمل بعد الدخول فقط. الهبوط والدخول وإنشاء الحساب والدفع فاتحة دائمًا.
+- القيم كلها في `web/src/styles/dark.css` تحت `html[data-theme="dark"]`. استعمل أسماء الألوان (`--face`، `--ink`، `--link`…) ولا تكتب hex في شاشة.
+- **الورق يبقى ورقًا:** صفحة الكتاب، الغلاف وقصاصة السؤال بيضاء في الوضعين. إذا وضعت لون مادة على ورق فاكتب `subjectStyle` على عنصر الورق نفسه.
+- التباين نفسه في الوضعين: 4.5:1 للنص و3:1 لحدود الحقول. `web/tests/look.spec.ts` يفحص كل الصفحات.

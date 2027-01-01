@@ -129,7 +129,10 @@ test("another lesson is locked: marked in the index, and said on its page", asyn
   ).toBeVisible()
   await check(page, "index-locked")
 
-  await page.getByRole("link", { name: /^درس تالٍ/ }).first().click()
+  await page
+    .getByRole("link", { name: /^درس تالٍ/ })
+    .first()
+    .click()
   await expect(page).toHaveURL(OTHER)
   await expect(heading(page, "درس «درس تالٍ» مقفل")).toBeVisible()
   await expectLocked(page, "consent_required", NEEDS_CONSENT)

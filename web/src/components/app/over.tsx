@@ -57,7 +57,6 @@ export function Over({
   }
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape does the same.
     <dialog
       ref={node}
       aria-labelledby={label}

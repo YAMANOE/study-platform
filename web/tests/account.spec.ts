@@ -272,6 +272,8 @@ test("the recovery code sets a new password", async ({ page }) => {
   await pressAccount(page, "تسجيل الخروج")
 
   await page.getByRole("link", { name: "نسيت كلمة المرور؟" }).click()
+  // The page before has a field of the same name.
+  await expect(heading(page, "نسيت كلمة المرور")).toBeVisible()
   await page.getByLabel("اسم المستخدم").fill(username)
   await page.getByLabel("رمز الاستعادة").fill("0000-0000-0000-0000")
   await page
@@ -312,9 +314,12 @@ test("without the code, a person checks and the link sets the password", async (
   await signUp(page, username)
   await pressAccount(page, "تسجيل الخروج")
   await page.getByRole("link", { name: "نسيت كلمة المرور؟" }).click()
+  // The page before has a field of the same name.
+  await expect(heading(page, "نسيت كلمة المرور")).toBeVisible()
   await page
     .getByRole("link", { name: "ضاع الرمز، أو نسيت اسم المستخدم" })
     .click()
+  await expect(page.getByLabel("ماذا تعرف عن حسابك؟")).toBeVisible()
   await page.getByLabel(/^اسم المستخدم/).fill(username)
   await page.getByLabel("ماذا تعرف عن حسابك؟").fill("أحمد، الصف الثاني عشر")
   await checkScreen(page, "help")
