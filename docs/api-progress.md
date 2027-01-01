@@ -59,8 +59,9 @@ Filters: `subject`, `unit` (its number), `book` with `first_page` (a lesson), `s
 
 With `book` and `first_page`, the exams of one lesson. For each idea the student met: the counts, `last_tried_at`, `open_mistakes` and `category`.
 
-- `category` is `independent`, `assisted`, `needs_review` or `untried`. **It is null, and so is `method`, until the owner chooses how mastery is judged.** The one exception is an idea whose every question was left blank: that is `untried` under any method.
-- The method goes into `s11_progress/mastery.py`: one object with a `name` and a function from the history of an idea to a category, set as `METHOD`. Nothing else changes.
+- `category` is `independent`, `assisted`, `needs_review` or `untried`. **It is null, and so is `method`, until two things hold (D286):** the idea is in the confirmed list of its lesson (`docs/api-question-bank.md`), and «خطتي» plans reviews. The second is `REVIEWS_ARE_PLANNED` in the code, and it is off. The one exception is an idea whose every question was left blank: that is `untried` in any case.
+- The method is in `s11_progress/mastery.py`. Mastered: the last three different questions right, alone, on two days of Jordan at least. Lost only by two wrong in a row. Help and the same question again never count. To be asked again after 3, 7, 21 and 60 days, and 2 days after a mistake. The numbers can differ for a subject (`METHOD_OF_SUBJECT`).
+- One right answer with no mistake is `needs_review`, because D142 has no group for it. The screen then says something kinder: `correct` is above 0 and `wrong` is 0. The sentence waits for approval.
 - Ideas the student never met are not listed: nothing gives the ideas of a lesson, a unit or a subject yet (D86). The web does not show the board.
 
 ## 5. What a plan opens

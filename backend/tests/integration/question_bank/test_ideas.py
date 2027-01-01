@@ -102,7 +102,9 @@ async def test_the_second_agent_is_given_nothing_of_the_grouping(files: Files, d
 async def test_an_idea_is_joined_and_never_taken_away(files: Files, db_session: AsyncSession):
     placed = files.write("placed", places())
     await ideas.load(db_session, files.write("ideas", places(), IDEAS), placed)
+    assert await ideas.registered_among(db_session, [ONE, TWO]) == set()
     assert await ideas.confirm(db_session, BOOK, FIRST_PAGE) == 2
+    assert await ideas.registered_among(db_session, [ONE, TWO, "فكرة أولى"]) == {ONE, TWO}
     all_one = [one | {"idea": ONE} for one in places()]
 
     with pytest.raises(IdeaFileError, match="not taken away"):
@@ -112,6 +114,8 @@ async def test_an_idea_is_joined_and_never_taken_away(files: Files, db_session: 
     await ideas.load(db_session, files.write("ideas", all_one, joined), files.write("placed", all_one))
 
     assert await states(db_session) == {ONE: "confirmed", TWO: "proposed"}
+    assert await ideas.confirm(db_session, BOOK, FIRST_PAGE) == 1
+    assert await ideas.registered_among(db_session, [ONE, TWO]) == {ONE}
     assert set(map(tuple, (await standing(db_session)).values())) == {(ONE,)}
 
 

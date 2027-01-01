@@ -1,12 +1,12 @@
-"""«جاهزيتي للامتحان» (D142), as far as it goes without a method of judging mastery."""
+"""«جاهزيتي للامتحان» (D142). An idea has a category only when ``mastery.method_for`` allows one."""
 
 import uuid
 from collections import Counter
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import mastery
-from .mastery import Try, categorise
+from ..s06_content_prep.ideas import registered_among
+from .mastery import Try, categorise, method_for
 from .mistakes import list_mistakes
 from .record import count, evidence_of
 from .schemas import IdeaStanding, ReadinessBoard
@@ -16,7 +16,6 @@ async def read_board(
     db: AsyncSession, student_id: uuid.UUID, subject: str, grade: int, lesson: tuple[str, int] | None = None
 ) -> ReadinessBoard:
     """The ideas the student met in a subject, or in the exams of one lesson, each once however many questions asked it."""
-    method = mastery.METHOD
     history: dict[str, list[Try]] = {}
     standings: dict[str, IdeaStanding] = {}
     for answer, exam in await evidence_of(db, student_id):
@@ -35,10 +34,14 @@ async def read_board(
 
     cards = await list_mistakes(db, student_id, subject=subject, lesson=lesson, state="active")
     still_open = Counter(card.idea for card in cards.mistakes if card.grade == grade)
+    registered = await registered_among(db, standings)
+    used = None
     for idea, standing in standings.items():
+        method = method_for(subject, idea_is_registered=idea in registered)
+        used = used or method
         standing.category = categorise(history[idea], method)
         standing.open_mistakes = still_open[idea]
 
     return ReadinessBoard(
-        method=method.name if method is not None else None, subject=subject, grade=grade, ideas=list(standings.values())
+        method=used.name if used is not None else None, subject=subject, grade=grade, ideas=list(standings.values())
     )
