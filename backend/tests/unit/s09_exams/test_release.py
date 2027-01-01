@@ -12,6 +12,7 @@ from src.modules.s09_exams.schemas import PaperQuestion
 from tests.integration.exams.helpers import SVG, release
 
 LESSON = {"book_id": "MT11_SE1", "first_page": 6}
+PLACE = {"book_id": "MT11_SE1", "page": 8}
 
 
 def changed(**question: Any) -> dict[str, Any]:
@@ -42,6 +43,8 @@ def test_a_good_one():
         release(kind="lesson", lesson=LESSON, lessons=[LESSON]),
         release(lessons=[LESSON, LESSON]),
         changed(lesson=LESSON),
+        changed(place=PLACE | {"boxes": [[0.1, 0.5, 0.9, 0.4]]}),
+        changed(place=PLACE | {"boxes": [[0.1, 0.2, 90, 0.4]]}),
         release(kind="simulation"),
         release(duration_minutes=0),
         release(grade=10),

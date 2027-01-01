@@ -92,15 +92,14 @@ def _is_a_region(box: tuple[float, float, float, float]) -> tuple[float, float, 
 
 
 Share = Annotated[float, Field(ge=0, le=1)]
+Region = Annotated[tuple[Share, Share, Share, Share], AfterValidator(_is_a_region)]
 
 
 class PlaceOfQuestion(_Part):
     book_id: Annotated[str, Field(min_length=1, max_length=40)]
     page: Annotated[int, Field(ge=1)]
     """The PDF sheet, as the library names a page."""
-    boxes: Annotated[
-        list[Annotated[tuple[Share, Share, Share, Share], AfterValidator(_is_a_region)]], Field(max_length=10)
-    ] = []
+    boxes: Annotated[list[Region], Field(max_length=10)] = []
     """Where on it: left, top, right and bottom as shares of the page, as a page record has them."""
 
 
