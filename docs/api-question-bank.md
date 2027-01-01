@@ -45,11 +45,11 @@ Only `confirmed` may be used, and each use is allowed on its own:
 
 ```
 cd backend
-uv run python -m src.modules.s07_quality.load_questions --generated DIR --checked DIR --page-records DIR --report FILE
+uv run python -m src.modules.s07_quality.load_questions --generated DIR --checked DIR --scripture-digests DIR --report FILE
 ```
 
 - `--generated`: the folder with `generated.json` and `figures/`. `--checked`: the folder with `compare.json` and `summary.json`; left out, every new question waits as `generated`. `--name`: left out, the folder's name.
-- `--page-records`: page records, of every book there is. Passages their reader marked `[QURAN]`, `[HADITH]` or `[ATHAR]` are compared with every sentence of a question, three words in a row, whatever the diacritics. The report says how many passages there were. With 0, only the marks of the Quran's script and the checker's own finding protect the set.
+- `--scripture-digests`: one-way digests of the verses and hadiths the books quote (`docs/scripture-digests.md`). Every sentence of a question is compared with them, three words in a row, and with the whole Quran, four in a row, whatever the diacritics. One or two words of a verse on the very page a question cites hold it until the checker clears it. Without the digests no hadith is recognised, and the report says 0 digests. `--page-records` also compares with records that still hold marked wording.
 - `--stock exam` puts the set in the stock for exams.
 - The book must be in the library first, and every page a question cites.
 
