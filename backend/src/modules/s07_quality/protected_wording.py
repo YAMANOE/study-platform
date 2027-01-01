@@ -8,6 +8,8 @@ still holds marked wording can be compared with as well: its words are turned in
 import json
 import re
 from collections.abc import Iterable, Iterator, Sequence
+from enum import IntEnum
+from itertools import permutations
 from pathlib import Path
 
 from ..s10_assistant.arabic import letters, stem
@@ -31,6 +33,19 @@ WINDOW_FILES = ("hadith_layer_windows4.bin",)
 """From the PDF's own text layer, which loses letters. Three words of it match ordinary prose, so four are asked for."""
 PAGE_FILE = "page_words.bin"
 """What is printed on each page, a word and two in a row, each with its page before it."""
+PIECES = 3
+"""So many different pieces of what one page prints are the passage itself, cut up."""
+
+
+class Overlap(IntEnum):
+    """What a question shares with the verses and hadiths printed on a page."""
+
+    NONE = 0
+    WORDS = 1
+    """One or two pieces of one or two words. Everyday words do that too, so a checker who looked may say it is no quotation."""
+    PASSAGE = 2
+    """More than chance explains. Nobody's file clears it."""
+
 
 _NOT_LETTERS = re.compile(r"[^\u0621-\u064a\s]")
 _LETTERS = str.maketrans({**dict.fromkeys("اأإآءٱـ"), "ى": "ي", "ئ": "ي", "ؤ": "و", "ة": "ه"})
@@ -56,11 +71,25 @@ def _windows(text: str) -> Iterator[tuple[str, ...]]:
     return _in_a_row([word for word in map(letters, ARABIC_WORD.findall(text)) if word], WINDOW)
 
 
+def _stems(text: str) -> tuple[str, ...]:
+    return tuple(stem(word) for word in map(letters, ARABIC_WORD.findall(text)) if word)
+
+
 def page_digests(place: str, text: str, count: int) -> Iterator[bytes]:
     """Each ``count`` words of the text in a row, tied to one page (``BOOK/p010``). Prefixes and suffixes do not count."""
-    words = [stem(word) for word in map(letters, ARABIC_WORD.findall(text)) if word]
+    return (digest((place, *row)) for row in _in_a_row(list(_stems(text)), count))
 
-    return (digest((place, *row)) for row in _in_a_row(words, count))
+
+def _parts(texts: Iterable[str]) -> list[str]:
+    """The fields of a question, and what stands in quotation marks inside them."""
+    return [part for text in texts for part in (text, *("".join(quoted) for quoted in QUOTED.findall(text))) if part]
+
+
+def _joined(texts: Iterable[str]) -> Iterator[str]:
+    """The end of each part with the start of each other: where a passage cut in two would meet again."""
+    words = {tuple(ARABIC_WORD.findall(part)) for part in _parts(texts)}
+
+    return (" ".join((*one[1 - WINDOW :], *other[: WINDOW - 1])) for one, other in permutations(words, 2))
 
 
 def _passages(element: dict[str, str | None]) -> list[str]:
@@ -121,18 +150,35 @@ class ProtectedWording:
             or bool(verse_spans(text))
         )
 
-    def in_any(self, texts: Iterable[str]) -> bool:
-        return any(map(self._holds, texts))
+    def in_any(self, texts: Sequence[str]) -> bool:
+        """Whether a run of words is a verse's or a hadith's, in one field or from the end of one to the start of another."""
+        return any(map(self._holds, texts)) or any(map(self._holds, _joined(texts)))
 
-    def may_quote_page(self, texts: Sequence[str], places: Iterable[str]) -> bool:
-        """Whether two words in a row, or one word alone in quotation marks or as an option, stand in a verse or a hadith
-        printed on these pages. Ordinary words do too, so a reader who looked may say that it is none."""
-        alone = [one for text in texts for one in (text, *("".join(quoted) for quoted in QUOTED.findall(text)))]
-        alone = [one for one in alone if len(ARABIC_WORD.findall(one)) == 1]
+    def overlap(self, texts: Sequence[str], places: Iterable[str]) -> Overlap:
+        """What the fields of a question, taken together, repeat of the verses and hadiths printed on these pages."""
+        parts = {words for part in _parts(texts) if (words := _stems(part))}
 
-        return any(
-            not self._on_page.isdisjoint(page_digests(place, text, count))
-            for place in places
-            for count, kept in ((2, texts), (1, alone))
-            for text in kept
-        )
+        return max((self._overlap_with(parts, place) for place in places), default=Overlap.NONE)
+
+    def _overlap_with(self, parts: set[tuple[str, ...]], place: str) -> Overlap:
+        def printed(*words: str) -> bool:
+            return digest((place, *words)) in self._on_page
+
+        pieces: set[tuple[str, ...]] = {words for words in parts if len(words) == 1 and printed(*words)}
+        """One word counts when it is the whole option or stands in quotation marks; in a sentence, two in a row do."""
+        for words in parts:
+            start = 0
+            for at in range(1, len(words) + 1):
+                if at == len(words) or not printed(*words[at - 1 : at + 1]):
+                    if at - start > 1:
+                        pieces.add(words[start:at])
+                    start = at
+        pieces -= {(word,) for piece in pieces if len(piece) > 1 for word in piece}
+        if (
+            len(pieces) >= PIECES
+            or any(len(piece) >= RUN for piece in pieces)
+            or any(printed(one[-1], other[0]) for one, other in permutations(pieces, 2))
+        ):
+            return Overlap.PASSAGE
+
+        return Overlap.WORDS if pieces else Overlap.NONE

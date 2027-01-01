@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from src.modules.s07_quality.protected_wording import PAGE_FILE, RUN_FILES, WINDOW_FILES, ProtectedWording, page_digests
+from src.modules.s07_quality.protected_wording import (
+    PAGE_FILE,
+    RUN_FILES,
+    WINDOW_FILES,
+    Overlap,
+    ProtectedWording,
+    page_digests,
+)
 from src.modules.s10_assistant import scripture
 
 INVENTED = "قَلَمٌ أَزْرَقُ وَدَفْتَرٌ كَبِيرٌ"
@@ -54,21 +61,43 @@ def test_the_whole_quran_is_compared_with_even_without_files(monkeypatch: pytest
     assert not ProtectedWording().in_any(["فوقه سلم معدني طويل"])
 
 
+LONG = "قلم أزرق ودفتر كبير فوق رف خشبي قديم قرب نافذة عالية"
+
+
 @pytest.mark.parametrize(
-    ("text", "found"),
+    ("texts", "expected"),
     [
-        ("صار كالدفترِ الكبيرِ عنده", True),
-        ("ما معنى «دفترٌ» هنا؟", True),
-        ("دفتر", True),
-        ("اشترى دفترًا أحمر", False),
-        ("", False),
+        (["اشترى دفترًا أحمر"], Overlap.NONE),
+        ([""], Overlap.NONE),
+        (["رأى الدفترَ الكبيرَ عنده"], Overlap.WORDS),
+        (["ما معنى «دفترٌ» هنا؟"], Overlap.WORDS),
+        (["سؤال", "دفتر", "دفترٌ"], Overlap.WORDS),
+        (["عنده قلم أزرق", "نافذة عالية"], Overlap.WORDS),
+        # Three words in a row, known from the page alone.
+        (["له دفتر كبير فوق"], Overlap.PASSAGE),
+        # Two pieces that meet again, in either order, and with one word each.
+        (["اختر: قلم أزرق", "دفتر كبير"], Overlap.PASSAGE),
+        (["دفتر كبير", "أكمل: قلم أزرق"], Overlap.PASSAGE),
+        (["«خشبي»", "«قديم»"], Overlap.PASSAGE),
+        # Three pieces that do not touch.
+        (["قلم أزرق", "فوق رف", "نافذة عالية"], Overlap.PASSAGE),
+        (["كلام فيه قلم أزرق ثم حبر ثم فوق رف ثم باب ثم نافذة عالية"], Overlap.PASSAGE),
     ],
 )
-def test_one_or_two_words_count_on_the_page_that_prints_them(tmp_path: Path, text: str, found: bool):
-    wording = ProtectedWording(digests=write_digests(tmp_path, on_page=INVENTED))
+def test_the_fields_of_a_question_are_taken_together(tmp_path: Path, texts: list[str], expected: Overlap):
+    wording = ProtectedWording(digests=write_digests(tmp_path, on_page=LONG))
 
-    assert wording.may_quote_page([text], ["TEST_SE1/p009", "TEST_SE1/p010"]) is found
-    assert not wording.may_quote_page([text], ["TEST_SE1/p011"])
+    assert wording.overlap(texts, ["TEST_SE1/p009", "TEST_SE1/p010"]) is expected
+    assert wording.overlap(texts, ["TEST_SE1/p011"]) is Overlap.NONE
+
+
+def test_a_run_cut_between_two_fields_is_found(tmp_path: Path):
+    wording = ProtectedWording(digests=write_digests(tmp_path, runs="قلم زرق دفتر", windows="باب خشبي قديم جدا"))
+
+    assert wording.in_any(["دفتر جميل", "عنده قلم أزرق"])
+    assert wording.in_any(["له باب خشبي", "سؤال", "قديم جدا"])
+    assert wording.in_any(["وصفه بأنه «باب خشبي» من بيت", "قديم جدا"])
+    assert not wording.in_any(["له باب خشبي", "جدا قديم"])
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,8 @@
 ``summary.json``. Both are outside the repository, and stay there. Without ``--checked`` every new question waits.
 A question that quotes a verse or a hadith is held, and its words are not stored. The whole Quran is always compared with.
 ``--scripture-digests`` holds the digests of what the books quote, hadiths above all (``docs/scripture-digests.md``);
-``--page-records`` holds page records that still have marked wording in them.
+a set of Arabic or of Islamic education is refused without them. ``--page-records`` holds page records that still have
+marked wording in them.
 
 A record that breaks a rule is refused alone, with the reason. The rest goes in one transaction. The operation id is a
 digest of what the run decided, so the same files loaded again change nothing. A question that says something new gets
@@ -38,7 +39,7 @@ from ..s06_content_prep import question_bank
 from ..s06_content_prep.question_content import QUESTION_ID_PATTERN, RUN_NAME_MAX_LENGTH, Candidate, ProtectedPlace
 from .exceptions import QuestionLoadError
 from .models import QuestionLoad, QuestionRelease
-from .protected_wording import ProtectedWording
+from .protected_wording import Overlap, ProtectedWording
 from .question_files import CheckedSet, GeneratedRecord, GeneratedSet, problem_in, read_checked, read_generated
 from .question_gate import judged_with, record_decision, replace_reveals
 from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, Why, decide
@@ -47,6 +48,8 @@ from .schemas import CheckEvidence, LoadReport, NotAsChecked, ReasonRead, Refuse
 NAMESPACE = uuid.UUID("5c0f5d0e-6d0b-5f0e-9d52-6f7a1c8a2b10")
 SPECIALIST_SUBJECTS = {"التربية الإسلامية"}
 """Subjects whose checker has to say that a student may see a question without a specialist (D258)."""
+SCRIPTURE_SUBJECTS = SPECIALIST_SUBJECTS | {"اللغة العربية"}
+"""Subjects whose books print verses and hadiths: their questions are not loaded without the digests."""
 
 
 class RefusedError(Exception):
@@ -176,10 +179,13 @@ class _Sieve:
         verdict = None if self._checked is None else self._checked.verdicts.get(record.id)
         texts = record.texts()
         cleared = verdict is not None and verdict.wording_cleared and not self._is_stale(record)
+        near = {*sheets, *range(lesson.first_page, lesson.last_page + 1)}
+        overlap = self._wording.overlap(texts, [f"{record.book}/p{sheet:03d}" for sheet in near])
         wording = (
             self._wording.in_any(texts)
             or bool(verdict and verdict.wording_found)
-            or (not cleared and self._wording.may_quote_page(texts, [f"{record.book}/p{sheet:03d}" for sheet in sheets]))
+            or overlap is Overlap.PASSAGE
+            or (overlap is Overlap.WORDS and not cleared)
         )
         try:
             record.generator_reasons()
@@ -317,6 +323,9 @@ async def load(
         # One load at a time: two would each find a question missing.
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("s07_quality.load_questions"))))
         titles = {book.id: book.title for book in (await list_books(db)).books}
+        unprotected = sorted(one for one in book_ids & set(titles) if titles[one] in SCRIPTURE_SUBJECTS)
+        if scripture_digests is None and unprotected:
+            raise QuestionLoadError(f"{', '.join(unprotected)} prints verses and hadiths: --scripture-digests is needed")
         books = {book_id: await _read_book(db, book_id, titles[book_id]) for book_id in sorted(book_ids & set(titles))}
         report = await _load(db, given, verdicts, books, wording, name, stock)
         await db.commit()

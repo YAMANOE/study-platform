@@ -223,18 +223,33 @@ async def test_nothing_is_loaded_when_the_digests_are_missing(sets: Sets, db_ses
         await sets.load(db_session, [question(1)], scripture_digests=tmp_path)
 
 
-@pytest.mark.parametrize(
-    ("said", "state"),
-    [({}, State.HELD), ({"text_contains_verse_or_hadith_wording": False}, State.CONFIRMED)],
-)
-async def test_two_words_of_the_cited_page_wait_for_a_checker_who_clears_them(
-    sets: Sets, db_session: AsyncSession, tmp_path: Path, said: dict[str, Any], state: State
-):
+def write_digests(directory: Path, on_page: str = "") -> Path:
     for name in (*RUN_FILES, *WINDOW_FILES):
-        (tmp_path / name).write_bytes(b"")
-    (tmp_path / PAGE_FILE).write_bytes(b"".join(page_digests(f"{BOOK}/p010", PASSAGE, 2)))
-    quoting = question(1, text="ما معنى كلمات مصنوعة هنا؟")
-    await sets.load(db_session, [quoting], [{**verdict("GM-001"), **said}], scripture_digests=tmp_path)
+        (directory / name).write_bytes(b"")
+    on_it = [one for count in (1, 2) for one in page_digests(f"{BOOK}/p010", on_page, count)]
+    (directory / PAGE_FILE).write_bytes(b"".join(on_it))
+    return directory
+
+
+CLEARED = {"text_contains_verse_or_hadith_wording": False}
+
+
+@pytest.mark.parametrize(
+    ("text", "hint", "said", "state"),
+    [
+        ("ما معنى كلمات مصنوعة هنا؟", "تلميح", {}, State.HELD),
+        ("ما معنى كلمات مصنوعة هنا؟", "تلميح", CLEARED, State.CONFIRMED),
+        # The same passage in a row, or cut between two fields: the checker's file does not release it.
+        ("ما معنى كلمات مصنوعة لا أصل هنا؟", "تلميح", CLEARED, State.HELD),
+        ("ما معنى كلمات مصنوعة هنا؟", "لا أصل", CLEARED, State.HELD),
+    ],
+)
+async def test_a_checker_clears_two_words_of_the_lesson_and_no_passage(
+    sets: Sets, db_session: AsyncSession, tmp_path: Path, text: str, hint: str, said: dict[str, Any], state: State
+):
+    digests = write_digests(tmp_path, "كلمات مصنوعة لا أصل لها")
+    quoting = question(1, text=text, hints=[hint, "تلميح ثانٍ"], book_page="9")
+    await sets.load(db_session, [quoting], [{**verdict("GM-001"), **said}], scripture_digests=digests)
 
     assert (await reasons_of(db_session, "GM-001"))[0] == state
 
@@ -266,13 +281,27 @@ async def test_the_pointer_to_the_picture_is_kept(sets: Sets, db_session: AsyncS
     assert (place.page, place.element, place.boxes) == (11, f"{BOOK}/p011/p1", [(0.1, 0.2, 0.3, 0.4)])
 
 
-async def test_a_religious_subject_needs_the_checkers_word_on_a_specialist(sets: Sets, shelf: Shelf, db_session: AsyncSession):
+async def test_a_religious_subject_needs_the_checkers_word_on_a_specialist(
+    sets: Sets, shelf: Shelf, db_session: AsyncSession, tmp_path: Path
+):
     await fill_library(shelf, db_session, title="التربية الإسلامية")
     cleared = verdict("GM-002", student_without_specialist="الآن")
-    await sets.load(db_session, [question(1), question(2)], [verdict("GM-001"), cleared])
+    await sets.load(
+        db_session, [question(1), question(2)], [verdict("GM-001"), cleared], scripture_digests=write_digests(tmp_path)
+    )
 
     assert await reasons_of(db_session, "GM-001") == (State.HELD, {Reason.SPECIALIST})
     assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
+
+
+@pytest.mark.parametrize("title", ["التربية الإسلامية", "اللغة العربية"])
+async def test_a_subject_whose_books_quote_scripture_needs_the_digests(
+    sets: Sets, shelf: Shelf, db_session: AsyncSession, title: str
+):
+    await fill_library(shelf, db_session, title=title)
+
+    with pytest.raises(QuestionLoadError, match="--scripture-digests is needed"):
+        await sets.load(db_session, [question(1)])
 
 
 # --- what is refused ----------------------------------------------------------------------------------------------
