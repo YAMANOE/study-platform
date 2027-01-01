@@ -67,6 +67,21 @@ After a crash, `scripts/exam_fault.py open --from TIME --reason ... --by ...` **
 Nothing is sent. The code of `docs/api-auth.md` (sign-up, step 2) is in the API's log, on the line that starts with `DEVELOPMENT ONLY`, and in the table `s01_identity.development_message`.
 A real provider is one class in `src/modules/s01_identity/contact/senders.py`. The worker and the scheduler delete, every hour, the sign-ups nobody finished.
 
+## The daily figures
+
+The worker and the scheduler count them every 15 minutes into `s16_admin.daily_figure`: today as far as it went, and each day that is over once.
+`src/modules/s16_admin/figures/definitions.py` says what each one counts, and raises its version when that changes. A page reads the rows of
+one `figure`, one `scope` (`all`, `grade=11`, `grade=12`) and one `definition_version` in the order of days; that is the primary key. Show no
+percentage for a base of zero, and hide a row with few `students`.
+
+Only real students are counted. `scripts/demo_students.py` marks its own two, and `python scripts/mark_account.py USERNAME real|demo|test` marks any other.
+
+They come from `s08_practice.student_activity`: that a student opened a page, moved in an explanation, saved work on a sheet or answered a
+question, once a day for each page, with no words and no result, and only while a consent is in force. `activity.record` is its one writer.
+`s08_practice.student_lesson` keeps the day a lesson was started and completed after those rows are deleted. Completed means: every prepared page
+was opened and one question was answered or worked on a sheet. **That rule is a proposal (`LESSON_RULE` 1).** So are the 90 days of `ACTIVITY_RETENTION_DAYS`, and
+nothing is deleted until `ACTIVITY_PURGE_ENABLED` is switched on. A lesson that takes longer than those days can then not be completed.
+
 ## Test
 
 ```
