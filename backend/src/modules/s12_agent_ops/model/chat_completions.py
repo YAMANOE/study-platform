@@ -18,6 +18,7 @@ ENDS = {"stop": "complete", "length": "too_long", "content_filter": "refused"}
 class ChatCompletionsModel:
     adapter = "chat_completions"
     thinking_tokens = 0
+    reads_sheets = False
 
     def __init__(
         self,

@@ -57,6 +57,7 @@ BY_STATUS = {
 class AnthropicModel:
     adapter = "anthropic"
     thinking_tokens = THINKING_TOKENS
+    reads_sheets = False
 
     def __init__(
         self,

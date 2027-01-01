@@ -426,6 +426,11 @@ class ExplanationRead(BaseModel):
     duration_ms: int | None = None
     question: str | None = None
     has_voice: bool = False
+    video_url: str | None = None
+    """The recorded explanation (D254, D269). Null while none is made: the steps are then played in its place. ``start_ms``
+    of a step is a time in the recording, and ``duration_ms`` its length."""
+    captions_url: str | None = None
+    """WebVTT of what is said in ``video_url``, where there is one."""
     questions: list[ExplanationQuestion] = []
     steps: list[ExplanationStep] = []
     result: str | None = None

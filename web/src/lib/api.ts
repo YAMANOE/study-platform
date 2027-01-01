@@ -323,6 +323,10 @@ export type Explanation = {
   }[]
   steps: ExplanationStep[] | null
   result: string | null
+  /** The recorded explanation. Left out or null, its steps are played instead. */
+  video_url?: string | null
+  /** WebVTT of what is said in it. */
+  captions_url?: string | null
 }
 
 export type ExplanationPosition = {
@@ -340,16 +344,47 @@ export type SheetStart = {
   step_index: number
 }
 
+/** One line of ink, as points and never as a picture. */
+export type SheetStroke = {
+  /** «eraser» is only on sheets from before the board: there it was a stroke. */
+  tool: "pen" | "eraser"
+  /** In columns of writing (docs/api-practice.md, section 3). `p` is pressure. */
+  points: { x: number; y: number; p: number }[]
+  /** The name and not the tone, which follows light and dark. */
+  color?: "blue" | "green" | "violet" | "rose"
+  width?: "thin" | "bold"
+  /** Set aside by the student: not part of the solution (D112). */
+  draft?: boolean
+}
+
 /** The student's own work only: the board's lines are rebuilt from it. */
 export type SheetWork = {
   started_from: SheetStart | null
-  strokes: {
-    tool: "pen" | "eraser"
-    points: { x: number; y: number; p: number }[]
-  }[]
+  strokes: SheetStroke[]
   typed: string[]
 }
 export type StoredSheet = SheetWork & { activity_id: string; revision: number }
+
+export type Verdict =
+  "right" | "first_wrong" | "follows_wrong" | "unfinished" | "unreadable"
+
+/** What came of «صحّح حلّي». */
+export type Correction = {
+  activity_id: string
+  revision: number
+  /** Made up by the stand-in of development, which read nothing. */
+  sample: boolean
+  complete: boolean
+  lines: {
+    number: number
+    /** Left, top, right, bottom, in the units of the strokes. Null if typed. */
+    box: [number, number, number, number] | null
+    typed: number | null
+    verdict: Verdict
+    reason: string | null
+    model_step: number | null
+  }[]
+}
 
 /** The answer when another sheet took the place of the one there was. */
 export type ReplacedSheet = {
@@ -898,6 +933,18 @@ export function putExplanationPosition(body: string, operationId: string) {
 export function putSheet(body: string, operationId: string) {
   const path = "/practice/sheet"
   return write<{ revision: number }>("PUT", path, body, operationId)
+}
+
+/** Corrects the saved sheet of this revision. It changes nothing. */
+export function correctSheet(
+  id: string,
+  revision: number,
+  signal?: AbortSignal,
+) {
+  const body = JSON.stringify({ activity_id: id, revision })
+  const path = "/practice/sheet/correction"
+  const operationId = crypto.randomUUID()
+  return write<Correction>("POST", path, body, operationId, { signal })
 }
 
 /** Archives the sheet of an activity and leaves a clean one (D180). */

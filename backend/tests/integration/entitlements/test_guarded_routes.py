@@ -164,6 +164,19 @@ async def test_the_refusal_names_the_feature_of_each_route(student: Student):
     assert {FEATURES[key].plan for key in named.values()} == {Plan.BASIC}
 
 
+async def test_correcting_a_sheet_needs_plus(student: Student, db_session: AsyncSession):
+    """D105, D251: the one guarded route of the sheet that Basic does not open, nor the trial lesson that comes with it."""
+    asked = {"activity_id": activity(OTHER), "revision": 1}
+    correct = f"{PRACTICE}/sheet/correction"
+    assert said(await student.post(correct, {**asked, "activity_id": activity(TRIAL)})) == (403, "consent_required")
+
+    await consented(db_session, id_of(student))
+    await hold(db_session, id_of(student), Plan.BASIC)
+    refused = await student.post(correct, asked)
+    assert said(refused) == (403, "feature_not_in_plan")
+    assert refused.json()["feature"] == "mathlab.review_steps"
+
+
 async def end_plan(db: AsyncSession, student: Student, *, days_ago: float) -> None:
     await db.execute(
         update(Entitlement)

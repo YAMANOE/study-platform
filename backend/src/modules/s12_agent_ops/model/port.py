@@ -54,6 +54,8 @@ class Model(Protocol):
     output_usd_per_million: float
     thinking_tokens: int
     """What it may write before the answer and is paid for, beside the prompt's ``max_output_tokens``."""
+    reads_sheets: bool
+    """Whether it can be given a student's handwriting. No real adapter can: ``Turn`` carries words and no picture."""
 
     def answer(self, prompt: Prompt) -> AsyncIterator[Piece]:
         """The answer piece by piece.

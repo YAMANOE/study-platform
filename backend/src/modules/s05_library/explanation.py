@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .constants import (
@@ -23,8 +24,8 @@ from .constants import (
     UNSETTLED,
 )
 from .exceptions import ActivityNotFoundError
-from .models import BookPage
-from .schemas import ExplanationQuestion, ExplanationRead, ExplanationStep
+from .models import BookPage, QuestionSolution
+from .schemas import ExplanationQuestion, ExplanationRead, ExplanationStep, Solution, SolutionStep
 
 ACTIVITY_TYPES = {"example", "question"}
 CONTINUES = "continues_on_next_page"
@@ -176,6 +177,39 @@ async def read_explanation(db: AsyncSession, activity_id: str) -> ExplanationRea
         questions=questions,
         steps=timed,
         result=results[-1] if results else None,
+    )
+
+
+@dataclass(frozen=True)
+class WorkedOut:
+    """A question in words, with the solution it is corrected against: the book's own steps, or the one loaded for it."""
+
+    question: str
+    steps: list[SolutionStep]
+    result: str | None
+
+
+async def read_worked_out(db: AsyncSession, activity_id: str) -> WorkedOut:
+    """
+    Raises:
+        ActivityNotFoundError: No loaded page has such an example or question.
+    """
+    printed = await read_explanation(db, activity_id)
+    if printed.steps:
+        question = _join([printed.question or "", *(one.text for one in printed.questions)])
+        steps = [SolutionStep(index=one.index, text=one.text, reason=one.reason or None) for one in printed.steps if one.text]
+        return WorkedOut(question, steps, printed.result)
+
+    book = _Book(db, activity_id.split("/")[0])
+    parts, _ = await book.back_to_start(await _find_activity(book, activity_id))
+    above, _ = await _statement_above(book, parts[0])
+    stored = await db.scalar(select(QuestionSolution.content).where(QuestionSolution.activity_id == parts[0].element["id"]))
+    solution = Solution.model_validate(stored) if stored is not None else None
+
+    return WorkedOut(
+        _join([*above, *(part.element["text"] for part in parts)]),
+        (solution.steps or solution.platform_explanation or []) if solution else [],
+        solution.result if solution else None,
     )
 
 

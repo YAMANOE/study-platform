@@ -163,6 +163,21 @@ async function handle(request) {
   )
   if (sheets) return sheetReplaced(student, sheets, request, raw, csrfOk)
 
+  // No model that reads sheets is set up, as on the platform today. A test
+  // that wants a result answers in its place.
+  if (request.url === "/api/v1/practice/sheet/correction") {
+    if (!csrfOk) return [403, { detail: "CSRF token validation failed" }]
+    const { activity_id, revision } = JSON.parse(raw)
+    const key = `practice/sheet ${explanation(activity_id)?.activity_id}`
+    const sheet = student.practice?.get(key)
+    if (!sheet) return [404, { code: "no_sheet" }]
+    if (sheet.revision !== revision) return [409, { code: "sheet_changed" }]
+    return [
+      503,
+      { code: "correction_unavailable", message: "التصحيح غير جاهز بعد." },
+    ]
+  }
+
   const practice = request.url.match(
     /^\/api\/v1\/(library\/explanation|practice\/explanation-position|practice\/sheet)(?:\?activity=(.+))?$/,
   )
@@ -766,6 +781,7 @@ function guard(student, { method, url }, raw) {
               : ["mathlab.sheet", { ...own, kept: true }],
           "practice/sheet/new": ["mathlab.sheet", own],
           "practice/sheet/archived": ["mathlab.draft", own],
+          "practice/sheet/correction": ["mathlab.review_steps", own],
           "practice/sheet/restore": [
             "mathlab.draft",
             { trial: isTrialActivity(archived?.activity) },

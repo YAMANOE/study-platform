@@ -149,13 +149,10 @@ export function CutOut({
   id,
   name,
   reading,
-  hidden,
 }: {
   id: string
   name: string
   reading: Reading
-  /** Without a connection nothing of the book is shown (D122). */
-  hidden?: boolean
 }) {
   const [cuts, setCuts] = useState<Cut[] | "failed">()
   useEffect(() => {
@@ -192,10 +189,10 @@ export function CutOut({
         shown.some(({ box, figure }) => !figure && box[2] - box[0] > LONG) ||
         undefined
       }
-      className={cn("ex-clip", hidden && "ex-clip-hidden")}
+      className="ex-clip"
     >
       <p className="sr-only">{`من الكتاب، ${spoken(name)}: ${spoken(text)}`}</p>
-      {failed && !hidden && (
+      {failed && (
         <RichText text={text} fallback={spoken(text)} className="ex-typed" />
       )}
       {shown.map(({ page, box, right, figure, letter }, index) => {
@@ -232,16 +229,14 @@ export function CutOut({
           cut
         )
       })}
-      {!hidden &&
-        shown.some(({ box, figure }) => !figure && box[2] - box[0] > LONG) && (
-          <p className="app-t14 app-soft ex-sideways">
-            السؤال أعرض من الشاشة. اسحبه لتشوف باقيه.
-          </p>
-        )}
-      {!hidden &&
-        tables.map((placed) => (
-          <PrintedTable key={placed.element.id} placed={placed} />
-        ))}
+      {shown.some(({ box, figure }) => !figure && box[2] - box[0] > LONG) && (
+        <p className="app-t14 app-soft ex-sideways">
+          السؤال أعرض من الشاشة. اسحبه لتشوف باقيه.
+        </p>
+      )}
+      {tables.map((placed) => (
+        <PrintedTable key={placed.element.id} placed={placed} />
+      ))}
     </section>
   )
 }

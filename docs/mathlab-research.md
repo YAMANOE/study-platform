@@ -60,6 +60,20 @@ Out: **tldraw** by licence. Production needs a [commercial licence with no publi
 
 No open model found here is clearly free for a closed commercial product. General vision models were not looked at.
 
+## The free board (D268): numbers
+
+Our own canvas again, now one board instead of lines. A pen stroke of 1,500 points, four points a frame, with 300 strokes already on the board; frame time in ms. Headless Chromium drawing in software, on a 2-core machine that another job was loading, so read these as a worst case and measure again on a quiet one.
+
+| | middle | 95% | longest | frames over 34 ms |
+|---|---|---|---|---|
+| Any size, full speed | 16.7 | 16.8 | 16.8 | 0 |
+| Desktop 1280, CPU 4 times slower | 16.7 | 16.8 | 50 | 2 |
+| Tablet 1024, CPU 4 times slower | 16.7 | 33.3 | 66.7 | 2 |
+| Phone 390, CPU 4 times slower | 16.7 | 33.3 | 83.3 | 1 |
+| Tablet, one stroke of 6,000 points, 4 times slower | 33.4 | 66.7 | 166.6 | not counted |
+
+Lifting the pen costs 90 to 280 ms at 4 times slower: the stroke is then drawn once more in its final shape and kept. The page is not laid out again while the pen moves (`tests/mathlab.spec.ts` checks it).
+
 ## Not tested
 
 A real stylus and its delay, a real palm, iOS Safari, Android Chrome on a phone, Firefox, a screen reader, students. Pen, touch and pressure above are browser-generated events. Accessibility was checked only for our own tools (names, 44px, keyboard) and the typed fields; the toolbars of Excalidraw and tldraw were looked at, not audited. Drawing by hand has no keyboard equivalent; the typed line is the way in without a pointer.

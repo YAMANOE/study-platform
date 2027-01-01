@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 
-import { begun, expectPlayer, leave, positionOf } from "./explain"
+import { begun, expectPlayer, fromMenu, leave, positionOf } from "./explain"
 import { smallTargets } from "./keys"
 import { soloFaults } from "./solo"
 import { call, makeAccount, subscribe } from "./student"
@@ -437,7 +437,7 @@ test("«اختبر نفسك»: the blue key brings the next question, and a try 
 
   await page.locator('[data-pair$="p001/pr1.a"] [data-open=sheet]').click()
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
-  await screen(page).getByRole("button", { name: "إدخال رياضي" }).click()
+  await fromMenu(page, "إدخال رياضي")
   await expect(screen(page).locator("math-field")).toBeFocused()
   await page.keyboard.type("5")
   await expect(screen(page).locator("math-field")).toHaveJSProperty(
@@ -445,9 +445,7 @@ test("«اختبر نفسك»: the blue key brings the next question, and a try 
     "5",
   )
   await page.keyboard.press("Enter")
-  await expect(screen(page).locator("[data-save-note]")).toHaveText(
-    "كتابتك محفوظة",
-  )
+  await expect(screen(page).locator("[data-save-note]")).toHaveText("محفوظ")
   await leave(page)
   await expect(screen(page)).toHaveCount(0)
   await expect(lead(page)).toContainText(/جرّبت 1 من \d+/)
@@ -531,14 +529,20 @@ test("«اختبر نفسك»: from the explanation to MathLab, back to the same
     path: `.screenshots/subjects-test-video-${test.info().project.name}.png`,
   })
 
-  await press(page, "بدي أكمّل لحالي")
+  await screen(page)
+    .getByRole("button", { name: /^كمّل الحل بنفسي/ })
+    .click()
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
   await expect(screen(page).locator("[data-ink]")).toBeVisible()
+  // The hint opened on the page is open here too, one press away.
+  await fromMenu(page, "تلميح")
   await expect(screen(page).locator("[data-hint]")).toHaveCount(1)
+  // And the assistant has no key in «اختبر نفسك».
+  await expect(screen(page).locator("[data-assistant]")).toHaveCount(0)
   await page.screenshot({
     path: `.screenshots/subjects-test-sheet-${test.info().project.name}.png`,
   })
-  await press(page, "كمّل فيديو الشرح")
+  await press(page, "ارجع إلى الشرح")
   await expect(screen(page)).toHaveAttribute("data-full-screen", "video")
   await expectPlayer(page, "playing")
   // Never from the beginning again, nor from further on.
@@ -570,7 +574,7 @@ test("«اختبر نفسك»: the phone's back button closes the full screen, w
 
   // The explanation took the place of the sheet: one step back closes both.
   await key(page, "sheet").click()
-  await press(page, "فيديو الشرح")
+  await fromMenu(page, "فيديو الشرح")
   await expect(page).toHaveURL(/video=pr1\.q1/)
   await expectPlayer(page, "playing")
   await page.goBack()

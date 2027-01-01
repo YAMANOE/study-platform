@@ -143,7 +143,7 @@ S04: `EntitlementActivated`, `EntitlementRevoked` (the entitlement's id), `Usage
 
 ## 7. The guarded endpoints
 
-Wired. All the keys are in Basic, so any plan opens all of these.
+Wired. All the keys but one are in Basic, so any plan opens all of these; correcting a sheet is in Plus.
 
 | Endpoint | Feature key | When a plan ends |
 |---|---|---|
@@ -153,6 +153,7 @@ Wired. All the keys are in Basic, so any plan opens all of these.
 | `PUT /practice/sheet` | `mathlab.sheet` | a sheet saved before: always saved. A first save: for one day |
 | `POST /practice/sheet/new` | `mathlab.sheet` | locked |
 | `POST /practice/sheet/restore` | `mathlab.draft` | locked |
+| `POST /practice/sheet/correction` | `mathlab.review_steps` (Plus) | locked |
 | `POST /practice/hints/open` | `practice.hints` | locked |
 | `POST /practice/solutions/opened` | `mathlab.approved_answer` | locked |
 | `PUT /practice/book-place` | `book.saved_place` | locked |

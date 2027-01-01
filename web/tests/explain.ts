@@ -3,7 +3,18 @@ import { expect, type Page } from "@playwright/test"
 /** The explanation and MathLab over the page of the book. */
 export const screen = (page: Page) => page.locator("dialog[data-full-screen]")
 /** The way out at the top, which is there on every face. */
-export const leave = (page: Page) => screen(page).locator(".ex-out").click()
+export const leave = (page: Page) =>
+  screen(page).locator(".ex-out:visible").click()
+
+/** What stands in the menu of the board: «إدخال رياضي», «فيديو الشرح», «تلميح». */
+export async function fromMenu(page: Page, name: string) {
+  const menu = screen(page).getByRole("button", { name: "المزيد", exact: true })
+  await menu.click()
+  await screen(page)
+    .locator("[data-menu=more]")
+    .getByRole("button", { name, exact: true })
+    .click()
+}
 
 const player = (page: Page) => screen(page).locator("[data-player]")
 export const expectPlayer = (page: Page, state: string, timeout = 15_000) =>

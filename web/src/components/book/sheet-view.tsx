@@ -1,35 +1,60 @@
 import { useQuery } from "@tanstack/react-query"
 import type * as React from "react"
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { flushSync } from "react-dom"
 
-import { Failed, type FromVideo, Loading } from "@/components/book/full-screen"
+import {
+  Failed,
+  type FromVideo,
+  type Head,
+  Loading,
+} from "@/components/book/full-screen"
 import { Hints } from "@/components/book/hints"
 import { PrintedRegion } from "@/components/book/page-image"
+import { PrintedTable } from "@/components/book/printed-table"
 import { CutOut } from "@/components/explain/cut-out"
-import { Tool } from "@/components/explain/tool"
 import { LockNote } from "@/components/locked"
 import { SolutionSheet, type SolutionSheetProps } from "@/components/mathlab"
 import { StudyNote } from "@/components/study-device"
-import type { ArchivedSheet } from "@/lib/api"
-import type { Reading } from "@/lib/library"
+import { ApiError, type ArchivedSheet, correctSheet, getHints } from "@/lib/api"
+import { booksQuery, type Reading } from "@/lib/library"
 import { stopOf, studyStop } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
 import {
+  askForSolutions,
   linesAt,
   openSheet,
   questionOf,
+  revealed,
   type SheetKeeper,
   type writtenSteps,
 } from "@/lib/practice"
 import { dayAndTime } from "@/lib/utils"
 import { apiErrorMessage, refusedSheet } from "@/lib/validation"
+// By their files: the tests put a double in the place of the board alone.
+import { SheetName } from "../mathlab/name"
+import { canTypeset } from "../mathlab/question"
+
+/** The name over an empty place, while the sheet is on its way or did not come. */
+export function SheetFrame({
+  head,
+  children,
+}: {
+  head: Head
+  children: React.ReactNode
+}) {
+  return (
+    <div className="ml-page">
+      <header className="ml-top">
+        <SheetName {...head} />
+      </header>
+      {children}
+    </div>
+  )
+}
+
+/** Books whose questions may hold a verse or a hadith: shown as printed (D258). */
+const AS_PRINTED = /الإسلامية|العربية/
 
 /** MathLab on the whole screen, with the student's own saved work in it. */
 export function SheetView({
@@ -38,9 +63,10 @@ export function SheetView({
   name,
   reading,
   from,
-  place,
-  swap,
-  onClose,
+  head,
+  watermark,
+  assistant,
+  onVideo,
 }: {
   /** Where the activity starts: its sheet is kept under it. */
   id: string
@@ -49,11 +75,11 @@ export function SheetView({
   name: string
   reading: Reading
   from?: FromVideo
-  /** «صفحة 105». */
-  place: string
-  /** The way to the explanation. `started`: the sheet goes on from it. */
-  swap: (started: boolean) => React.ReactNode
-  onClose: () => void
+  head: Head
+  watermark?: React.ReactNode
+  assistant: boolean
+  /** The way to the explanation, and back to where he stopped it. */
+  onVideo: () => void
 }) {
   const { data, error, refetch } = useQuery({
     queryKey: ["sheet", id],
@@ -67,47 +93,105 @@ export function SheetView({
     staleTime: Number.POSITIVE_INFINITY,
     structuralSharing: false,
   })
+  const { data: books } = useQuery(booksQuery)
+  const example = reading.isExample(pageId)
+  const { data: prepared } = useQuery({
+    queryKey: ["hints", pageId],
+    queryFn: () => getHints(pageId),
+    enabled: !example,
+  })
   if (error)
     return (
-      <Failed
-        title="لم تُفتح الورقة"
-        locked="هذه الورقة مقفلة"
-        error={error}
-        onRetry={() => refetch()}
-      />
+      <SheetFrame head={head}>
+        <Failed
+          title="لم تُفتح الورقة"
+          locked="هذه الورقة مقفلة"
+          error={error}
+          onRetry={() => refetch()}
+        />
+      </SheetFrame>
     )
-  if (!data) return <Loading />
-  const question = from
-    ? questionOf(from.explanation)
-    : reading.questionText(pageId)
+  if (!data)
+    return (
+      <SheetFrame head={head}>
+        <Loading />
+      </SheetFrame>
+    )
   const placed = reading.get(pageId)
-  const example = reading.isExample(pageId)
   const printed = example && reading.hasSteps(pageId)
-  const compare = printed
-    ? {
-        name: "قارن بحل الكتاب",
-        where: `حل المثال مطبوع في ${place}.`,
-        onPress: onClose,
-      }
-    : placed?.element.solution
-      ? {
-          name: "قارن بحلّ المنصة",
-          where: `حلّ المنصة تحت السؤال في ${place}.`,
-          onPress: onClose,
-        }
-      : undefined
+  const solution = placed?.element.solution ?? undefined
+  const question =
+    (from && questionOf(from.explanation)) || reading.questionText(pageId)
+
+  // Set in type where that can be trusted, and cut from its page where not:
+  // another subject's sacred text, a reading nobody settled, drawn choices.
+  const title = books?.find((one) => one.id === reading.page.book_id)?.title
+  const doubtful = [
+    ...reading.statement(pageId),
+    ...reading.questions(pageId),
+  ].some(({ element }) => element.unresolved)
+  const drawnChoices = reading
+    .childrenOf(pageId, "option")
+    .some(({ element }) => reading.shownWith(element.id).length > 0)
+  const cut =
+    AS_PRINTED.test(title ?? "") ||
+    doubtful ||
+    drawnChoices ||
+    !canTypeset(question)
+  const drawn = [...reading.tables(pageId), ...reading.figures(pageId)]
+
   return (
     <OpenedSheet
       {...data}
       id={id}
-      picture={<CutOut id={pageId} name={name} reading={reading} />}
-      compare={compare}
-      swap={swap}
-      question={question || reading.questionText(pageId)}
+      head={head}
+      watermark={watermark}
+      assistant={assistant}
+      onVideo={onVideo}
+      picture={
+        cut ? <CutOut id={pageId} name={name} reading={reading} /> : undefined
+      }
+      drawings={
+        !cut && drawn.length > 0 ? (
+          <div className="ml-drawings">
+            {drawn.map((one) =>
+              one.element.type === "table" ? (
+                <PrintedTable key={one.element.id} placed={one} />
+              ) : (
+                <PrintedRegion
+                  key={one.element.id}
+                  page={one.page}
+                  box={one.element.bbox}
+                />
+              ),
+            )}
+          </div>
+        ) : undefined
+      }
+      compare={
+        printed
+          ? { name: "قارن بحل الكتاب", onPress: head.onClose }
+          : solution && {
+              name:
+                solution.source === "teacher_guide"
+                  ? "قارن بجواب دليل المعلّم"
+                  : "قارن بحلّ المنصة",
+              solution,
+              // As under the question: the server is told, and may refuse.
+              ask: async () => {
+                const exam = await askForSolutions([pageId])
+                if (!exam) revealed.add([pageId])
+                return exam?.message
+              },
+            }
+      }
+      question={question}
       from={from}
       hints={
+        // No key that would lead to nothing. What did not come says so itself.
         placed &&
-        !example && (
+        !example &&
+        prepared?.prepared !== 0 && (
           <Hints
             id={pageId}
             original={
@@ -124,25 +208,28 @@ function OpenedSheet({
   keeper,
   clean,
   id,
-  question,
   from,
-  hints,
-  picture,
-  compare,
-  swap,
+  head,
+  onVideo,
+  ...shown
 }: {
   keeper: SheetKeeper
   /** The student asked for a clean sheet, and this is it. */
   clean: boolean
   id: string
-  question: string
   from?: FromVideo
-  /** Here too, because this is where the student is trying (D93). */
-  hints: React.ReactNode
-  picture: React.ReactNode
-  compare?: SolutionSheetProps["compare"]
-  swap: (started: boolean) => React.ReactNode
-}) {
+  head: Head
+  onVideo: () => void
+} & Pick<
+  SolutionSheetProps,
+  | "question"
+  | "picture"
+  | "drawings"
+  | "hints"
+  | "compare"
+  | "watermark"
+  | "assistant"
+>) {
   const { outbox } = keeper
   const state = useSyncExternalStore(outbox.watch, () => outbox.state)
   // Another sheet takes this one's place on the screen.
@@ -264,7 +351,7 @@ function OpenedSheet({
             {!refusal.tooMuch && again}
           </div>
         ) : (
-          fresh && <p>ورقة جديدة. حلّك السابق محفوظ.</p>
+          fresh && <p className="ml-fresh">ورقة جديدة. حلّك السابق محفوظ.</p>
         )}
       </div>
       {!!asked.error && !stopOf(asked.error) && (
@@ -275,98 +362,45 @@ function OpenedSheet({
     </>
   )
 
+  const steps = (from?.explanation ?? keeper.explanation)?.steps
+  if (asked.leaving)
+    return (
+      <SheetFrame head={head}>
+        <Loading />
+      </SheetFrame>
+    )
   return (
-    <>
-      {keeper.previous.length > 0 && !asked.leaving && !keeper.conflict && (
-        <PreviousSheets
-          key={`old ${turn}`}
-          sheets={keeper.previous}
-          onOpen={(id) => replace(() => keeper.backTo(id))}
-        />
-      )}
-      {asked.leaving ? (
-        <>
-          {picture}
-          <section className="ex-board">
-            <p role="status" className="ex-gone">
-              جارٍ التحميل…
-            </p>
-          </section>
-        </>
-      ) : (
-        <SolutionSheet
-          key={turn}
-          activityId={id}
-          question={question}
-          prefill={prefill}
-          draft={draft}
-          onChange={({ strokes, typed }) =>
-            keeper.save({ started_from: start, strokes, typed })
-          }
-          // Too much on the sheet: it must stay open for something to go.
-          saveState={refusal?.tooMuch && state === "failed" ? "idle" : state}
-          picture={picture}
-          notes={notes}
-          hints={hints}
-          compare={compare}
-        />
-      )}
-      {swap(!!start)}
-    </>
-  )
-}
-
-/** «ورقتك السابقة»: every sheet put away, the last one first (D180). */
-function PreviousSheets({
-  sheets,
-  onOpen,
-}: {
-  sheets: ArchivedSheet[]
-  onOpen: (id: string) => void
-}) {
-  const [listed, setListed] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const names = sheetNames(sheets)
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape puts the list away.
-    <div
-      className="ex-old"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || !listed) return
-        event.preventDefault()
-        event.stopPropagation()
-        setListed(false)
-        button.current?.focus()
+    <SolutionSheet
+      key={turn}
+      {...shown}
+      activityId={id}
+      kind={head.kind}
+      place={head.place}
+      backName={head.backName}
+      onClose={head.onClose}
+      prefill={prefill}
+      stopped={
+        start && steps?.length
+          ? { step: start.step_index, of: steps.length }
+          : undefined
+      }
+      onVideo={onVideo}
+      draft={draft}
+      onChange={({ strokes, typed }) =>
+        keeper.save({ started_from: start, strokes, typed })
+      }
+      // Too much on the sheet: it must stay open for something to go.
+      saveState={refusal?.tooMuch && state === "failed" ? "idle" : state}
+      notes={notes}
+      previous={keeper.conflict ? [] : sheetNames(keeper.previous)}
+      onPrevious={(id) => replace(() => keeper.backTo(id))}
+      onCorrect={async (signal) => {
+        // What is corrected is what the server has, so it has all of it first.
+        await outbox.settled()
+        if (keeper.pending) throw outbox.error ?? new ApiError(0)
+        return correctSheet(id, keeper.revision, signal)
       }}
-    >
-      <Tool
-        ref={button}
-        sign="sheets"
-        name="ورقتك السابقة"
-        aria-expanded={listed}
-        onClick={() => setListed(!listed)}
-      />
-      {listed && (
-        <div className="ex-old-list">
-          <p className="app-t14 app-soft">
-            اختر ورقة لتفتحها. الورقة المفتوحة الآن تبقى محفوظة مع أوراقك.
-          </p>
-          <ul aria-label="أوراقك السابقة">
-            {sheets.map(({ id }, index) => (
-              <li key={id}>
-                <button
-                  type="button"
-                  onClick={() => onOpen(id)}
-                  className="app-menu-line"
-                >
-                  ورقة {names[index]}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
+    />
   )
 }
 
@@ -377,9 +411,8 @@ function sheetNames(sheets: ArchivedSheet[]) {
     const same = sheets
       .filter((_, other) => times[other] === time)
       .sort((a, b) => Date.parse(a.saved_at) - Date.parse(b.saved_at))
-    return same.length > 1
-      ? `${time} (${same.indexOf(sheets[index]) + 1})`
-      : time
+    const nth = same.length > 1 ? ` (${same.indexOf(sheets[index]) + 1})` : ""
+    return { id: sheets[index].id, name: `${time}${nth}` }
   })
 }
 

@@ -15,7 +15,7 @@ import {
   MAX_POINTS,
   scrollerOf,
   span,
-} from "./ink"
+} from "./paper"
 
 /** Height of one canvas. A long sheet is many, and only the near ones exist. */
 const TILE = 800
@@ -36,7 +36,8 @@ type Live = SheetStroke & {
 const scale = () => Math.min(window.devicePixelRatio || 1, 2)
 
 /**
- * The squared paper. A finger, a pen or a mouse writes; two fingers scroll.
+ * The ruled paper of an exam's draft (components/exam/draft.tsx). MathLab had it
+ * too, before it became a free board (surface.ts). The squared paper. A finger, a pen or a mouse writes; two fingers scroll.
  * Once a pen has touched it, fingers only scroll, so a resting hand is no ink.
  */
 export function InkSurface({

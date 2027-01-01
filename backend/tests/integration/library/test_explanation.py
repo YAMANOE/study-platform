@@ -133,6 +133,13 @@ async def test_the_clock_has_no_gaps(student: AsyncClient):
     assert body["steps"][-1]["end_ms"] == body["duration_ms"]
 
 
+async def test_no_explanation_is_recorded_yet(student: AsyncClient):
+    """The player takes both addresses (D269), and plays the steps in place of a recording while they are null."""
+    body = (await ask(student, "p010/ex1")).json()
+
+    assert (body["video_url"], body["captions_url"]) == (None, None)
+
+
 @pytest.mark.parametrize("key", ["p010/ex1.q2", "p011/ex1.q2"])
 async def test_one_question_over_two_pages(student: AsyncClient, key: str):
     body = (await ask(student, key)).json()
@@ -166,6 +173,8 @@ async def test_an_unsolved_question_is_not_prepared(student: AsyncClient):
         "duration_ms": None,
         "question": None,
         "has_voice": False,
+        "video_url": None,
+        "captions_url": None,
         "questions": [],
         "steps": [],
         "result": None,

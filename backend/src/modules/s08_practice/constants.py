@@ -21,10 +21,10 @@ SHEET_MAX_POINTS = 30_000
 SHEET_MAX_LINES = 200
 SHEET_MAX_LINE_LENGTH = 1_000
 
-# Shares of the sheet's width. The room around 0 to 1 is for a pen that strays off the edge, and for a long sheet:
-# refusing one point would refuse the whole save.
-POINT_X_RANGE = (-1.0, 2.0)
-POINT_Y_RANGE = (-1.0, 100.0)
+# Shares of the width of a column of writing. The board has no edges (D268), so there is room on every side of 0 to 1:
+# refusing one point would refuse the whole save. Sheets from before the board stay between 0 and 1 across.
+POINT_X_RANGE = (-20.0, 20.0)
+POINT_Y_RANGE = (-20.0, 100.0)
 
 MAX_POSITION_MS = 24 * 60 * 60 * 1000
 MAX_STEP_INDEX = 10_000

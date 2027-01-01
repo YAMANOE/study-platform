@@ -10,12 +10,13 @@ import { lockOf } from "@/lib/plan"
 import { useOperationId } from "@/lib/use-operation-id"
 import { apiErrorMessage } from "@/lib/validation"
 
-const TITLES = ["التلميح", "التلميح الثاني والأخير"]
+const TITLES = ["التلميح الأول", "التلميح الثاني"]
 
 /**
- * Two at most (D96), each one only when asked for (D93). The text itself comes
- * from the server at that moment, which records that it was opened, so a hint
- * opened before is still open. Nothing shows where none are prepared.
+ * On the card of MathLab. Two at most (D96), each one only when asked for (D93):
+ * «تلميح» asked for the first. The text itself comes from the server at that
+ * moment, which records that it was opened, so a hint opened before is still
+ * open.
  */
 export function Hints({
   id,
@@ -37,12 +38,20 @@ export function Hints({
   const opening = useMutation({
     mutationFn: (level: number) =>
       openHint(id, level, operationId({ id, level })),
+    // A list asked for before this one would come after it, without the hint.
+    onMutate: () => queryClient.cancelQueries({ queryKey }),
     onSuccess: (list) => {
       asked.current = true
       queryClient.setQueryData(queryKey, list)
     },
   })
   const shown = data?.opened.length ?? 0
+  const wanted = useRef(true)
+  useEffect(() => {
+    if (!data || !wanted.current) return
+    wanted.current = false
+    if (data.prepared > 0 && data.opened.length === 0) opening.mutate(1)
+  }, [data, opening.mutate])
   // The button that was pressed may be gone: the hint takes the focus.
   // biome-ignore lint/correctness/useExhaustiveDependencies: when another hint is shown.
   useEffect(() => {
@@ -64,7 +73,8 @@ export function Hints({
         </button>
       </div>
     )
-  if (!data || data.prepared === 0) return null
+  if (!data) return <p role="status">جارٍ التحميل…</p>
+  if (data.prepared === 0) return <p>لا يوجد تلميح لهذا السؤال بعد.</p>
 
   return (
     <div data-hints className="ex-hints">
@@ -81,6 +91,9 @@ export function Hints({
         </div>
       ))}
       {lock && <LockNote lock={lock} />}
+      {shown === data.prepared && (
+        <p className="app-t14 app-soft">هذا آخر تلميح لهذا السؤال.</p>
+      )}
       {!lock && shown < data.prepared && (
         <button
           type="button"
