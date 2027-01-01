@@ -14,7 +14,6 @@ export const ICONS = {
   phone: "M7.500 3h9v18h-9zM11 18h2",
   card: "M3.500 6h17v12.500h-17zM3.500 10.500h17",
   out: "M14 5H5v14h9M10 12h11M17 8l4 4-4 4",
-  chat: "M4 5h16v11H11l-4.500 4V16H4z",
   rise: "M12 19V5M6 11l6-6 6 6",
   fall: "M12 5v14M6 13l6 6 6-6",
   maths: "M4 20V4M4 20h16M6.500 16.500c3 0 3.500-9 6.500-9s2.500 5 6 5",

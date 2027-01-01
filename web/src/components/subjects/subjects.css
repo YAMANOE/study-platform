@@ -270,7 +270,7 @@
   }
 
   /* ---- «اختبر نفسك»: the assistant stays out of it (D128) ---- */
-  .app-root:has(.sj-test) > .fr-ask {
+  .app-root:has(.sj-test) [data-assistant] {
     display: none;
   }
   .sj-how {

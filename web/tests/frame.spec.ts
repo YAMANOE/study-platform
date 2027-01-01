@@ -206,6 +206,91 @@ test.describe("the panel", () => {
   })
 })
 
+test("the assistant has one key: in the corner, and in the bar of a phone", async ({
+  page,
+}) => {
+  const phone = (page.viewportSize()?.width ?? 0) <= 860
+  await enter(page)
+  for (const path of ["/", "/today", "/subjects", "/progress", "/devices"]) {
+    await page.goto(path)
+    const key = page.getByRole("button", { name: /مساعدك/ })
+    await expect(key).toHaveCount(1)
+    await expect(key.locator("[data-mark]")).toBeVisible()
+    await expect(key).toHaveAccessibleName(phone ? "مساعدك" : "اسأل مساعدك")
+    const box = await key.boundingBox()
+    if (!box) throw new Error("no key")
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    if (!phone) expect(box).toMatchObject({ x: 16, width: 56, height: 56 })
+    // On a phone it is one of the bar's, and lies over nothing.
+    expect(await key.evaluate((one) => !!one.closest(".fr-bar"))).toBe(phone)
+  }
+  await page.getByRole("button", { name: /مساعدك/ }).click()
+  await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
+})
+
+test("its mark lives while it is seen, and rests otherwise", async ({
+  page,
+}) => {
+  await enter(page)
+  /** How many times it was drawn in half a second. */
+  const drawn = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          const part = document.querySelector("[data-mark] path")
+          if (!part) throw new Error("no mark")
+          let times = 0
+          const seen = new MutationObserver(() => times++)
+          seen.observe(part, { attributes: true, attributeFilter: ["d"] })
+          setTimeout(() => {
+            seen.disconnect()
+            done(times)
+          }, 500)
+        }),
+    )
+  await expect.poll(drawn).toBeGreaterThan(2)
+  expect(await drawn()).toBeLessThanOrEqual(12)
+
+  // Under whatever lies over the page.
+  await page.getByRole("button", { name: "الإعدادات" }).click()
+  await expect(page.getByRole("dialog", { name: "الإعدادات" })).toBeVisible()
+  await expect.poll(drawn).toBe(0)
+  await page.keyboard.press("Escape")
+  await expect.poll(drawn).toBeGreaterThan(2)
+
+  // In a tab that is not the one in front.
+  const hide = (hidden: boolean) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => value,
+      })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, hidden)
+  await hide(true)
+  expect(await drawn()).toBe(0)
+  await hide(false)
+  await expect.poll(drawn).toBeGreaterThan(2)
+
+  // Out of sight.
+  const move = (by: string) =>
+    page.evaluate((value) => {
+      const mark = document.querySelector<SVGElement>("[data-mark]")
+      if (mark) mark.style.translate = value
+    }, by)
+  await move("0 2000px")
+  await expect.poll(drawn).toBe(0)
+  await move("none")
+  await expect.poll(drawn).toBeGreaterThan(2)
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect.poll(drawn).toBe(0)
+  await expect(page.locator("[data-mark] path").first()).toHaveAttribute(
+    "d",
+    /^M-50 39\.4C/,
+  )
+})
+
 test("the settings: what they hold, by keyboard, and out again", async ({
   page,
 }) => {

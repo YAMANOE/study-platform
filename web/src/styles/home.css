@@ -1153,7 +1153,7 @@
   }
   @media (max-width: 860px) {
     .hm-in {
-      padding-bottom: calc(148px + env(safe-area-inset-bottom));
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
     }
     .hm-cards {
       grid-template-columns: minmax(0, 1fr);

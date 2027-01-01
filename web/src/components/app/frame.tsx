@@ -2,6 +2,7 @@ import { Link, type LinkProps } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
 import { type ICONS, Icon } from "@/components/app/icon"
+import { AssistantMark } from "@/components/app/mark"
 import { Settings } from "@/components/app/settings"
 import { useSmall } from "@/components/app/small"
 import { Waves } from "@/components/app/waves"
@@ -25,7 +26,8 @@ const PLACES: {
 /**
  * The frame of a signed-in screen (board J99, styles/frame.css): the four
  * places in a panel at the side, or in a bar at the foot of a phone, with the
- * settings, and the round key of the assistant.
+ * settings, and the one key of the assistant: round at the corner of a wide
+ * screen, and one of the items of the bar on a phone.
  */
 export function AppFrame({
   me,
@@ -109,10 +111,11 @@ export function AppFrame({
           </button>
           <nav aria-label="التنقّل" className="fr-bar">
             {places}
+            {assistant && <Assistant inBar />}
           </nav>
         </>
       )}
-      {assistant && <Assistant />}
+      {assistant && !small && <Assistant />}
       {settings && <Settings me={me} onClose={() => setSettings(false)} />}
     </div>
   )
@@ -133,11 +136,12 @@ function Panel({
 }) {
   const dark = useDark()
   return (
-    <nav aria-label="التنقّل" className="fr-side">
+    <nav id="panel" aria-label="التنقّل" className="fr-side">
       <Waves />
       {/* On the seam between the panel and the page. It points where it goes. */}
       <button
         type="button"
+        aria-controls="panel"
         aria-expanded={open}
         aria-label={open ? "صغّر القائمة" : "كبّر القائمة"}
         title={open ? "صغّر القائمة" : "كبّر القائمة"}
@@ -245,9 +249,9 @@ const TOLD_MS = 3200
 
 /**
  * The assistant is not built yet (S10), so its key says so and asks nothing.
- * Its mark and its window wait for the owner: this is a plain key.
+ * Its window waits for the owner.
  */
-function Assistant() {
+function Assistant({ inBar = false }: { inBar?: boolean }) {
   const [told, setTold] = useState(false)
   useEffect(() => {
     if (!told) return
@@ -259,12 +263,13 @@ function Assistant() {
       <button
         type="button"
         data-assistant
-        aria-label="اسأل مساعدك"
-        title="اسأل مساعدك"
+        aria-label={inBar ? undefined : "اسأل مساعدك"}
+        title={inBar ? undefined : "اسأل مساعدك"}
         onClick={() => setTold(true)}
-        className="fr-ask"
+        className={inBar ? "fr-place" : "fr-ask"}
       >
-        <Icon name="chat" size={24} />
+        <AssistantMark size={inBar ? 28 : 56} />
+        {inBar && <span className="fr-name">مساعدك</span>}
       </button>
       <p role="status" className="app-tell">
         {told && "مساعدك غير جاهز بعد."}

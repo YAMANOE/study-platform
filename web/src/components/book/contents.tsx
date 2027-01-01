@@ -373,7 +373,7 @@ function Line({
 }) {
   const { kind, page, first_page } = line
   const card = useRef<HTMLDivElement>(null)
-  // The card is brought up from under the assistant's bar.
+  // The card is brought up from under the assistant's key, or the bar it stands in.
   useLayoutEffect(() => {
     if (!open) return
     const bar = document

@@ -457,7 +457,7 @@ test("the assistant's key, and the way out of the account", async ({
   page,
 }) => {
   await openBook(page)
-  await page.getByRole("button", { name: "اسأل مساعدك" }).click()
+  await page.getByRole("button", { name: /مساعدك$/ }).click()
   await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
   // A page of the book on a phone has no key of the settings over it.
   if (small(page)) await page.goto("/subjects")

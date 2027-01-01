@@ -311,7 +311,9 @@
     z-index: 5;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    /* Four places, and the assistant where it may be. */
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     height: calc(64px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
     background: linear-gradient(180deg, var(--panel-a), var(--panel-b));
@@ -329,6 +331,10 @@
         box-sizing: content-box;
         padding: 3px 14px;
         border-radius: 13px;
+      }
+      /* The mark is as high as an icon in its box. */
+      & > [data-mark] {
+        margin-block: -1px;
       }
       &[aria-current] {
         color: #ffffff;
@@ -376,30 +382,32 @@
     }
   }
 
-  /* ---- the assistant: a plain key. Its mark and its window are not decided ---- */
+  /* ---- the assistant on a wide screen. Its mark is components/app/mark.tsx ---- */
   .fr-ask {
     position: fixed;
     z-index: 4;
     bottom: calc(24px + env(safe-area-inset-bottom));
     left: 16px;
-    display: grid;
-    place-items: center;
     width: 56px;
     height: 56px;
     border-radius: 28px;
-    background: var(--key-main);
-    box-shadow: var(--sh-high);
-    color: var(--key-main-text);
-    transition: background-color 120ms;
+    box-shadow: 0 6px 20px rgb(7 43 94 / 0.28);
+    transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
     &:hover {
-      background: var(--key-main-hover);
+      transform: scale(1.06);
     }
     &:active {
-      background: var(--key-main-press);
+      transform: scale(0.95);
     }
-    @media (max-width: 860px) {
-      bottom: calc(76px + env(safe-area-inset-bottom));
-      left: 12px;
+    .app-root &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 4px;
+    }
+    :root[data-theme="dark"] & {
+      box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
     }
   }
 
