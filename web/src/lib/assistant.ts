@@ -13,8 +13,13 @@ import { notice } from "@/lib/notices"
 
 /*
  * The one assistant of the app. Its window comes and goes, and what was said,
- * with an answer that is still on its way, stays here until the page is left.
+ * with an answer that is still on its way, stays here until the page is left
+ * or the student is another: lib/student.ts calls `meetStudent` and
+ * `forgetAssistant`, and whatever is kept here has to be in both.
  */
+
+/** Whose it is. What is kept on the device is kept under their id. */
+let student: string | undefined
 
 // --- the window -------------------------------------------------------------------
 
@@ -26,15 +31,16 @@ export type Window = {
 export const assistantWindow = notice<Window>()
 
 const keep = (key: string, value: string) => {
+  if (!student) return
   try {
-    localStorage.setItem(key, value)
+    localStorage.setItem(`${key}-${student}`, value)
   } catch {
     // It then holds until the page is closed.
   }
 }
 const kept = (key: string) => {
   try {
-    return localStorage.getItem(key)
+    return localStorage.getItem(`${key}-${student}`)
   } catch {
     return null
   }
@@ -43,7 +49,6 @@ const kept = (key: string) => {
 const HIDDEN = "assistant-hidden"
 /** Put away altogether. The settings bring it back. */
 export const assistantHidden = notice<boolean>()
-assistantHidden.set(kept(HIDDEN) === "yes")
 export function hideAssistant(hide: boolean) {
   assistantHidden.set(hide)
   keep(HIDDEN, hide ? "yes" : "no")
@@ -76,10 +81,12 @@ const SEES = "assistant-sees"
 const DEFAULT: Sees = { page: true, question: true, writing: false }
 /** What goes with a question. What was typed goes only when the student says so. */
 const switches = notice<Sees>()
-try {
-  switches.set({ ...DEFAULT, ...JSON.parse(kept(SEES) ?? "{}") })
-} catch {
-  // What was kept cannot be read, so it is as at first.
+function readSwitches(): Sees {
+  try {
+    return { ...DEFAULT, ...JSON.parse(kept(SEES) ?? "{}") }
+  } catch {
+    return DEFAULT
+  }
 }
 export const useSees = () => switches.use() ?? DEFAULT
 export function setSees(change: Partial<Sees>) {
@@ -110,7 +117,30 @@ export const useTalk = () => talk.use() ?? EMPTY
 
 /** Another conversation, or an empty one. An answer on its way is then let go. */
 export async function openTalk(id?: string) {
-  talk.set(id ? { id, messages: (await getTalk(id)).messages } : undefined)
+  const whose = student
+  const found = id ? { id, messages: (await getTalk(id)).messages } : undefined
+  if (student === whose) talk.set(found)
+}
+
+// --- whose it is ------------------------------------------------------------------
+
+/** The student is known: their own choices on this device. */
+export function meetStudent(id: string) {
+  if (student === id) return
+  forgetAssistant()
+  student = id
+  assistantHidden.set(kept(HIDDEN) === "yes")
+  switches.set(readSwitches())
+}
+
+/** Siblings share devices (D157): nothing of this student is left in the page. */
+export function forgetAssistant() {
+  student = undefined
+  closeAssistant()
+  talk.set(undefined)
+  standing.set(undefined)
+  assistantHidden.set(undefined)
+  switches.set(undefined)
 }
 
 const mine = (text: string): AssistantMessage => ({

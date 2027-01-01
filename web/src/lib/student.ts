@@ -7,8 +7,11 @@ import {
   getSessions,
   getStudyDevice,
 } from "@/lib/api"
+import { forgetAssistant, meetStudent } from "@/lib/assistant"
 import { displaced, studyStop } from "@/lib/notices"
+import { tell } from "@/lib/planner"
 import { forgetWork, resumeWork } from "@/lib/practice"
+import { forgetDraft } from "@/lib/signup"
 
 /** Whose work and pages this tab holds, also after they were signed out. */
 let owner: string | undefined
@@ -20,6 +23,7 @@ export const meQuery = queryOptions({
     if (!me) return me
     if (owner && owner !== me.id) forgetPages(client)
     owner = me.id
+    meetStudent(me.id)
     // The student is back: what waited for them can be saved now.
     if (displaced.get()) resumeWork()
     displaced.set(undefined)
@@ -57,12 +61,19 @@ export const newCodeQuery = queryOptions({
   gcTime: Number.POSITIVE_INFINITY,
 })
 
+/**
+ * Everything of a student that outlives a screen. A new store of the kind is
+ * emptied here, and tried in tests/two-siblings.spec.ts.
+ */
 function forgetPages(queryClient: QueryClient) {
   queryClient.removeQueries({
     predicate: ({ queryKey }) => queryKey[0] !== meQuery.queryKey[0],
   })
   studyStop.set(undefined)
   forgetWork()
+  forgetAssistant()
+  // «تراجع» of the plan would undo it in another's.
+  tell()
 }
 
 /**
@@ -78,5 +89,7 @@ export function forgetStudent(queryClient: QueryClient) {
   // Set and not cleared: the shell watches this one, and leaves when it is null.
   queryClient.setQueryData(meQuery.queryKey, null)
   queryClient.getMutationCache().clear()
+  // Of a sign-up that was begun here and left: a name, a phone and an email.
+  forgetDraft()
   forgetPages(queryClient)
 }

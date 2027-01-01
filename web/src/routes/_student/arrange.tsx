@@ -51,6 +51,8 @@ import { usePageTitle } from "@/lib/use-page-title"
  * give at the other. Nothing is saved before «اعتمد الخطة» (D144).
  */
 export const Route = createFileRoute("/_student/arrange")({
+  // It holds a student's own hours: nothing of it waits for whoever comes next (D157).
+  gcTime: 0,
   loader: ({ context: { queryClient } }) =>
     // `undefined` for one who may not: the page says why.
     queryClient.fetchQuery(setupQuery).catch((error: unknown) => {

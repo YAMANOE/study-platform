@@ -1864,16 +1864,21 @@ export async function* ask(
   })
   const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader()
   let waiting = ""
-  while (reader) {
-    const { done, value } = await reader.read().catch(() => {
-      throw new ApiError(0)
-    })
-    if (done) return
-    const blocks = (waiting + value).split("\n\n")
-    waiting = blocks.pop() ?? ""
-    for (const block of blocks) {
-      const [, event, data] = /^event: (\w+)\ndata: (.*)$/.exec(block) ?? []
-      if (event) yield { event, data: JSON.parse(data) } as Heard
+  try {
+    while (reader) {
+      const { done, value } = await reader.read().catch(() => {
+        throw new ApiError(0)
+      })
+      if (done) return
+      const blocks = (waiting + value).split("\n\n")
+      waiting = blocks.pop() ?? ""
+      for (const block of blocks) {
+        const [, event, data] = /^event: (\w+)\ndata: (.*)$/.exec(block) ?? []
+        if (event) yield { event, data: JSON.parse(data) } as Heard
+      }
     }
+  } finally {
+    // Whoever listened has left, and hears nothing more of it.
+    reader?.cancel().catch(() => {})
   }
 }
