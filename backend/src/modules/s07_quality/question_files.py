@@ -186,6 +186,8 @@ class Verdict:
     evidence: CheckEvidence
     wording_found: bool
     """It says that the question repeats words of a verse."""
+    wording_cleared: bool
+    """It says outright that the question repeats none."""
     specialist_asked: bool
     """Whether it says if a student may see the question without a specialist."""
 
@@ -313,6 +315,7 @@ def _verdict(entry: dict[str, Any]) -> Verdict:
             else without_book != "no",
         ),
         wording_found=entry.get("text_contains_verse_or_hadith_wording") is True or CHECKER_FOUND.search(notes) is not None,
+        wording_cleared=entry.get("text_contains_verse_or_hadith_wording") is False,
         specialist_asked=alone is not None,
     )
 

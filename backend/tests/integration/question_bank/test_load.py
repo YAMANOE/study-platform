@@ -17,6 +17,7 @@ from src.modules.s07_quality.exceptions import QuestionLoadError
 from src.modules.s07_quality.ledger import LEDGER
 from src.modules.s07_quality.load_questions import load, main
 from src.modules.s07_quality.models import QuestionCheck, QuestionRelease
+from src.modules.s07_quality.protected_wording import PAGE_FILE, RUN_FILES, WINDOW_FILES, page_digests
 from src.modules.s07_quality.question_rules import OptionsOnly, Reason, State, Stock, Use
 from src.modules.s07_quality.schemas import LoadReport
 from tests.integration.entitlements.helpers import events
@@ -215,6 +216,27 @@ async def test_the_words_of_a_verse_are_not_stored(
     rows = (await db_session.execute(text("SELECT t::text FROM s06_content_prep.generated_question_version t"))).scalars()
     assert "مصنوعة" not in "".join(rows)
     assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
+
+
+async def test_nothing_is_loaded_when_the_digests_are_missing(sets: Sets, db_session: AsyncSession, tmp_path: Path):
+    with pytest.raises(QuestionLoadError, match="protected wording"):
+        await sets.load(db_session, [question(1)], scripture_digests=tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("said", "state"),
+    [({}, State.HELD), ({"text_contains_verse_or_hadith_wording": False}, State.CONFIRMED)],
+)
+async def test_two_words_of_the_cited_page_wait_for_a_checker_who_clears_them(
+    sets: Sets, db_session: AsyncSession, tmp_path: Path, said: dict[str, Any], state: State
+):
+    for name in (*RUN_FILES, *WINDOW_FILES):
+        (tmp_path / name).write_bytes(b"")
+    (tmp_path / PAGE_FILE).write_bytes(b"".join(page_digests(f"{BOOK}/p010", PASSAGE, 2)))
+    quoting = question(1, text="ما معنى كلمات مصنوعة هنا؟")
+    await sets.load(db_session, [quoting], [{**verdict("GM-001"), **said}], scripture_digests=tmp_path)
+
+    assert (await reasons_of(db_session, "GM-001"))[0] == state
 
 
 async def test_words_the_checker_found_are_not_stored_either(sets: Sets, db_session: AsyncSession):

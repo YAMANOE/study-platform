@@ -1,0 +1,104 @@
+"""Every word here is made up. Nothing is a verse or a hadith."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from src.modules.s07_quality.protected_wording import PAGE_FILE, RUN_FILES, WINDOW_FILES, ProtectedWording, page_digests
+from src.modules.s10_assistant import scripture
+
+INVENTED = "قَلَمٌ أَزْرَقُ وَدَفْتَرٌ كَبِيرٌ"
+
+
+def write_digests(directory: Path, runs: str = "", windows: str = "", on_page: str = "") -> Path:
+    """The files as the tools outside the repository write them. The words are already without marks."""
+    for name in (*RUN_FILES, *WINDOW_FILES):
+        (directory / name).write_bytes(b"")
+    (directory / "hadith_runs3.bin").write_bytes(scripture.digest(runs.split()))
+    (directory / WINDOW_FILES[0]).write_bytes(scripture.digest(windows.split()))
+    page = [one for count in (1, 2) for one in page_digests("TEST_SE1/p010", on_page, count)]
+    (directory / PAGE_FILE).write_bytes(b"".join(page))
+    return directory
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("قال: قلم ازرق ودفتر", True),
+        ("وقلم أزرق دفتر كبير", True),
+        ("قلم أزرق وحقيبة", False),
+        ("دفتر كبير", False),
+        ("", False),
+        ("\ufd3fكلمة\ufd3e", True),
+    ],
+)
+def test_three_words_in_a_row_are_found_however_they_are_written(text: str, found: bool):
+    assert ProtectedWording([INVENTED]).in_any(["نص آخر", text]) is found
+
+
+def test_the_digests_find_what_no_file_says(tmp_path: Path):
+    # «قلم زرق دفتر»: the matching drops every alif and a joined «و».
+    wording = ProtectedWording(digests=write_digests(tmp_path, runs="قلم زرق دفتر", windows="باب خشبي قديم جدا"))
+
+    assert wording.digests == 2
+    assert wording.in_any(["اشترى قَلَمًا ثم قلمٌ أزرقُ ودفترٌ"])
+    assert wording.in_any(["له باب خشبيّ قديم جدًّا"])
+    assert not wording.in_any(["له باب خشبي قديم", "قلم أزرق"])
+
+
+def test_the_whole_quran_is_compared_with_even_without_files(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(scripture, "_digests", lambda: scripture.digest("سلم معدني طويل لامع".split()))
+
+    assert ProtectedWording().in_any(["فوقه سُلَّمٌ معدنيٌّ طويلٌ لامعٌ"])
+    assert not ProtectedWording().in_any(["فوقه سلم معدني طويل"])
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("صار كالدفترِ الكبيرِ عنده", True),
+        ("ما معنى «دفترٌ» هنا؟", True),
+        ("دفتر", True),
+        ("اشترى دفترًا أحمر", False),
+        ("", False),
+    ],
+)
+def test_one_or_two_words_count_on_the_page_that_prints_them(tmp_path: Path, text: str, found: bool):
+    wording = ProtectedWording(digests=write_digests(tmp_path, on_page=INVENTED))
+
+    assert wording.may_quote_page([text], ["TEST_SE1/p009", "TEST_SE1/p010"]) is found
+    assert not wording.may_quote_page([text], ["TEST_SE1/p011"])
+
+
+@pytest.mark.parametrize(
+    ("note", "text", "passages"),
+    [
+        ("[QURAN] من صورة الصفحة", INVENTED, 1),
+        ("[HADITH]", INVENTED, 1),
+        ("[ATHAR]", INVENTED, 1),
+        ("3 حديث: المصدر المطبوع", f"شرح طويل للدرس «{INVENTED}» وتعليق", 1),
+        ("قرآن: المرجع", f"شرح \ufd3f{INVENTED}\ufd3e", 1),
+        ("[CONTAINS] p1.v1", f"يضم «{INVENTED}»", 0),
+        ("[QURAN]", "[نص قرآني]", 0),
+        ("[HADITH]", "[كلمة من الحديث] [كلمة من الحديث]", 0),
+        (None, INVENTED, 0),
+    ],
+)
+def test_the_marks_of_a_page_record(tmp_path: Path, note: str | None, text: str, passages: int):
+    page = {"elements": [{"text": text, "unresolved": note}]}
+    (tmp_path / "TEST_SE1-p010.json").write_text(json.dumps(page, ensure_ascii=False))
+    wording = ProtectedWording.from_files(None, tmp_path)
+
+    assert wording.passages == passages
+    assert wording.in_any(["قلم أزرق ودفتر"]) is bool(passages)
+    assert not wording.in_any(["شرح طويل للدرس"])
+
+
+@pytest.mark.parametrize("damage", [lambda file: file.unlink(), lambda file: file.write_bytes(b"1234")])
+def test_a_missing_or_damaged_file_is_not_passed_over(tmp_path: Path, damage):
+    write_digests(tmp_path)
+    damage(tmp_path / "hadith_runs3.bin")
+
+    with pytest.raises((OSError, ValueError)):
+        ProtectedWording(digests=tmp_path)
