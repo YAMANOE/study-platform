@@ -758,7 +758,7 @@ async def test_a_repeated_finish_returns_the_same_student(client: AsyncClient, d
 
     assert (again.status_code, again.json()) == (201, first.json())
     assert again.headers["Idempotency-Replayed"] == "true"
-    assert said(await finish(client, token, operation, grade=11)) == (409, "operation_id_conflict")
+    assert said(await finish(client, token, operation, track="stem")) == (409, "operation_id_conflict")
     assert await count(db_session, Student) == 1
 
 
