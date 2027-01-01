@@ -1,11 +1,11 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 
-import { AppSheet, Lead } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
+import { Card, Page, PageTop } from "@/components/app/page"
 import { HelpClosed } from "@/components/exam/help-closed"
-import { Mark, NotReady, Plus, Title } from "@/components/plan/parts"
-import { placesIn, StartLead, StoppedLead } from "@/components/plan/stopped"
+import { NotReady, Plus } from "@/components/plan/parts"
+import { placesIn, StoppedTop } from "@/components/plan/stopped"
 import { ExamResults } from "@/components/progress/exam-results"
 import { ProgressRefused } from "@/components/progress/refused"
 import { Weeks } from "@/components/progress/weeks"
@@ -53,49 +53,52 @@ function ProgressPage() {
   usePageTitle("تقدّمي")
   const exams = subjects.reduce((sum, one) => sum + one.exams.length, 0)
   return (
-    <>
-      <Title>تقدّمي</Title>
-      <AppSheet className="pl-flow">
-        <section aria-label="التالي" className="app-panel">
-          {stopped ? (
-            <div>
-              <StoppedLead {...stopped} />
-            </div>
-          ) : subjects.length > 0 ? (
-            <div>
-              <StartLead />
-            </div>
+    <Page>
+      {stopped ? (
+        <StoppedTop {...stopped} title="تقدّمي" />
+      ) : subjects.length > 0 ? (
+        <PageTop
+          title="تقدّمي"
+          lead="اختر مادة"
+          facts={["افتح أي درس تريده.", "نحفظ مكانك عندما تتوقف."]}
+        >
+          <Link to="/subjects" className="app-key app-key-main">
+            افتح موادي
+          </Link>
+        </PageTop>
+      ) : (
+        <PageTop
+          title="تقدّمي"
+          lead="أول امتحان"
+          facts={["سجلّك يبدأ من هنا", "كل ما تجيب عنه فيه يظهر هنا."]}
+        >
+          <Link to="/subjects" className="app-key app-key-main">
+            اختر مادة وابدأ
+          </Link>
+        </PageTop>
+      )}
+      <nav aria-label="أقسام تقدّمي" className="pl-entries">
+        <Link to="/exams" className="app-act">
+          <Icon name="exam" size={20} />
+          <span>امتحاناتي</span>
+          {exams > 0 ? (
+            <span className="app-soft">{examsText(exams)}</span>
           ) : (
-            <div>
-              <Lead
-                state="سجلّك يبدأ من هنا"
-                title="أول امتحان"
-                about="كل ما تجيب عنه فيه يظهر هنا."
-                more="ادرس أولًا إذا أردت."
-              />
-              <Link to="/subjects" className="app-key app-key-main">
-                اختر مادة وابدأ
-              </Link>
-            </div>
+            <Icon name="next" />
           )}
-          <div className="app-part pl-close">
-            <Link to="/exams" className="app-act">
-              <Icon name="exam" />
-              امتحاناتي
-              {exams > 0 && (
-                <span className="app-soft">{examsText(exams)}</span>
-              )}
-            </Link>
-            <Notebook />
-            <NotReady icon="ready">جاهزيتي للامتحان</NotReady>
-          </div>
+        </Link>
+        <Notebook />
+        <NotReady icon="ready">جاهزيتي للامتحان</NotReady>
+      </nav>
+      {subjects.length > 0 ? (
+        <Has subjects={subjects} />
+      ) : (
+        <>
+          <Nothing />
           <ExamResults subjects={subjects} />
-        </section>
-        <div className="app-canvas">
-          {subjects.length > 0 ? <Has subjects={subjects} /> : <Nothing />}
-        </div>
-      </AppSheet>
-    </>
+        </>
+      )}
+    </Page>
   )
 }
 
@@ -110,11 +113,13 @@ function Notebook() {
       data-notebook={lockOf(error) ? "locked" : "open"}
       className="app-act"
     >
-      <Icon name="notebook" />
-      دفتر أخطائي
+      <Icon name="notebook" size={20} />
+      <span>دفتر أخطائي</span>
       {data ? (
-        data.active > 0 && (
+        data.active > 0 ? (
           <span className="app-soft">{mistakesText(data.active)}</span>
+        ) : (
+          <Icon name="next" />
         )
       ) : (
         <Plus />
@@ -151,10 +156,12 @@ function Has({ subjects }: { subjects: SubjectRecord[] }) {
   ]
   return (
     <>
-      <section aria-labelledby="subjects">
-        <h2 id="subjects" className="pl-t20">
-          موادك
-        </h2>
+      <Card aria-labelledby="subjects">
+        <h2 id="subjects">موادك</h2>
+        {/* «لوحتي» counts every first answer, and this page does not. */}
+        <p data-counts className="app-soft">
+          صح وخطأ من الامتحانات التي سلّمتها وحدها.
+        </p>
         <div aria-hidden="true" className="pl-row pl-row-head">
           <span>المادة</span>
           <span>إجابات صحيحة</span>
@@ -174,7 +181,7 @@ function Has({ subjects }: { subjects: SubjectRecord[] }) {
                 className="pl-row"
               >
                 <span className="pl-row-name">
-                  <Mark done="full" />
+                  <i aria-hidden="true" className="pl-dot" />
                   {title}
                 </span>
                 {record && answered(record) ? (
@@ -204,9 +211,14 @@ function Has({ subjects }: { subjects: SubjectRecord[] }) {
             </li>
           ))}
         </ul>
-      </section>
-      {subjects.some(({ ideas }) => ideas.length > 0) && (
-        <Weeks subjects={subjects} />
+      </Card>
+      {subjects.some(({ ideas }) => ideas.length > 0) ? (
+        <Weeks
+          subjects={subjects}
+          beside={<ExamResults subjects={subjects} />}
+        />
+      ) : (
+        <ExamResults subjects={subjects} />
       )}
     </>
   )
@@ -220,10 +232,8 @@ const FIRST = [
 
 function Nothing() {
   return (
-    <section data-nothing-yet aria-labelledby="first">
-      <h2 id="first" className="pl-t20">
-        ثلاثة أشياء تراها هنا لكل مادة
-      </h2>
+    <Card data-nothing-yet aria-labelledby="first">
+      <h2 id="first">ثلاثة أشياء تراها هنا لكل مادة</h2>
       <ul className="pl-first">
         {FIRST.map(([name, words]) => (
           <li key={name}>
@@ -235,6 +245,6 @@ function Nothing() {
       <p className="app-soft">
         كل واحد منها منفصل عن الآخر، ولا نجمعها في رقم.
       </p>
-    </section>
+    </Card>
   )
 }

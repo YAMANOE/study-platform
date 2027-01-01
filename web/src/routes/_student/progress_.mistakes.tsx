@@ -3,9 +3,9 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { useId } from "react"
 import { z } from "zod"
 
-import { AppSheet, Lead } from "@/components/app/frame"
+import { Card, Page, PageTop } from "@/components/app/page"
 import { ExamText } from "@/components/exam/question"
-import { Mark, Plus, Title } from "@/components/plan/parts"
+import { Mark, Plus } from "@/components/plan/parts"
 import { Select } from "@/components/plan/select"
 import { Back, ProgressRefused } from "@/components/progress/refused"
 import { Restore } from "@/components/progress/restore"
@@ -68,40 +68,31 @@ function MistakesPage() {
   usePageTitle("دفتر أخطائي")
   const none = data.active + data.reviewed === 0
   return (
-    <>
-      <Title
-        back={back}
-        beside={<Plus />}
-        tool={!none && <States filter={filter} />}
-      >
-        دفتر أخطائي
-      </Title>
-      <AppSheet>
-        <section aria-label="التالي" className="app-panel">
-          <Next last={active.mistakes[0]} count={data.active} none={none} />
+    <Page>
+      <Top last={active.mistakes[0]} count={data.active} none={none} />
+      {none ? (
+        <Card data-nothing-yet>
+          <h2>لا أخطاء مسجّلة</h2>
+          <p className="app-soft">السؤال الذي تركته لا يُحسب خطأ.</p>
+          <Link to="/progress" className="app-quiet">
+            افتح تقدّمي
+          </Link>
+        </Card>
+      ) : (
+        <section aria-label="البطاقات" className="pl-notebook">
+          <div className="pg-slim pl-notebook-bar">
+            <States filter={filter} />
+            <Round />
+          </div>
+          <Filters data={data} filter={filter} />
+          <Cards data={data} filter={filter} />
         </section>
-        <section aria-label="البطاقات" className="app-canvas">
-          {none ? (
-            <div data-nothing-yet className="pl-none">
-              <h2 className="pl-t20">لا أخطاء مسجّلة</h2>
-              <p className="app-soft">السؤال الذي تركته لا يُحسب خطأ.</p>
-              <Link to="/progress" className="app-quiet">
-                افتح تقدّمي
-              </Link>
-            </div>
-          ) : (
-            <>
-              <Filters data={data} filter={filter} />
-              <Cards data={data} filter={filter} />
-            </>
-          )}
-        </section>
-      </AppSheet>
-    </>
+      )}
+    </Page>
   )
 }
 
-function Next({
+function Top({
   last,
   count,
   none,
@@ -110,37 +101,33 @@ function Next({
   count: number
   none: boolean
 }) {
-  const id = useId()
+  const top = { back, title: "دفتر أخطائي", beside: <Plus /> }
   if (!last)
     return (
-      <>
-        <Lead
-          state={
-            <>
-              {none ? "الدفتر يمتلئ وحده" : "راجعت كل ما فيه"} <Plus />
-            </>
-          }
-          title={none ? "لا بطاقات الآن" : "لا شيء للمراجعة"}
-          about="الخطأ في امتحان تسلّمه يُحفظ هنا."
-          more="لا تحتاج أن تحفظ شيئًا بنفسك."
-        />
+      <PageTop
+        {...top}
+        lead={none ? "لا بطاقات الآن" : "لا شيء للمراجعة"}
+        facts={[
+          none ? "الدفتر يمتلئ وحده" : "راجعت كل ما فيه",
+          "الخطأ في امتحان تسلّمه يُحفظ هنا.",
+          "لا تحتاج أن تحفظ شيئًا بنفسك.",
+        ]}
+      >
         <Link to="/subjects" className="app-key app-key-main">
           افتح موادي
         </Link>
-      </>
+      </PageTop>
     )
   return (
-    <>
-      <Lead
-        state={
-          <>
-            للمراجعة <Plus />
-          </>
-        }
-        title={mistakesText(count)}
-        about={`الأخير: ${spoken(cardName(last))}`}
-        more={`${last.subject}، ${shortDay(last.occurrences[0].submitted_at)}`}
-      />
+    <PageTop
+      {...top}
+      lead={mistakesText(count)}
+      facts={[
+        "للمراجعة",
+        `الأخير: ${spoken(cardName(last))}`,
+        `${last.subject}، ${shortDay(last.occurrences[0].submitted_at)}`,
+      ]}
+    >
       <Link
         to="/progress/mistakes/$cardId"
         params={{ cardId: last.id }}
@@ -148,20 +135,27 @@ function Next({
       >
         افتح آخر خطأ
       </Link>
-      <div className="app-part">
-        <button
-          type="button"
-          aria-disabled="true"
-          aria-describedby={id}
-          className="app-key"
-        >
-          راجع معي
-        </button>
-        <p id={id} data-not-ready className="app-soft mt-2">
-          جولة بأسئلة جديدة. غير جاهزة بعد.
-        </p>
-      </div>
-    </>
+    </PageTop>
+  )
+}
+
+/** A round of new questions: not built yet, and said so. */
+function Round() {
+  const id = useId()
+  return (
+    <div className="pg-slim">
+      <button
+        type="button"
+        aria-disabled="true"
+        aria-describedby={id}
+        className="app-key"
+      >
+        راجع معي
+      </button>
+      <p id={id} data-not-ready>
+        جولة بأسئلة جديدة. غير جاهزة بعد.
+      </p>
+    </div>
   )
 }
 
@@ -267,8 +261,8 @@ function Cards({ data, filter }: { data: MistakeList; filter: MistakeFilter }) {
   const { state } = filter
   if (data.mistakes.length === 0)
     return (
-      <div className="pl-none">
-        <h2 className="pl-t20">لا بطاقات هنا</h2>
+      <Card>
+        <h2>لا بطاقات هنا</h2>
         {(filter.subject || filter.unit || filter.book) && (
           <button
             type="button"
@@ -278,14 +272,14 @@ function Cards({ data, filter }: { data: MistakeList; filter: MistakeFilter }) {
             أظهر كل البطاقات
           </button>
         )}
-      </div>
+      </Card>
     )
   if (state === "reviewed")
     return (
-      <ul className="grid gap-2">
+      <ul className="pl-cards">
         {data.mistakes.map((one) => (
           <li key={one.id}>
-            <Card card={one} />
+            <MistakeCard card={one} />
             <Restore card={one} name={spoken(cardName(one))} />
           </li>
         ))}
@@ -296,19 +290,17 @@ function Cards({ data, filter }: { data: MistakeList; filter: MistakeFilter }) {
   return (
     <>
       {proven.length > 0 && (
-        <ul className="mb-8 grid gap-2">
+        <ul className="pl-cards">
           {proven.map((one) => (
             <li key={one.id}>
-              <Card card={one} />
+              <MistakeCard card={one} />
             </li>
           ))}
         </ul>
       )}
       {alone.length > 0 && (
-        <section aria-labelledby="unknown" className="pt-2">
-          <h2 id="unknown" className="app-strong">
-            إجابات غير صحيحة، وسببها غير معروف
-          </h2>
+        <Card aria-labelledby="unknown">
+          <h2 id="unknown">إجابات غير صحيحة، وسببها غير معروف</h2>
           <p className="app-soft">محفوظة كما هي، ولا نخمّن السبب.</p>
           <ul className="mt-2">
             {alone.map((one) => (
@@ -320,7 +312,7 @@ function Cards({ data, filter }: { data: MistakeList; filter: MistakeFilter }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       )}
     </>
   )
@@ -330,7 +322,7 @@ const where = ({ subject, occurrences: [last] }: Mistake) =>
   `${subject}، ${last.exam_title}، السؤال ${last.question_number}`
 
 /** A mistake whose cause is proven, or one that was reviewed. */
-function Card({ card }: { card: Mistake }) {
+function MistakeCard({ card }: { card: Mistake }) {
   return (
     <Link
       to="/progress/mistakes/$cardId"
@@ -342,7 +334,10 @@ function Card({ card }: { card: Mistake }) {
     >
       <ExamText text={cardName(card)} className="pl-t20 min-w-0" />
       <span>{timesText(card.occurrences.length)}</span>
-      <span className="min-w-0">{where(card)}</span>
+      <span className="min-w-0">
+        <i aria-hidden="true" className="pl-dot" />
+        {where(card)}
+      </span>
       <span>
         {card.reviewed_at
           ? `حللت سؤالًا جديدًا وحدك، ${shortDay(card.reviewed_at)}`
