@@ -1,12 +1,14 @@
 """Load a set of generated questions with the independent checker's verdicts.
 
     uv run python -m src.modules.s07_quality.load_questions --generated DIR [--checked DIR] [--name NAME]
-        [--page-records DIR] [--stock practice|exam] [--report FILE]
+        [--scripture-digests DIR] [--page-records DIR] [--stock practice|exam] [--report FILE]
 
 ``--generated`` holds the generator's ``generated.json`` and its figures, ``--checked`` the checker's ``compare.json`` and
 ``summary.json``. Both are outside the repository, and stay there. Without ``--checked`` every new question waits.
-``--page-records`` holds the books' page records: the verses and hadiths marked in them are compared with the questions
-and not stored.
+A question that quotes a verse or a hadith is held, and its words are not stored. The whole Quran is always compared with.
+``--scripture-digests`` holds the digests of what the books quote, hadiths above all (``docs/scripture-digests.md``);
+a set of Arabic or of Islamic education is refused without them. ``--page-records`` holds page records that still have
+marked wording in them.
 
 A record that breaks a rule is refused alone, with the reason. The rest goes in one transaction. The operation id is a
 digest of what the run decided, so the same files loaded again change nothing. A question that says something new gets
@@ -37,15 +39,17 @@ from ..s06_content_prep import question_bank
 from ..s06_content_prep.question_content import QUESTION_ID_PATTERN, RUN_NAME_MAX_LENGTH, Candidate, ProtectedPlace
 from .exceptions import QuestionLoadError
 from .models import QuestionLoad, QuestionRelease
-from .protected_wording import ProtectedWording
+from .protected_wording import Overlap, ProtectedWording
 from .question_files import CheckedSet, GeneratedRecord, GeneratedSet, problem_in, read_checked, read_generated
-from .question_gate import judged_with, record_decision, replace_reveals
+from .question_gate import hold_without_words, judged_with, record_decision, replace_reveals
 from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, Why, decide
 from .schemas import CheckEvidence, LoadReport, NotAsChecked, ReasonRead, Refused, as_reasons
 
 NAMESPACE = uuid.UUID("5c0f5d0e-6d0b-5f0e-9d52-6f7a1c8a2b10")
 SPECIALIST_SUBJECTS = {"التربية الإسلامية"}
 """Subjects whose checker has to say that a student may see a question without a specialist (D258)."""
+SCRIPTURE_SUBJECTS = SPECIALIST_SUBJECTS | {"اللغة العربية"}
+"""Subjects whose books print verses and hadiths: their questions are not loaded without the digests."""
 
 
 class RefusedError(Exception):
@@ -131,6 +135,8 @@ class _Sieve:
         self._order: dict[str, tuple[str, int, int, int]] = {}
         """Where each question of the set stands: its book, its lesson, its path and its place there."""
         self._stale: set[str] = set()
+        self.suspected: set[str] = set()
+        """Held for one or two words that may be everyday language: no finding, so nothing else of them is taken away."""
 
     def place(self, record: GeneratedRecord) -> tuple[list[int], LessonRead]:
         """
@@ -172,8 +178,15 @@ class _Sieve:
         Raises:
             RefusedError: It is not a question of the shape the bank holds.
         """
-        verdict = self._checked and self._checked.verdicts.get(record.id)
-        wording = self._wording.in_any(record.texts()) or bool(verdict and verdict.wording_found)
+        verdict = None if self._checked is None else self._checked.verdicts.get(record.id)
+        texts = record.texts()
+        cleared = verdict is not None and verdict.wording_cleared and not self._is_stale(record)
+        near = {*sheets, *range(lesson.first_page, lesson.last_page + 1)}
+        overlap = self._wording.overlap(texts, [f"{record.book}/p{sheet:03d}" for sheet in near])
+        found = self._wording.in_any(texts) or bool(verdict and verdict.wording_found) or overlap is Overlap.PASSAGE
+        wording = found or (overlap is Overlap.WORDS and not cleared)
+        if wording and not found:
+            self.suspected.add(record.id)
         try:
             record.generator_reasons()
             content = record.content(self._set.directory)
@@ -286,6 +299,7 @@ async def load(
     generated: Path,
     checked: Path | None = None,
     name: str | None = None,
+    scripture_digests: Path | None = None,
     page_records: Path | None = None,
     stock: Stock = Stock.PRACTICE,
 ) -> LoadReport:
@@ -301,14 +315,17 @@ async def load(
     verdicts = read_checked(checked, given) if checked is not None else None
     book_ids = {record.book for record in given.records}
     try:
-        wording = ProtectedWording.from_records(page_records)
+        wording = ProtectedWording.from_files(scripture_digests, page_records)
     except (OSError, ValueError, KeyError) as error:
-        raise QuestionLoadError(f"{page_records}: {error!r}") from error
+        raise QuestionLoadError(f"the protected wording cannot be read: {error!r}") from error
 
     try:
         # One load at a time: two would each find a question missing.
         await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("s07_quality.load_questions"))))
         titles = {book.id: book.title for book in (await list_books(db)).books}
+        unprotected = sorted(one for one in book_ids & set(titles) if titles[one] in SCRIPTURE_SUBJECTS)
+        if scripture_digests is None and unprotected:
+            raise QuestionLoadError(f"{', '.join(unprotected)} prints verses and hadiths: --scripture-digests is needed")
         books = {book_id: await _read_book(db, book_id, titles[book_id]) for book_id in sorted(book_ids & set(titles))}
         report = await _load(db, given, verdicts, books, wording, name, stock)
         await db.commit()
@@ -374,7 +391,10 @@ async def _load(
     done = Counter()
     waiting = []
     for one in judged:
-        version, how = await question_bank.store_candidate(db, load_id, one.candidate)
+        certain = one.candidate.question_id not in sieve.suspected
+        version, how = await question_bank.store_candidate(db, load_id, one.candidate, forget_earlier=certain)
+        if one.candidate.content is None and certain:
+            await hold_without_words(db, row, one.candidate.question_id)
         done[how] += 1
         if how == "new_version" and not one.from_checker:
             waiting.append(one.candidate.question_id)
@@ -450,6 +470,7 @@ async def _report(
         options_only=OptionsOnly(row.options_only),
         options_guessed=row.options_guessed,
         options_tried=row.options_tried,
+        scripture_digests=wording.digests,
         protected_passages=wording.passages,
     )
 
@@ -467,7 +488,8 @@ def describe(report: LoadReport) -> str:
         f"May be used for: {counted(report.uses)}.",
         f"Options-only gate: {report.options_only.value}"
         + (f", {report.options_guessed} of {report.options_tried} guessed." if report.options_tried else "."),
-        f"Compared with {report.protected_passages} marked verses and hadiths of the page records.",
+        f"Compared with the Quran, {report.scripture_digests} digests of what the books quote, "
+        f"and {report.protected_passages} passages marked in page records.",
         f"The checker confirmed {report.checker_confirmed}. Of those not released here: "
         f"{len(report.confirmed_and_not_released)}.",
         *(
@@ -489,6 +511,7 @@ async def _run(asked: argparse.Namespace) -> LoadReport:
                 generated=asked.generated,
                 checked=asked.checked,
                 name=asked.name,
+                scripture_digests=asked.scripture_digests,
                 page_records=asked.page_records,
                 stock=Stock(asked.stock),
             )
@@ -501,6 +524,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--generated", type=Path, required=True, help="the generator's folder, with generated.json")
     parser.add_argument("--checked", type=Path, help="the checker's folder, with compare.json and summary.json")
     parser.add_argument("--name", help="what to call the set; left out, the generator's folder's name")
+    parser.add_argument("--scripture-digests", type=Path, help="digests of the verses and hadiths the books quote")
     parser.add_argument("--page-records", type=Path, help="page records whose marked verses and hadiths may not appear")
     parser.add_argument("--stock", choices=[one.value for one in Stock], default=Stock.PRACTICE.value)
     parser.add_argument("--report", type=Path, help="write the whole report here as JSON")

@@ -20,6 +20,7 @@ from ..s05_library.service import list_lessons
 from ..s06_content_prep.question_content import Placed, QuestionContent, Stored
 from ..s07_quality import question_gate
 from ..s07_quality.question_rules import Use
+from .activity import Act, record
 from .bank_choice import Met, choose
 from .bank_schemas import (
     BankAnswer,
@@ -411,7 +412,9 @@ async def _going_on(db: AsyncSession, student_id: uuid.UUID, attempt_id: uuid.UU
     return attempt, await _require(db, attempt)
 
 
-async def answer(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: BankAnswer) -> OperationResult:
+async def answer(
+    db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: BankAnswer, *, consented: bool
+) -> OperationResult:
     """Mark one answer. The first is kept whatever comes after it (D241).
 
     Raises:
@@ -442,6 +445,8 @@ async def answer(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUI
         attempt.version += 1
         await db.flush()
         await record_event(db, LEDGER, PRACTICE_SCORED, record_id=attempt.id, record_version=attempt.version)
+        place = (attempt.book_id, attempt.lesson_first_page)
+        await record(db, student_id, Act.QUESTION_ANSWERED, *place, now, consented=consented)
 
         return attempt.id
 

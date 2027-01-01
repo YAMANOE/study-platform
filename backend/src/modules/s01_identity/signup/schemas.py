@@ -8,7 +8,8 @@ from ...common.schemas import EncodableText
 from ..consent.constants import TOKEN_MAX_LENGTH
 from ..contact.constants import EMAIL_INPUT_MAX_LENGTH, PHONE_INPUT_MAX_LENGTH, Channel
 from ..contact.schemas import CodeSent, TypedCode
-from ..student.constants import DISPLAY_NAME_MIN_LENGTH, TRACK_MAX_LENGTH
+from ..student.constants import DISPLAY_NAME_MIN_LENGTH
+from ..study_field.plan import GRADE_WITH_FIELDS, FieldKey
 from ..user.constants import NAME_MAX_LENGTH, USERNAME_MAX_LENGTH, USERNAME_PATTERN
 
 Username = Annotated[str, Field(min_length=2, max_length=USERNAME_MAX_LENGTH, pattern=USERNAME_PATTERN, examples=["ahmad_11"])]
@@ -111,7 +112,13 @@ class SignupFinish(SignupToken):
     grade: Annotated[Literal[11, 12], Field(examples=[11])]
     adult: Annotated[bool, Field(strict=True, description="The student says they are 18 or older. It gives no consent.")]
     track: Annotated[
-        str | None,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=TRACK_MAX_LENGTH),
-        Field(description="Free text until the list of tracks is decided."),
+        FieldKey | None,
+        Field(description="The key of the student's field, from ``/study-fields``. Grade 12 has to send it, grade 11 may not."),
     ] = None
+
+    @model_validator(mode="after")
+    def field_goes_with_the_grade(self) -> "SignupFinish":
+        if (self.grade == GRADE_WITH_FIELDS) != (self.track is not None):
+            raise ValueError("a student of grade 12 chooses a field, and one of grade 11 has none")
+
+        return self

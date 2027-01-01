@@ -7,7 +7,7 @@ from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.operations import OperationIdDep
 from ..s01_identity.student.routes import CurrentStudentDep
 from ..s01_identity.study.access import require_study_device
-from ..s04_entitlements.access import check_feature
+from ..s04_entitlements.access import Standing, check_feature
 from ..s05_library.trial import is_trial_lesson
 from ..s09_exams.access import no_exam_running
 from . import bank
@@ -40,8 +40,8 @@ router = APIRouter(tags=["Practice"], responses={401: {"description": "Not authe
 WRITES = [require_study_device()]
 
 
-async def _may(db: AsyncSessionDep, student_id: uuid.UUID, key: str, lesson: tuple[str, int]) -> None:
-    await check_feature(db, student_id, key, trial_lesson=await is_trial_lesson(db, *lesson))
+async def _may(db: AsyncSessionDep, student_id: uuid.UUID, key: str, lesson: tuple[str, int]) -> Standing:
+    return await check_feature(db, student_id, key, trial_lesson=await is_trial_lesson(db, *lesson))
 
 
 def _lesson(book_id: BookQuery, first_page: FirstPageQuery) -> BankLesson:
@@ -103,8 +103,8 @@ async def read_attempt(attempt_id: uuid.UUID, caller: CurrentStudentDep, db: Asy
 async def answer(asked: BankAnswer, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep) -> Response:
     """It says whether the answer is right, and not which one is. A wrong one can be tried again."""
     lesson = await bank.lesson_of_attempt(db, caller.student.id, asked.attempt_id)
-    await _may(db, caller.student.id, "practice.question_bank", lesson)
-    return (await bank.answer(db, caller.student.id, operation_id, asked)).as_response()
+    standing = await _may(db, caller.student.id, "practice.question_bank", lesson)
+    return (await bank.answer(db, caller.student.id, operation_id, asked, consented=standing.consented)).as_response()
 
 
 @router.post(

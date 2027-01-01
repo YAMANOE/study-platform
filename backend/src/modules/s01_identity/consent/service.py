@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import ARRAY, Uuid, any_, func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...common.events import record_event
@@ -53,6 +53,18 @@ from .tokens import GIVE, WITHDRAW, id_from, link_for
 async def has_consent(db: AsyncSession, student_id: uuid.UUID) -> bool:
     """Whether a consent is in force. Without one, only the trial lesson is open and no conversation is kept."""
     return await _in_force(db, student_id) is not None
+
+
+async def withdrawn_among(db: AsyncSession, student_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    """Those of them who had a consent and have none in force now."""
+    found = await db.scalars(
+        select(Consent.student_id)
+        .where(Consent.student_id == any_(literal(list(student_ids), ARRAY(Uuid))))
+        .group_by(Consent.student_id)
+        .having(func.bool_and(Consent.withdrawn_at.is_not(None)))
+    )
+
+    return set(found)
 
 
 async def _in_force(db: AsyncSession, student_id: uuid.UUID) -> Consent | None:

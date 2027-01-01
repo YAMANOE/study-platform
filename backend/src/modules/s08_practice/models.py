@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint, Uuid, text
@@ -192,3 +192,47 @@ class BankAttempt(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     """Solved, its solution opened, or taken from the student because the question was withdrawn."""
     version: Mapped[int] = mapped_column(default=1)
+
+
+class StudentActivity(Base):
+    """That a student did something on a page on a day. Written by ``activity.record`` alone.
+
+    No text, no answer and no result: where those are kept, they have their own rows.
+    """
+
+    __tablename__ = "student_activity"
+    __table_args__ = (
+        CheckConstraint("pdf_page > 0", name="pdf_page"),
+        CheckConstraint("act IN ('page_opened', 'explanation_watched', 'sheet_saved', 'question_answered')", name="act"),
+        # What the count of a day reads, and what deletes an old one.
+        Index("ix_student_activity_day", "day", "student_id", "act"),
+        {"schema": SCHEMA},
+    )
+
+    student_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    book_id: Mapped[str] = mapped_column(String(BOOK_ID_MAX_LENGTH), primary_key=True)
+    pdf_page: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    """For a question of the bank, the page its lesson starts on."""
+    act: Mapped[str] = mapped_column(String(20), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    """In Jordan. The hour is not kept: nothing needs it."""
+
+
+class StudentLesson(Base):
+    """When a student started a lesson and completed it, worked out from ``student_activity`` and kept after it."""
+
+    __tablename__ = "student_lesson"
+    __table_args__ = (
+        CheckConstraint("completed_on >= started_on", name="completed_on"),
+        Index("ix_student_lesson_started_on", "started_on"),
+        Index("ix_student_lesson_completed_on", "completed_on", postgresql_where=text("completed_on IS NOT NULL")),
+        {"schema": SCHEMA},
+    )
+
+    student_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    book_id: Mapped[str] = mapped_column(String(BOOK_ID_MAX_LENGTH), primary_key=True)
+    first_page: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    rule_version: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    """``activity.LESSON_RULE`` when it was worked out."""
+    started_on: Mapped[date]
+    completed_on: Mapped[date | None] = mapped_column(default=None)

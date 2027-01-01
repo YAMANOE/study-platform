@@ -10,7 +10,7 @@
 
 [تصميم «خطتي»](00-UI-Notes-AR.md) · [سجل القرارات](00-Progress.md) · [خارطة المراحل الثماني](Tawjihi-Roadmap-AR.md) · [تعليمات المشروع](AGENTS.md)
 
-[المساعد المركزي والوكلاء](Agent-Roles-AR.md) · [باقات الطلاب](Student-Plans-AR.md) · [المدارس والمراكز](Schools-B2B-AR.md)
+[المساعد المركزي والوكلاء](Agent-Roles-AR.md) · [باقات الطلاب](Student-Plans-AR.md) · [المدارس والمراكز](Schools-B2B-AR.md) · [سجل طلبات يمان](Owner-Requests-AR.md)
 
 ## المحتوى والأسئلة
 

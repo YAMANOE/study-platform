@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.pagination import MAX_INTEGER_ID
-from ..s04_entitlements.access import ENDED_LONG_AGO, check_feature, require_feature
+from ..s04_entitlements.access import ENDED_LONG_AGO, Standing, check_feature, require_feature
 from ..s05_library.trial import are_trial_activities, is_trial_lesson, is_trial_page
 from .schemas import ActivityId, BookId, PlaceWrite
 
@@ -43,20 +43,22 @@ OWN_LESSON = require_feature("book.lesson_end", trial_lesson=_trial_lesson, afte
 
 async def check_activities(
     db: AsyncSession, student_id: uuid.UUID, key: str, activity_ids: Collection[str], after_end: timedelta = timedelta(0)
-) -> None:
-    """
+) -> Standing:
+    """The student's standing, when the feature is open to them.
+
     Raises:
         ConsentRequiredError, SubscriptionRequiredError, FeatureNotInPlanError: Why the feature is locked.
     """
     trial = await are_trial_activities(db, activity_ids)
-    await check_feature(db, student_id, key, trial_lesson=trial, after_end=after_end)
+    return await check_feature(db, student_id, key, trial_lesson=trial, after_end=after_end)
 
 
-async def check_place(db: AsyncSession, student_id: uuid.UUID, asked: PlaceWrite) -> None:
-    """
+async def check_place(db: AsyncSession, student_id: uuid.UUID, asked: PlaceWrite) -> Standing:
+    """The student's standing, when the page is open to them.
+
     Raises:
         BookNotFoundError, PageNotPreparedError: Nobody can open this page.
         ConsentRequiredError, SubscriptionRequiredError, FeatureNotInPlanError: Why the feature is locked.
     """
     trial = await is_trial_page(db, asked.book_id, asked.page)
-    await check_feature(db, student_id, "book.saved_place", trial_lesson=trial)
+    return await check_feature(db, student_id, "book.saved_place", trial_lesson=trial)

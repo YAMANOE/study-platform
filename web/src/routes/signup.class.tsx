@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { type FormEvent, useRef, useState } from "react"
 
@@ -21,10 +21,10 @@ import {
   type SignupProfile,
   takeRecoveryCode,
 } from "@/lib/api"
+import { studyFieldsQuery } from "@/lib/fields"
 import {
   changeDraft,
   cleanName,
-  type FieldKey,
   forgetDraft,
   getDraft,
   getPassword,
@@ -45,18 +45,16 @@ export const Route = createFileRoute("/signup/class")({
     if (!sent) throw redirect({ to: "/signup", replace: true })
     if (!sent.verified) throw redirect({ to: "/signup/verify", replace: true })
   },
+  // Not waited for: the name and the grade come before it.
+  loader: ({ context: { queryClient } }) => {
+    queryClient.prefetchQuery(studyFieldsQuery)
+  },
   component: ClassStep,
 })
 
 const GRADES: Option<"11" | "12">[] = [
   { value: "11", number: "11", text: "الحادي عشر" },
   { value: "12", number: "12", text: "الثاني عشر" },
-]
-const FIELDS: Option<FieldKey>[] = [
-  { value: "health", text: "الصحي" },
-  { value: "stem", text: "العلوم والتكنولوجيا والهندسة" },
-  { value: "human", text: "العلوم الإنسانية والاجتماعية" },
-  { value: "business", text: "الأعمال" },
 ]
 
 function nameSay(typed: string, left: boolean): Say {
@@ -67,6 +65,11 @@ function nameSay(typed: string, left: boolean): Say {
   return left && name ? bad("short") : AT_REST
 }
 
+const problemOf = (error: unknown) =>
+  error instanceof ApiError && error.status === 422
+    ? "لم تُقبل هذه البيانات. راجع اسمك وصفّك وحقلك، ثم حاول مرة ثانية."
+    : apiErrorMessage(error)
+
 /** Step 3 of 4: name, grade, field and age. The account is made here. */
 function ClassStep() {
   usePageTitle("صفّك")
@@ -75,7 +78,10 @@ function ClassStep() {
   const operationId = useOperationId()
   const area = useRef<HTMLDivElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
-  const { username, name, grade, field, adult, sent } = useDraft()
+  const { username, name, grade, adult, sent, ...draft } = useDraft()
+  const fields = useQuery(studyFieldsQuery)
+  // One the server no longer offers is as good as none.
+  const field = fields.data?.find(({ key }) => key === draft.field)?.key ?? ""
   const [say, setSay] = useState<Say>(() => nameSay(name, true))
   const [missed, setMissed] = useState({ grade: false, field: false })
 
@@ -111,6 +117,7 @@ function ClassStep() {
     },
     onError: (error) => {
       const code = (error instanceof ApiError && error.code) || ""
+      if (error instanceof ApiError && error.status === 422) fields.refetch()
       const reason = SENDS_BACK[code]
       if (!reason) return
       sendBack(reason)
@@ -126,7 +133,9 @@ function ClassStep() {
     setMissed({ grade: !grade, field: grade === "12" && !field })
     if (!named) return nameField.current?.focus()
     if (!grade) return document.getElementById("grade-11")?.focus()
-    if (!whole) return document.getElementById("field-health")?.focus()
+    if (grade === "12" && !fields.data) return fields.refetch()
+    if (!whole)
+      return document.querySelector<HTMLElement>("[name=field]")?.focus()
 
     if (!sent) return
     creating.mutate({
@@ -199,13 +208,22 @@ function ClassStep() {
                 id="field"
                 label="الحقل"
                 className="fields"
-                options={FIELDS}
+                options={(fields.data ?? []).map(({ key, name }) => ({
+                  value: key,
+                  text: name,
+                }))}
                 value={field}
                 onChoose={(value) => {
                   changeDraft({ field: value })
                   setMissed({ grade: false, field: false })
                 }}
-                error={missed.field ? "اختر حقلك." : undefined}
+                error={
+                  fields.isError
+                    ? "لم تصل قائمة الحقول. اضغط «أنشئ الحساب» لنطلبها مرة ثانية."
+                    : missed.field && fields.data
+                      ? "اختر حقلك."
+                      : undefined
+                }
               />
             )}
             <Tick
@@ -216,7 +234,7 @@ function ClassStep() {
               small="إذا كنت أصغر، يوافق وليّ أمرك على الحساب لاحقًا."
             />
             <FormProblem>
-              {creating.isError ? apiErrorMessage(creating.error) : undefined}
+              {creating.isError ? problemOf(creating.error) : undefined}
             </FormProblem>
             <GoButton
               ready={ready}
@@ -230,7 +248,7 @@ function ClassStep() {
           area={area}
           name={cleanName(name) || username}
           grade={grade}
-          face={grade === "12" ? field || "open" : "g11"}
+          field={field}
         />
       </main>
     </Stage>

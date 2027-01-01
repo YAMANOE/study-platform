@@ -110,7 +110,9 @@ test("the shelf: what is ready by its covers, and once what is not", async ({
 }) => {
   await open(page, "/subjects")
   await expect(heading(page, "موادي")).toBeVisible()
-  await expect(page.locator(".hm-title p")).toHaveText("الثاني عشر")
+  await expect(page.locator(".hm-title p")).toHaveText(
+    "الثاني عشر، العلوم والتكنولوجيا والهندسة",
+  )
   await expect(page.locator("[data-subject]")).toHaveCount(1)
   const maths = subject(page, "الرياضيات")
   // The student's book has its cover. The workbook has none, and gets a drawn one.
@@ -121,10 +123,7 @@ test("the shelf: what is ready by its covers, and once what is not", async ({
   await expect(page.getByText("غير جاهزة بعد")).toHaveCount(1)
   await expect(page.locator("[data-coming]")).toHaveText([
     "الفيزياء",
-    /اللغة العربية/,
     /الإنجليزي/,
-    /التربية الإسلامية/,
-    /تاريخ الأردن/,
   ])
   await expect(page.locator("[data-coming] a")).toHaveCount(0)
   // The cover of a book that is not loaded is known all the same.
@@ -148,17 +147,32 @@ test("a cover that does not come leaves a drawn one, and no broken picture", asy
   await check(page, "shelf-drawn")
 })
 
-test("the field of the account is named, and never a subject of it", async ({
+test("once the field's list is whole, the shelf is that list in its order", async ({
   page,
 }) => {
-  await page.route("**/api/v1/students/me", async (route) => {
-    const answer = await route.fetch()
-    if (!answer.ok()) return route.fulfill({ response: answer })
-    const json = { ...(await answer.json()), track: "health" }
-    await route.fulfill({ response: answer, json })
+  await page.route("**/api/v1/library/subjects", async (route) => {
+    const { subjects } = await (await route.fetch()).json()
+    const none = (title: string) => ({ title, exam: "required", books: [] })
+    const json = {
+      complete: true,
+      subjects: [
+        none("الكيمياء"),
+        { ...subjects[0], exam: "choice" },
+        none("الفيزياء"),
+      ],
+    }
+    await route.fulfill({ json })
   })
   await open(page, "/subjects")
-  await expect(page.locator(".hm-title p")).toHaveText("الثاني عشر، الصحي")
+  await expect(page.locator("[data-subject]")).toHaveCount(1)
+  // Nothing of our own is added to it, and the known cover stands.
+  await expect(page.locator("[data-coming]")).toHaveText([
+    /الكيمياء/,
+    "الفيزياء",
+  ])
+  await expect(
+    page.locator("[data-coming=الفيزياء] [data-cover=official]"),
+  ).toHaveCount(1)
 })
 
 test("a pair opens side by side, each book with its own place, and then the book", async ({
@@ -210,6 +224,13 @@ test("one book of a subject is ready, in the eleventh grade", async ({
 }) => {
   await open(page, "/subjects", { grade: 11 })
   await expect(heading(page, "موادي")).toBeVisible()
+  // What the eleventh sits is its own, ready or not.
+  await expect(page.locator("[data-coming]")).toHaveText([
+    /الرياضيات/,
+    /اللغة العربية/,
+    /الإنجليزي/,
+    /التربية الإسلامية/,
+  ])
   await check(page, "one-book")
   await subject(page, "تاريخ الأردن").getByRole("link").click()
   await expect(heading(page, "تاريخ الأردن")).toBeVisible()

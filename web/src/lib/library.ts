@@ -175,6 +175,7 @@ const SUBJECTS: [string, string][] = [
   ["الكيمياء", "bg-chemistry-tint text-chemistry-text"],
   ["الإنجليزي", "bg-english-tint text-english-text"],
   ["الأحياء", "bg-biology-tint text-biology-text"],
+  ["الحياتية", "bg-biology-tint text-biology-text"],
   ["المهارات الرقمية", "bg-digital-tint text-digital-text"],
 ]
 

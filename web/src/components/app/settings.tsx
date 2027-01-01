@@ -6,6 +6,7 @@ import { type ICONS, Icon } from "@/components/app/icon"
 import { Over } from "@/components/app/over"
 import { Seg } from "@/components/app/seg"
 import { logout, type Student } from "@/lib/api"
+import { useFieldName } from "@/lib/fields"
 import { type Look, setLook, useLook } from "@/lib/look"
 import { forgetStudent } from "@/lib/student"
 import { apiErrorMessage } from "@/lib/validation"
@@ -26,6 +27,7 @@ export function Settings({
 }) {
   const queryClient = useQueryClient()
   const look = useLook()
+  const field = useFieldName(me.track)
   const leaving = useMutation({
     mutationFn: logout,
     onSuccess: () => forgetStudent(queryClient),
@@ -72,6 +74,16 @@ export function Settings({
             </div>
           </dl>
           <ul>
+            {me.grade === 12 && (
+              <li>
+                <Link to="/field" onClick={onClose} className="fr-row fr-line">
+                  <Icon name="subjects" size={20} />
+                  <span>الحقل</span>
+                  {field && <em className="app-soft not-italic">{field}</em>}
+                  <Icon name="next" />
+                </Link>
+              </li>
+            )}
             <li>
               <Link to="/devices" onClick={onClose} className="fr-row fr-line">
                 <Icon name="phone" size={20} />

@@ -4,7 +4,7 @@ Three indexes come with them, for the pages staff read: students by the day they
 and by the plan they have now.
 
 Revision ID: 0021
-Revises: 0019
+Revises: 0022
 Create Date: 2027-01-01
 
 """
@@ -17,7 +17,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "0021"
-down_revision: str | Sequence[str] | None = "0019"
+down_revision: str | Sequence[str] | None = "0022"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

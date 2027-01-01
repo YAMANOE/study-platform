@@ -131,7 +131,7 @@ A number or email that was confirmed cannot be changed here: `409 contact_alread
 - `name`: 2 to 30 characters after spaces around it are dropped. What the student sees; not unique.
 - `grade`: the number `11` or `12`.
 - `adult`: `true` or `false`, required. What the box «عمري 18 سنة أو أكثر» says. **It gives no consent.** See below.
-- `track`: optional free text, 1 to 60 characters, for the field («الحقل»). Nothing checks the value.
+- `track`: the `key` of the student's field («الحقل»), from `GET /study-fields` below. **Grade 12 must send it and grade 11 must not**: anything else is `422`, and so is a key that is not in the list.
 
 `201`, the student:
 ```json
@@ -198,7 +198,27 @@ Header `X-CSRF-Token`. No body. `200 {"message": "Logged out successfully"}`, co
 ### Who am I (student): `GET /api/v1/students/me`
 `200` same body as step 3 of sign-up. `401` not signed in. `404 student_not_found` when the account signed in is a staff account.
 
+`track` is null in grade 11, and on an account of grade 12 from before 2027-01-01 that was never asked: send that student to choose with the call below.
+
 `watermark_code` is a random code per account, drawn faintly over book pages (D123). See `docs/api-library.md`. `adult` is null, and `email` may be, on an account from before 2026-12-30.
+
+### The fields of grade 12 (D248)
+`GET /api/v1/study-fields` needs no session. `200`
+```json
+{"curriculum_version": "2026/2027", "grade": 12, "fields": [
+  {"key": "health", "name": "الصحي", "subjects": null},
+  {"key": "stem", "name": "العلوم والتكنولوجيا والهندسة", "subjects": null},
+  {"key": "human", "name": "العلوم الإنسانية والاجتماعية", "subjects": null},
+  {"key": "business", "name": "الأعمال", "subjects": null}
+]}
+```
+Show `name` as it is, in this order, and send `key`. `subjects` is null while one subject of the field is not confirmed from an official source: say nothing of the field's subjects then. Once confirmed it is a list of `{"name": "الكيمياء", "exam": "required"}`, where `exam` is `required` (everyone in the field sits it), `choice` (the student sits one of these) or `none` (studied at school, no ministry exam).
+
+**Choose or change my field:** `POST /api/v1/students/me/field` with headers `X-CSRF-Token`, `Idempotency-Key` and body `{"track": "health"}` gives `200 {"track": "health"}`. Nothing the student did is lost or moved. There is no limit on how often or when.
+
+Errors: `409 no_field_in_grade` (the student is in grade 11), `422` (no such field), `401`, `403` CSRF, the operation id errors. Read `/students/me` and `/library/subjects` again afterwards.
+
+**For staff:** `GET /api/v1/study-fields/sources`, with the permission `study_field.read`, gives every subject with its source (name, date, address) and `confirmed`. The list itself is the file `backend/src/modules/s01_identity/study_field/study_plan.toml`.
 
 ### Is anyone signed in: `GET /api/v1/auth/check-auth` (base)
 Always `200`. `{"authenticated": false, "message": "Not authenticated"}` or `{"authenticated": true, "user": {...}, "session": {...}}`.
@@ -323,7 +343,7 @@ The web takes the first code right after sign-up. `POST /recovery/code` answers 
 **By email:** the base's password reset serves an account with a verified address. A student verifies theirs with a code, at sign-up or later. Sending is not real yet. When it is used it voids the recovery code.
 
 ### Events
-Sign-up: `SignupStarted`, `ContactCodeIssued`, `SignupContactChanged`, `ContactConfirmed`, `StudentRegistered`. The rest: `DeviceRegistered`, `DeviceRemoved`, `StudyStarted`, `StudyMoved`, `UnusualSwitchingDetected`, `SessionsEnded`, `RecoveryCodeIssued`, `RecoveryCodeVoided`, `RecoveryRequested`, `RecoveryDecided`, `AccountRecovered`. **Nobody receives them yet, and nothing is sent to anyone**: they are the hook for S14.
+Sign-up: `SignupStarted`, `ContactCodeIssued`, `SignupContactChanged`, `ContactConfirmed`, `StudentRegistered`. The rest: `StudentFieldChanged`, `DeviceRegistered`, `DeviceRemoved`, `StudyStarted`, `StudyMoved`, `UnusualSwitchingDetected`, `SessionsEnded`, `RecoveryCodeIssued`, `RecoveryCodeVoided`, `RecoveryRequested`, `RecoveryDecided`, `AccountRecovered`. **Nobody receives them yet, and nothing is sent to anyone**: they are the hook for S14.
 
 ### Staff accounts: `POST /api/v1/users/`
 Not for students, and no longer open. Needs a signed-in account with the `user.create` permission (superusers have it), `X-CSRF-Token` and `Idempotency-Key`.

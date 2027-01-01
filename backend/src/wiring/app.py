@@ -26,6 +26,7 @@ from ..modules.s01_identity.signup.routes import router as signups_router
 from ..modules.s01_identity.student.routes import router as students_router
 from ..modules.s01_identity.study.confirmation import confirm_moves_when
 from ..modules.s01_identity.study.routes import router as study_router
+from ..modules.s01_identity.study_field.routes import router as study_fields_router
 from ..modules.s01_identity.user.routes import router as users_router
 from ..modules.s03_finance.routes import router as activation_codes_router
 from ..modules.s04_entitlements.routes import router as entitlements_router
@@ -46,6 +47,7 @@ confirm_moves_when(has_running_exam)
 
 ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(signups_router, "/signups", throttled=True),
+    RouterMount(study_fields_router, "/study-fields", throttled=True),
     RouterMount(students_router, "/students", throttled=True),
     RouterMount(my_contact_router, "/students/me/contact", throttled=True),
     RouterMount(my_consent_router, "/students/me/consent", throttled=True),

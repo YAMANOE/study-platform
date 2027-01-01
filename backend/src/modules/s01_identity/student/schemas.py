@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...common.schemas import EncodableText
+from ..study_field.plan import FieldKey
 from .constants import DEVICE_NAME_MAX_LENGTH
 
 
@@ -14,6 +15,7 @@ class StudentRead(BaseModel):
     name: str
     grade: int
     track: str | None
+    """The key of the student's field. Null in grade 11, and where a student of grade 12 was never asked."""
     family_phone: str | None
     family_phone_verified: bool
     email: str | None
@@ -23,6 +25,12 @@ class StudentRead(BaseModel):
     """What the student said at sign-up. Null on an account from before the question."""
     watermark_code: Annotated[str, Field(examples=["ط-4821375"], description="Drawn faintly over the pages (D123).")]
     created_at: datetime
+
+
+class FieldChoice(EncodableText):
+    model_config = ConfigDict(extra="forbid")
+
+    track: Annotated[FieldKey, Field(description="The key of a field, from ``/study-fields``.", examples=["health"])]
 
 
 class DeviceRegister(EncodableText):

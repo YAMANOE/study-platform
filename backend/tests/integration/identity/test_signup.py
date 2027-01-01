@@ -38,7 +38,7 @@ from tests.integration.skeleton.test_students import sign_in
 
 PHONE, OTHER_PHONE, EMAIL = "+962791234567", "+962781234567", "ahmad_11@example.com"
 ME, CONTACT = "/api/v1/students/me", "/api/v1/students/me/contact"
-STEP_3 = {"name": "أحمد", "grade": 12, "adult": False}
+STEP_3 = {"name": "أحمد", "grade": 12, "track": "health", "adult": False}
 
 
 @pytest.fixture(autouse=True)
@@ -199,6 +199,9 @@ async def test_an_invalid_first_step_is_refused(client: AsyncClient, body: dict,
         {"adult": None},
         {"adult": "yes"},
         {"track": " "},
+        {"track": None},
+        {"track": "نص حر"},
+        {"grade": 11},
     ],
 )
 async def test_an_invalid_last_step_is_refused(client: AsyncClient, body: dict, db_session: AsyncSession):
@@ -755,7 +758,7 @@ async def test_a_repeated_finish_returns_the_same_student(client: AsyncClient, d
 
     assert (again.status_code, again.json()) == (201, first.json())
     assert again.headers["Idempotency-Replayed"] == "true"
-    assert said(await finish(client, token, operation, grade=11)) == (409, "operation_id_conflict")
+    assert said(await finish(client, token, operation, track="stem")) == (409, "operation_id_conflict")
     assert await count(db_session, Student) == 1
 
 

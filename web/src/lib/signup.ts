@@ -24,14 +24,12 @@ export type SignupDraft = {
   code: string
   name: string
   grade: "" | "11" | "12"
-  field: "" | FieldKey
+  /** The key of the chosen field: the server keeps the list. */
+  field: string
   adult: boolean
   /** The account is there, and the password that opens it was lost by a refresh. */
   made: boolean
 }
-
-/** «الحقل» of grade 12. The key is what the server keeps. */
-export type FieldKey = "health" | "stem" | "human" | "business"
 
 const EMPTY: SignupDraft = {
   username: "",
