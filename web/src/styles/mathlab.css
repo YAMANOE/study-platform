@@ -1,0 +1,969 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part is written beside its component, as in app-system.css. */
+@import "@fontsource/amiri/arabic-400.css";
+
+/*
+ * MathLab: a free board (D268, board J97). A white sheet with dots, and a deep
+ * one in the dark: a white sheet would be the brightest thing in a dark room.
+ * What is typeset stands in the colour of print, and his ink in one of four
+ * others, so the two never mix. Its classes begin with `ml-`.
+ */
+@layer components {
+  .ml-page {
+    --sheet: #ffffff;
+    --dot: #a3a3ae;
+    --ink-blue: #0f57b8;
+    --ink-green: #1d6b45;
+    --ink-violet: #6116df;
+    --ink-rose: #b71f7b;
+    --amber: #8a5700;
+    --amber-tint: #fff4dc;
+    --raise: 0 4px 16px rgb(12 74 156 / 0.1);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+    background: var(--sheet);
+  }
+  :root[data-theme="dark"] .ml-page {
+    --sheet: #0b1a33;
+    --dot: #4a6694;
+    --ink-blue: #8fc0ff;
+    --ink-green: #62d0a4;
+    --ink-violet: #bfa3ff;
+    --ink-rose: #f58cc6;
+    --amber: #f0b94d;
+    --amber-tint: #33301f;
+    --raise: none;
+  }
+
+  /* what it is, and the question like a line of a good book */
+  .ml-top {
+    position: relative;
+    z-index: 3;
+    min-width: 0;
+    padding-top: env(safe-area-inset-top);
+    border-bottom: 1px solid var(--line);
+    background: var(--sheet);
+  }
+  .ml-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+    padding-inline: 16px 24px;
+    & > h2 {
+      font-weight: 600;
+      white-space: nowrap;
+      & > div {
+        display: inline;
+      }
+      .ex-full &:focus-visible {
+        outline: 0;
+      }
+    }
+    & > small {
+      margin-inline-start: 4px;
+      overflow: hidden;
+      color: var(--soft);
+      font-size: 14px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  .ex-out.ml-out {
+    justify-content: center;
+    width: 44px;
+    margin-inline-start: 0;
+    color: var(--soft);
+  }
+  .ml-acts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: auto;
+  }
+  .ml-saved {
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    &.ml-not-saved {
+      color: var(--bad);
+      font-weight: 600;
+    }
+  }
+  .ml-asked {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding-inline: 68px 24px;
+  }
+  .ml-asked-in {
+    flex: 1;
+    min-width: 0;
+    /* A long question scrolls in its own place, and leaves him his sheet. */
+    max-height: 34dvh;
+    padding-block: 4px 16px;
+    overflow: auto;
+    & > .ex-clip {
+      width: fit-content;
+      max-width: 100%;
+      max-height: none;
+      margin: 4px 0 0;
+    }
+  }
+  .ml-question {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 20px;
+    font-family: "Amiri", "IBM Plex Sans Arabic", serif;
+    font-size: 26px;
+    line-height: 52px;
+    text-wrap: pretty;
+    & > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+    & .katex {
+      font-size: 1.05em;
+    }
+    .ml-folded & {
+      flex-wrap: nowrap;
+      overflow: hidden;
+      font-size: 20px;
+      line-height: 36px;
+      white-space: nowrap;
+    }
+  }
+  .ml-folded {
+    max-height: 60px;
+    padding-block: 0 8px;
+    overflow: hidden;
+  }
+  .ml-fold {
+    flex: none;
+    & > .app-icon {
+      transition: transform 200ms;
+    }
+    &[aria-expanded="false"] > .app-icon {
+      transform: rotate(180deg);
+    }
+  }
+  .ml-drawings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-top: 8px;
+    & > * {
+      width: min(100%, 360px);
+      min-width: 0;
+    }
+    & > :has(table) {
+      width: 100%;
+    }
+  }
+
+  /* small keys */
+  .ml-key {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    color: var(--soft);
+    transition:
+      background-color var(--fast),
+      color var(--fast);
+    &:hover {
+      background: var(--tint);
+      color: var(--ink);
+    }
+    &:is(
+      [aria-pressed="true"],
+      [data-on],
+      [aria-haspopup][aria-expanded="true"]
+    ) {
+      background: var(--tint);
+      color: var(--link);
+    }
+    &:disabled {
+      background: none;
+      color: var(--soft);
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+  .ml-shape {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    &[data-shape="more"] {
+      stroke-width: 3.2;
+    }
+  }
+
+  /* the board */
+  .ml-pad {
+    --x: 0px;
+    --y: 8px;
+    --z: 1;
+    --dots: 20px;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background-color: var(--sheet);
+    background-image: radial-gradient(
+      circle at center,
+      var(--dot) 1.1px,
+      transparent 1.6px
+    );
+    background-position: calc(var(--x) - var(--dots) / 2)
+      calc(var(--y) - var(--dots) / 2);
+    background-size: var(--dots) var(--dots);
+    direction: ltr;
+    & > canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    & > canvas[data-canvas="ink"] {
+      pointer-events: none;
+    }
+    & > canvas[data-canvas="live"] {
+      touch-action: none;
+      cursor: crosshair;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    &[data-tool="look"] > canvas[data-canvas="live"] {
+      cursor: grab;
+    }
+    & > .vf-code {
+      color: var(--line);
+    }
+  }
+  .ml-world {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    transform: translate(var(--x), var(--y)) scale(var(--z));
+    transform-origin: 0 0;
+    pointer-events: none;
+    & > * {
+      position: absolute;
+    }
+    & button {
+      pointer-events: auto;
+    }
+  }
+  .ml-clear {
+    left: 56px;
+    background: var(--sheet);
+  }
+
+  /* what the explanation wrote: in type, and never in a colour of ink */
+  .ml-print {
+    top: 0;
+    left: 64px;
+    width: max-content;
+    max-width: min(600px, calc(100vw - 32px));
+    &:not(:empty) {
+      padding-top: 20px;
+    }
+  }
+  .ml-why {
+    display: flex;
+    gap: 4px;
+    width: fit-content;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 24px;
+    direction: rtl;
+    & > b {
+      color: var(--ink);
+    }
+  }
+  .ml-said {
+    width: fit-content;
+    max-width: 100%;
+    font-size: 26px;
+    line-height: 48px;
+    & bdi {
+      overflow-y: visible;
+    }
+  }
+  .ml-stopped {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 320px;
+    margin-top: 8px;
+    padding-top: 4px;
+    border-top: 1px solid var(--control);
+    font-size: 14px;
+    line-height: 28px;
+    white-space: nowrap;
+    direction: rtl;
+    & > b {
+      font-weight: 600;
+    }
+    & > span {
+      color: var(--soft);
+    }
+    & > .app-quiet {
+      /* A thumb's height also where the board is a little further away. */
+      min-height: 48px;
+      margin-inline-start: auto;
+      padding-inline: 4px;
+      font-size: 14px;
+    }
+  }
+  .ml-typed {
+    padding-top: 8px;
+    color: var(--ink-blue);
+    & > li {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    & .ml-said {
+      margin-inline-end: 12px;
+    }
+  }
+  /* As large for a thumb where the board is further away. */
+  .ml-typed-keys {
+    display: flex;
+    gap: 4px;
+    transform: scale(calc(1 / min(var(--z), 1)));
+    transform-origin: 0 50%;
+  }
+  .ml-first {
+    left: 64px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 28px;
+    color: var(--soft);
+    white-space: nowrap;
+    transition: opacity var(--fast);
+    & > i {
+      width: 2px;
+      height: 28px;
+      border-radius: 1px;
+      background: var(--ink-blue);
+    }
+    & > span {
+      padding-inline: 4px;
+      border-radius: 6px;
+      background: var(--sheet);
+      direction: rtl;
+    }
+    &.ml-gone {
+      opacity: 0;
+    }
+  }
+  /* beside the writing, and as large whatever its size */
+  .ml-at {
+    transform: scale(calc(1 / var(--z)));
+    transform-origin: 0 50%;
+  }
+  .ml-beside {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 20px;
+    margin-top: -10px;
+    color: var(--amber);
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    li > & {
+      margin-top: 0;
+    }
+  }
+  .ml-sign {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background: var(--amber);
+    color: var(--sheet);
+    font-weight: 700;
+    &[data-verdict="right"] {
+      background: var(--good);
+    }
+    & > svg {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+  .ml-slot {
+    width: 72px;
+    height: 36px;
+    border: 1.5px dashed var(--amber);
+    border-radius: 8px;
+  }
+  .ml-soft {
+    padding-inline: 6px;
+    border-radius: 6px;
+    background: var(--sheet);
+    color: var(--soft);
+    direction: rtl;
+  }
+  .ml-picked {
+    display: flex;
+    margin-top: -56px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--ink);
+    color: var(--sheet);
+    transform-origin: 0 100%;
+    & > button {
+      height: 44px;
+      padding-inline: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+  }
+
+  /* what is said of the sheet */
+  .ml-notes {
+    position: absolute;
+    z-index: 3;
+    top: 16px;
+    left: 50%;
+    display: grid;
+    gap: 8px;
+    width: max-content;
+    max-width: min(440px, calc(100% - 32px));
+    transform: translateX(-50%);
+    direction: rtl;
+    &:not(:has(button)) {
+      pointer-events: none;
+    }
+    & > :is(.ex-notice, .ml-note):not(:empty) {
+      margin: 0;
+      padding: 10px 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--face);
+      box-shadow: var(--raise);
+    }
+    & > .ex-notice:has([data-study-stop], [data-locked]) {
+      padding: 0;
+    }
+    & .ml-fresh {
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+    .ml-page[data-written] & .ex-notice:has(.ml-fresh) {
+      display: none;
+    }
+  }
+
+  /* one quiet card */
+  .ml-card {
+    position: absolute;
+    z-index: 4;
+    top: 16px;
+    right: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 320px;
+    max-height: calc(100% - 104px);
+    padding: 16px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--face);
+    box-shadow: var(--raise);
+    direction: rtl;
+    outline: 0;
+    & h3 {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-inline-end: 36px;
+      font-weight: 600;
+    }
+    & > .ex-hints {
+      margin: 0;
+    }
+  }
+  .ml-close {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+  }
+  .ml-good,
+  .ml-good > .app-icon {
+    color: var(--good);
+  }
+  .ml-sample {
+    padding: 4px 10px;
+    border: 1px dotted var(--control);
+    border-radius: 8px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .ml-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .ml-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    & > .app-quiet {
+      margin-inline: 0;
+      padding-inline: 0;
+    }
+    & > small {
+      color: var(--soft);
+      font-size: 14px;
+    }
+  }
+  .ml-ai {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    & > .app-quiet {
+      margin-inline: 0;
+      padding-inline: 0;
+      font-size: 14px;
+    }
+  }
+  .ml-old .app-menu-line {
+    padding-inline: 8px;
+  }
+  /* the model solution, beside his own */
+  .ml-solution {
+    position: absolute;
+    z-index: 3;
+    top: 16px;
+    right: 24px;
+    width: min(400px, 46%);
+    max-height: calc(100% - 104px);
+    padding: 12px 14px;
+    overflow: auto;
+    border-inline-end: 2px solid var(--control);
+    background: var(--sheet);
+    direction: rtl;
+    & h3 {
+      font-weight: 600;
+    }
+    & li {
+      padding: 8px;
+      border-radius: 10px;
+      &[data-marked] {
+        background: var(--amber-tint);
+      }
+    }
+    & li .ml-why {
+      margin-right: auto;
+    }
+  }
+  .ml-step {
+    font-size: 21px;
+    line-height: 36px;
+  }
+
+  /* what floats at the foot */
+  .ml-tray,
+  .ml-zoom,
+  .ml-pill,
+  .ml-menu {
+    position: absolute;
+    z-index: 5;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--face);
+    box-shadow: var(--raise);
+  }
+  .ml-tray {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 52px;
+    padding-inline: 12px 6px;
+    transform: translateX(-50%);
+    direction: rtl;
+  }
+  .ml-group {
+    display: flex;
+    align-items: center;
+  }
+  .ml-pens {
+    display: flex;
+    align-self: flex-end;
+    height: 60px;
+    margin-top: -10px;
+    overflow: hidden;
+  }
+  .ml-pen {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 40px;
+    height: 60px;
+    & > svg {
+      transform: translateY(20px);
+      transition: transform 200ms var(--ease);
+      fill: var(--pen);
+    }
+    & > i {
+      display: none;
+    }
+    &:hover > svg {
+      transform: translateY(14px);
+    }
+    &[aria-pressed="true"] > svg {
+      transform: translateY(2px);
+    }
+    .ml-page &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+  .ml-wood {
+    fill: var(--tint);
+  }
+  .ml-line {
+    width: 18px;
+    border-radius: 4px;
+    background: currentColor;
+  }
+  .ml-line-thin {
+    height: 3px;
+  }
+  .ml-line-bold {
+    height: 7px;
+  }
+  .ml-apart {
+    width: 1px;
+    height: 24px;
+    margin-inline: 8px;
+    background: var(--line);
+  }
+  .ml-dot {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    width: 8px;
+    height: 8px;
+    border: 1px solid var(--face);
+    border-radius: 4px;
+  }
+  .ml-menu {
+    bottom: 60px;
+    left: 0;
+    min-width: 232px;
+    max-height: calc(100dvh - 200px);
+    padding: 6px;
+    overflow: auto;
+  }
+  .ml-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 12px;
+    border-radius: 10px;
+    white-space: nowrap;
+    & > svg {
+      width: 20px;
+      height: 20px;
+      color: var(--soft);
+    }
+    &:hover,
+    &[aria-pressed="true"] {
+      background: var(--tint);
+    }
+    &:disabled {
+      background: none;
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+  .ml-zoom {
+    right: 24px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding-inline: 2px;
+    direction: rtl;
+  }
+  .ml-percent {
+    min-width: 48px;
+    height: 40px;
+    color: var(--soft);
+    font-size: 14px;
+    text-align: center;
+  }
+  .ml-pill {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 56px;
+    padding-inline: 16px 8px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    direction: rtl;
+    &:not(:has(.ml-bar)) {
+      padding-inline: 8px;
+    }
+  }
+  .ml-bar {
+    width: 48px;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--tint);
+    & > b {
+      display: block;
+      width: 16px;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--link);
+      animation: ml-wait 1.2s ease-in-out infinite alternate;
+    }
+  }
+  .ml-ask {
+    position: absolute;
+    z-index: 5;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 24px;
+    width: 56px;
+    height: 56px;
+    border-radius: 28px;
+    box-shadow: 0 6px 20px rgb(7 43 94 / 0.28);
+  }
+  .ml-page .app-tell {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    z-index: 9;
+    background: var(--ink);
+    color: var(--sheet);
+  }
+  .ml-narrow {
+    display: none;
+  }
+
+  @media (max-width: 1000px), (pointer: coarse) {
+    .ml-key {
+      width: 44px;
+      height: 44px;
+    }
+    .ml-percent {
+      height: 44px;
+    }
+    .ml-pen {
+      width: 44px;
+    }
+    .ml-tray {
+      height: 56px;
+    }
+    .ml-pens {
+      height: 64px;
+    }
+    .ml-zoom {
+      height: 48px;
+    }
+  }
+  @media (max-width: 1000px) {
+    /* Two fingers do it there. The key that shows it all stays. */
+    .ml-zoom > .ml-key {
+      display: none;
+    }
+    .ml-zoom {
+      right: 16px;
+    }
+    .ml-tray {
+      left: calc(50% + 8px);
+    }
+    .ml-card,
+    .ml-solution {
+      right: 16px;
+    }
+  }
+
+  @media (max-width: 700px) {
+    .ml-wide {
+      display: none;
+    }
+    .ml-key.ml-narrow {
+      display: grid;
+    }
+    .ml-item.ml-narrow {
+      display: flex;
+    }
+    .ml-name {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      gap: 0 4px;
+      align-content: center;
+      padding-inline: 4px 12px;
+      & > .ex-out {
+        grid-row: 1 / 3;
+      }
+      & > h2 {
+        align-self: end;
+        overflow: hidden;
+        line-height: 22px;
+        text-overflow: ellipsis;
+      }
+      & > small {
+        grid-row: 2;
+        grid-column: 2;
+        align-self: start;
+        margin: 0;
+        line-height: 18px;
+      }
+      & > .ml-acts {
+        grid-row: 1 / 3;
+        grid-column: 3;
+      }
+    }
+    .ml-asked {
+      gap: 0;
+      padding-inline: 16px 8px;
+    }
+    .ml-asked-in {
+      max-height: 30dvh;
+      padding-block: 0 10px;
+    }
+    .ml-question {
+      gap: 0 12px;
+      font-size: 21px;
+      line-height: 40px;
+    }
+    .ml-said {
+      font-size: 24px;
+      line-height: 44px;
+    }
+    .ml-stopped {
+      min-width: 0;
+    }
+    .ml-tray {
+      right: 16px;
+      left: auto;
+      padding-inline: 6px;
+      transform: none;
+    }
+    .ml-menu {
+      right: 0;
+      left: auto;
+    }
+    .ml-menu-pen {
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+      padding: 8px;
+      & .ml-pen {
+        align-items: center;
+        height: 44px;
+        border-radius: 10px;
+        & > svg {
+          display: none;
+        }
+        & > i {
+          display: block;
+          width: 20px;
+          height: 20px;
+          border-radius: 10px;
+          background: var(--pen);
+        }
+        &[aria-pressed="true"] {
+          background: var(--tint);
+        }
+      }
+    }
+    .ml-zoom {
+      display: none;
+    }
+    .ml-pill {
+      right: 16px;
+      left: auto;
+      transform: none;
+    }
+    .ml-ask {
+      left: 16px;
+    }
+    .ml-notes {
+      top: 8px;
+      width: calc(100% - 16px);
+      max-width: none;
+      font-size: 14px;
+      line-height: 20px;
+    }
+    .ml-card,
+    .ml-solution {
+      top: auto;
+      right: 16px;
+      bottom: calc(88px + env(safe-area-inset-bottom));
+      left: 16px;
+      width: auto;
+      max-height: 60%;
+    }
+    .ml-solution {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--face);
+      box-shadow: var(--raise);
+    }
+    .ml-step {
+      font-size: 19px;
+      line-height: 32px;
+    }
+  }
+  @media (max-width: 379px) {
+    .ml-saved:not(.ml-not-saved) {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ml-page.ml-page.ml-page {
+      & *,
+      & *::before,
+      & *::after {
+        transition: none;
+        animation: none;
+      }
+    }
+  }
+}
+
+@keyframes ml-wait {
+  to {
+    transform: translateX(-32px);
+  }
+}

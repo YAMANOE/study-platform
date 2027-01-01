@@ -955,6 +955,8 @@ export function explanation(asked) {
   const empty = {
     activity_id: id,
     has_voice: false,
+    video_url: null,
+    captions_url: null,
     version: null,
     duration_ms: null,
     question: null,

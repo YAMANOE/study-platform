@@ -6,27 +6,42 @@ import type { SolutionSheetProps } from "@/components/mathlab"
 
 export function SolutionSheet({
   picture,
+  drawings,
   notes,
   hints,
   compare,
+  watermark,
+  previous = [],
+  onPrevious,
+  onVideo,
+  onClose,
+  onCorrect,
   ...props
 }: SolutionSheetProps) {
-  const { draft, onChange, saveState } = props
+  const { draft, onChange, saveState, kind, place, backName, stopped } = props
   const [typed, setTyped] = useState(draft?.typed.join("\n") ?? "")
+  const [said, setSaid] = useState("")
   return (
-    <>
-      {picture}
-      <section className="ex-slot">
+    <div className="ml-page" style={{ overflow: "auto" }}>
+      <header>
+        <button type="button" className="ex-out" onClick={onClose}>
+          {backName}
+        </button>
+        <h2 tabIndex={-1}>
+          MathLab، {kind}، {place}
+        </h2>
+      </header>
+      <div>
+        <div data-question>
+          {picture}
+          {drawings}
+        </div>
         {notes}
         {hints}
-      </section>
-      <div
-        data-double={JSON.stringify(props)}
-        data-save={saveState}
-        className="ex-board"
-      >
         <textarea
           aria-label="double"
+          data-double={JSON.stringify(props)}
+          data-save={saveState}
           value={typed}
           onChange={({ target: { value } }) => {
             setTyped(value)
@@ -37,14 +52,50 @@ export function SolutionSheet({
             })
           }}
         />
-      </div>
-      <div className="ex-main">
+        {previous.length > 0 && (
+          <ul aria-label="أوراقك السابقة">
+            {previous.map(({ id, name }) => (
+              <li key={id}>
+                <button type="button" onClick={() => onPrevious?.(id)}>
+                  ورقة {name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button type="button" className="app-key" onClick={onVideo}>
+          {stopped ? "ارجع إلى الشرح" : "فيديو الشرح"}
+        </button>
+        <button
+          type="button"
+          className="app-key"
+          onClick={() =>
+            onCorrect?.(new AbortController().signal).then(
+              (came) => setSaid(JSON.stringify(came)),
+              (error) => setSaid(error.code ?? String(error)),
+            )
+          }
+        >
+          صحّح حلّي
+        </button>
+        <output data-correction>{said}</output>
         {compare && (
-          <button type="button" className="app-key" onClick={compare.onPress}>
+          <button
+            type="button"
+            className="app-key"
+            onClick={async () => {
+              const closed = await compare.ask?.()
+              if (closed) setSaid(closed)
+              else if (compare.solution)
+                setSaid(JSON.stringify(compare.solution))
+              else compare.onPress?.()
+            }}
+          >
             {compare.name}
           </button>
         )}
+        {watermark}
       </div>
-    </>
+    </div>
   )
 }

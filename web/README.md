@@ -24,7 +24,12 @@ bun run dev      # http://localhost:5173 ويحوّل /api إلى http://localho
 صفحة الكتاب وفهرسه في إطار النظام الهادئ (`src/components/app` و`src/styles/app-system.css`)، وباقي الشاشات في الإطار القديم حتى يأتي دورها.
 «موادي» في `subjects.tsx`، والمادة بكتابيها على `/subjects/$grade/$title`، وختام الدرس على `/book/$bookId/lesson/$first` حيث `$first` أول صفحة من الدرس، وتحته `/summary` (قوانين الدرس مقصوصة من صفحاتها، و`?view=map` للخريطة) و`/test` («اختبر نفسك»: صناديق «أتحقَّق من فهمي» على صفحاتها بمكوّن `Leaf` نفسه، تفتح عند أسئلتها فقط بحساب `src/lib/box-layout.ts`). هذه الشاشات الخمس في الإطار الهادئ أيضًا، ومكوّناتها وأنماطها في `src/components/subjects`، واختبارها `tests/subjects.spec.ts`.
 صورة الصفحة تُطلب بالعرض الذي تتّسع له الشاشة (`usePageImage` في `src/components/book/page-image.tsx`)، واختبارها مع حدّ الطلبات في `tests/page-images.spec.ts`.
-مشغّل «فيديو الشرح» وMathLab وجهان لمكان واحد (اللوحتان J54 وJ55) في `src/components/explain` و`src/styles/explain.css`: السؤال مقصوص من صورة الصفحة نفسها (`cut-out.tsx`)، ولا يوجد تسجيل بعد فتُكتب خطوات الكتاب سطرًا سطرًا. دوال اختبارهما في `tests/explain.ts`.
+«فيديو الشرح» وMathLab وجهان لمكان واحد فوق صفحة الكتاب (`src/components/book/full-screen.tsx`).
+
+- **المشغّل (D269، اللوحة J54):** `src/components/book/player.tsx` وأجزاؤه في `src/components/film`، وشكله في `src/styles/film.css`. لا يعرف إلا ساعة واحدة (`clock.ts`): إن وُجد `video_url` فالساعة هي عنصر `<video>`، وإن لم يوجد (كل شرح اليوم) تُكتب خطوات الكتاب داخل الصورة نفسها في أوقاتها. ما يحدث عند الإيقاف كلمة واحدة في `src/lib/film.ts`: ‏`ON_PAUSE` ‏`offer` أو `jump`. اختباره `tests/player.spec.ts`، ويصنع فيلمًا صغيرًا بنفسه (`tests/film.ts`).
+- **MathLab (D268، اللوحة J97):** `src/components/mathlab`. ما تحت القلم في `surface.ts` خارج React، والشكل في `src/styles/mathlab.css`. السؤال يُكتب بالخط (`question.tsx`) إلا ما لا يجوز أو لا يُوثق به فيُقص من الصفحة. `ink-surface.tsx` و`paper.ts` هما الورقة القديمة، وتستعملها مسوّدة الامتحان وحدها.
+
+السؤال المقصوص من صورة الصفحة في `src/components/explain/cut-out.tsx`، وما يشتركان فيه في `src/styles/explain.css`، ودوال اختبارهما في `tests/explain.ts`.
 الحفظ وقواعد التعارض في `src/lib/practice.ts`، وMathLab نفسها في `src/components/mathlab`.
 «تقدّمي» على `/progress`، ومادة واحدة على `/progress/{الصف}/{المادة}`، و«دفتر أخطائي» على `/progress/mistakes`، ومنطقها في `src/lib/progress.ts`، وعقدها في `docs/api-progress.md`.
 «خطتي» على `/` و`/week`، وما تركه الطالب في كتاب على `/left/{الكتاب}`. المهمة على `/task/{المهمة}`، وإنشاء الخطة ومعاينتها على `/arrange`. منطقها في `src/lib/planner.ts`، وعقدها في `docs/api-planner.md`، وشكلها في `src/styles/plan.css` و`src/styles/planner.css`.

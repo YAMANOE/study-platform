@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
-import { leave, screen } from "./explain"
+import { fromMenu, leave, screen } from "./explain"
 import { smallTargets } from "./keys"
 import { makeAccount, subscribe } from "./student"
 
@@ -164,6 +164,7 @@ test("hints: one at a time when asked, two at most, and still open after", async
   await page.reload()
   await expect(hints).toHaveCount(2)
   await page.locator('[data-pair$="/pr1.q1"] [data-open=sheet]').click()
+  await fromMenu(page, "تلميح")
   await expect(screen(page).locator("[data-hint]")).toHaveCount(2)
   await page.screenshot({
     path: `.screenshots/flow-hint-sheet-${test.info().project.name}.png`,
@@ -180,7 +181,8 @@ test("a hint is reached from the sheet, where the student is trying", async ({
   page,
 }) => {
   await signUp(page, "/book/TEST_SE1/3?mathlab=pr1.q1")
-  await screen(page).getByRole("button", { name: "التلميح" }).click()
+  // «تلميح» is the asking: the first comes at once, and the second does not.
+  await fromMenu(page, "تلميح")
   await expect(screen(page).locator("[data-hint]")).toHaveCount(1)
   await expect(
     screen(page).getByRole("toolbar", { name: "أدوات الكتابة" }),
@@ -189,7 +191,11 @@ test("a hint is reached from the sheet, where the student is trying", async ({
   await expect(
     screen(page).getByRole("toolbar", { name: "أدوات الكتابة" }),
   ).toBeVisible()
-  await expect(screen(page).locator("[data-hints]")).toHaveCount(0)
+  // An example has none, so there is no key that would lead to nothing.
+  await screen(page).getByRole("button", { name: "المزيد" }).click()
+  await expect(
+    screen(page).locator("[data-menu]").getByRole("button", { name: "تلميح" }),
+  ).toHaveCount(0)
 })
 
 test("a solution shown while offline is counted when the connection is back", async ({

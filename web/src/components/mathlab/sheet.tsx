@@ -1,5 +1,4 @@
 import {
-  type KeyboardEvent,
   lazy,
   Suspense,
   useCallback,
@@ -8,22 +7,75 @@ import {
   useRef,
   useState,
 } from "react"
+
+import { Icon } from "@/components/app/icon"
+import { AssistantMark } from "@/components/app/mark"
+import { LookKey } from "@/components/book/full-screen"
 import { Sign } from "@/components/exam/icon"
-import { Row } from "@/components/explain/row"
-import { Tool } from "@/components/explain/tool"
+import { useTell } from "@/components/exam/not-ready"
+import { LockNote } from "@/components/locked"
 import { RichText } from "@/components/rich-text"
+import { ApiError, type Correction } from "@/lib/api"
+import { setLook, useDark } from "@/lib/look"
+import { examIn, stopOf } from "@/lib/notices"
+import { type Lock, lockOf } from "@/lib/plan"
 import { cn } from "@/lib/utils"
+import { apiErrorMessage } from "@/lib/validation"
 import type { SheetDraft, SheetStroke, SolutionSheetProps } from "."
-import { MAX_HEIGHT, MAX_LINES, MAX_POINTS, MAX_STROKES, span } from "./ink"
-import { InkSurface } from "./ink-surface"
+import {
+  boxAround,
+  COLOURS,
+  COLUMN,
+  type Colour,
+  MAX_LINES,
+  MAX_POINTS,
+  MAX_STROKES,
+  type Tones,
+  type Width,
+} from "./ink"
+import { SheetName } from "./name"
+import { Question } from "./question"
+import {
+  faceOf,
+  LineMark,
+  ModelSolution,
+  numbersOf,
+  ResultWords,
+} from "./result"
+import { Surface, type ToolName } from "./surface"
 
 // The maths field is 220 kB: it comes only when the student asks to type.
 const LineEditor = lazy(() => import("./line-editor"))
 
 const DEBOUNCE_MS = 600
 const UNDO_STEPS = 200
+/** Where the first line of an empty board stands, and his first under a print. */
+const FIRST = { empty: 40, under: 20 }
+
+const PENS: Record<Colour, string> = {
+  blue: "قلم أزرق",
+  green: "قلم أخضر",
+  violet: "قلم بنفسجي",
+  rose: "قلم زهري",
+}
+const WIDTHS: [Width, string][] = [
+  ["thin", "خط رفيع"],
+  ["bold", "خط عريض"],
+]
 
 type Work = Pick<SheetDraft, "strokes" | "typed">
+
+/** What stands over the board. Without one of them he writes. */
+type Face =
+  | "busy"
+  | "result"
+  | "edit"
+  | "compare"
+  | "hints"
+  | "previous"
+  | "clear"
+  | "unready"
+  | "failed"
 
 /** A sheet belongs to one activity: another activity starts another sheet. */
 export function SolutionSheet(props: SolutionSheetProps) {
@@ -31,15 +83,27 @@ export function SolutionSheet(props: SolutionSheetProps) {
 }
 
 function Sheet({
+  kind,
+  place,
+  backName,
+  onClose,
   question,
+  picture,
+  drawings,
   prefill,
+  stopped,
+  onVideo,
   draft,
   onChange,
   saveState,
-  picture,
   notes,
   hints,
+  previous = [],
+  onPrevious,
+  onCorrect,
   compare,
+  watermark,
+  assistant,
 }: SolutionSheetProps) {
   const [work, setWork] = useState<Work>(() => ({
     strokes: draft?.strokes ?? [],
@@ -47,40 +111,40 @@ function Sheet({
   }))
   const [past, setPast] = useState<Work[]>([])
   const [future, setFuture] = useState<Work[]>([])
-  const [tool, setTool] = useState<SheetStroke["tool"]>("pen")
+  const [tool, setTool] = useState<ToolName>("pen")
+  const [colour, setColour] = useState<Colour>("blue")
+  const [width, setWidth] = useState<Width>("thin")
+  const [writing, setWriting] = useState(false)
+  const [picked, setPicked] = useState<SheetStroke[]>([])
+  const [percent, setPercent] = useState(100)
+  const [menu, setMenu] = useState<"pen" | "more">()
+  const [face, setFace] = useState<Face>()
+  const [result, setResult] = useState<Correction>()
+  const [rest, setRest] = useState(false)
+  const [problem, setProblem] = useState<{ text?: string; lock?: Lock }>({})
+  const [folded, setFolded] = useState(() => window.innerHeight < 520)
   /** The typed line that is open: its place, or the end for a new one. */
   const [editing, setEditing] = useState<number>()
-  /** «صحّحلي»: of the whole sheet, of one line, or of nothing written yet. */
-  const [asked, setAsked] = useState<"sheet" | "line" | "empty">()
-  const typeButton = useRef<HTMLButtonElement>(null)
-  const scroller = useRef<HTMLElement>(null)
-  const paper = useRef<HTMLDivElement>(null)
-  /** The ruled line he is on, counted on the paper alone. */
-  const [current, setCurrent] = useState(0)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  const measured = useCallback(
-    (width: number, height: number) =>
-      setSize((known) =>
-        known.width === width && known.height === height
-          ? known
-          : { width, height },
-      ),
-    [],
-  )
-  const least = useRoom(scroller, paper, work.typed.length, size.width)
+  const { tell, line } = useTell()
+  const dark = useDark()
 
   const blocked = useStopped(saveState)
   const revision = draft?.revision ?? 0
-  const { changed, unsent } = useDebounced(onChange, saveState)
+  const { changed, unsent, flush } = useDebounced(onChange, saveState)
 
   const points = work.strokes.reduce((sum, one) => sum + one.points.length, 0)
-  const full =
-    work.strokes.length >= MAX_STROKES ||
-    points >= MAX_POINTS ||
-    work.strokes.some((one) => span(one)[1] >= MAX_HEIGHT)
+  const full = work.strokes.length >= MAX_STROKES || points >= MAX_POINTS
+  const empty = work.strokes.length === 0 && work.typed.length === 0
+  /** The board is looked at, and moved, and not written on. */
+  const looking = face === "busy" || face === "compare"
 
   const show = (next: Work) => {
-    setAsked(undefined)
+    // What was corrected is no longer what is there. While he mends a line the
+    // marks stay beside the others (D107).
+    if (face !== "edit" && face !== "hints") {
+      setResult(undefined)
+      setFace(undefined)
+    }
     setWork(next)
     changed({ revision, ...next })
   }
@@ -91,294 +155,883 @@ function Sheet({
   }
   const undo = () => {
     const before = past.at(-1)
-    if (!before || blocked) return
+    if (!before || blocked || looking) return
     setPast(past.slice(0, -1))
     setFuture([...future, work])
     show(before)
   }
   const redo = () => {
     const after = future.at(-1)
-    if (!after || blocked) return
+    if (!after || blocked || looking) return
     setFuture(future.slice(0, -1))
     setPast([...past, work])
     show(after)
   }
-  const setLine = (index: number, line?: string) => {
-    const typed = [...work.typed]
-    typed.splice(index, 1, ...(line === undefined ? [] : [line]))
-    change({ ...work, typed })
+  const setLine = (index: number, typed?: string) => {
+    const lines = [...work.typed]
+    lines.splice(index, 1, ...(typed === undefined ? [] : [typed]))
+    change({ ...work, typed: lines })
   }
-  // The keys take the lower half of a phone: what is typed goes above them.
+
+  // The board
+  const pad = useRef<HTMLDivElement>(null)
+  const ink = useRef<HTMLCanvasElement>(null)
+  const over = useRef<HTMLCanvasElement>(null)
+  const print = useRef<HTMLDivElement>(null)
+  const surface = useRef<Surface>(undefined)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const top = size.height
+  const tones = useTones(pad)
+  const state = {
+    strokes: work.strokes,
+    tool,
+    colour,
+    width,
+    closed: blocked || full || looking,
+    points,
+    top,
+    tones,
+  }
+  const now = useRef(state)
+  now.current = state
+  const told = useRef({ change, tell })
+  told.current = { change, tell }
+  const latest = useRef(work)
+  latest.current = work
+  /** What stands typeset, in pixels at 100 %, with its margin. */
+  const printed = size.height ? 64 + size.width + 16 : 0
+  const whole = (room?: number) =>
+    surface.current?.whole(printed, room) ?? { x: 0, y: 0, z: 1 }
+  const wholeNow = useRef(whole)
+  wholeNow.current = whole
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: made once; what changes goes through `set`.
+  useLayoutEffect(() => {
+    if (!pad.current || !ink.current || !over.current) return
+    let rubbed = 0
+    const made = new Surface(
+      pad.current,
+      ink.current,
+      over.current,
+      now.current,
+      {
+        onWriting: setWriting,
+        onChange: (strokes) =>
+          told.current.change({ ...latest.current, strokes }),
+        onPick: setPicked,
+        onCamera: ({ z }) => setPercent(Math.round(z * 100)),
+        onPrintRubbed: () => {
+          if (Date.now() - rubbed < 4000) return
+          rubbed = Date.now()
+          told.current.tell("كتابة الشرح لا تُمسح. اكتب تحتها.")
+        },
+      },
+    )
+    surface.current = made
+    return () => made.destroy()
+  }, [])
+  useLayoutEffect(() => surface.current?.set(state))
+
+  // What the explanation wrote, and his typed lines, stand over the ink.
+  useLayoutEffect(() => {
+    const node = print.current
+    if (!node) return
+    const measure = () => {
+      const { offsetWidth: width, offsetHeight: height } = node
+      setSize((known) =>
+        known.width === width && known.height === height
+          ? known
+          : { width, height },
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  // The sheet opens with all of it in sight, and again for a turned screen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: for a new size of the print or the screen alone.
+  useLayoutEffect(() => {
+    if (past.length === 0) surface.current?.look(whole())
+  }, [size])
   useEffect(() => {
-    if (editing !== undefined)
-      paper.current?.scrollIntoView({ block: "start", behavior: "instant" })
-  }, [editing])
-  // What the board had written may be tall: his own lines come into sight.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the paper has its size.
-  useEffect(() => {
-    const node = scroller.current
-    if (!node || !size.width || !paper.current) return
-    const line = LINE * size.width
-    const end = paper.current.offsetTop + 2 * line
-    if (prefill.length > 0 && end > node.clientHeight)
-      node.scrollTo({ top: end - node.clientHeight, behavior: "instant" })
-  }, [size.width > 0])
+    const node = pad.current
+    if (!node) return
+    let before = node.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (node.clientWidth === before) return
+      before = node.clientWidth
+      surface.current?.look(wholeNow.current())
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  const choose = (next: ToolName) => {
+    setTool(next)
+    setMenu(undefined)
+  }
+  const pen = (next: Colour) => {
+    setColour(next)
+    setTool("pen")
+  }
+
+  // The maths field
+  const more = useRef<HTMLButtonElement>(null)
   const takeEarlyKeys = useEarlyKeys(editing)
   const closeEditor = () => {
     setEditing(undefined)
-    typeButton.current?.focus()
+    more.current?.focus()
   }
+
+  // «صحّح حلّي»
+  const asking = useRef<AbortController>(undefined)
+  useEffect(() => () => asking.current?.abort(), [])
+  const correct = async () => {
+    if (empty) return tell("اكتب أول سطر من حلّك.")
+    if (!work.typed.length && work.strokes.every((one) => one.draft))
+      return tell("كل ما على الورقة مسوّدة، فلا شيء نصحّحه.")
+    surface.current?.pick([])
+    setMenu(undefined)
+    if (!onCorrect) return setFace("unready")
+    flush()
+    const controller = new AbortController()
+    asking.current = controller
+    setFace("busy")
+    try {
+      const came = await onCorrect(controller.signal)
+      if (controller.signal.aborted) return
+      setResult(came)
+      setRest(false)
+      setFace("result")
+      const phone = window.innerWidth <= 700
+      const room = (pad.current?.clientHeight ?? 0) - (phone ? 330 : 96)
+      surface.current?.glide(whole(Math.max(room, 200)))
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const ready =
+        !(error instanceof ApiError) || error.code !== "correction_unavailable"
+      setProblem({
+        lock: lockOf(error),
+        text:
+          examIn(error)?.message ??
+          stopOf(error)?.message ??
+          apiErrorMessage(error),
+      })
+      setFace(ready ? "failed" : "unready")
+    }
+  }
+  const cancel = () => {
+    asking.current?.abort()
+    setFace(undefined)
+  }
+  const look = async () => {
+    if (!compare?.solution) return compare?.onPress?.()
+    const closed = await compare.ask?.()
+    if (closed) {
+      setProblem({ text: closed })
+      setFace("failed")
+      return
+    }
+    setFace("compare")
+  }
+  const goBack = () => setFace(result ? "result" : undefined)
+
+  const wrong = result ? numbersOf(result, "first_wrong")[0] : undefined
+  const marks = face === "result" || face === "edit" ? result?.lines : undefined
+  const marked = result?.lines.find(({ number }) => number === wrong)
+  const compareKey = compare && (
+    <div className="ml-foot">
+      <button type="button" className="app-quiet" onClick={look}>
+        {compare.name}
+      </button>
+      {compare.solution && <small>يكشف الحل كاملًا</small>}
+    </div>
+  )
+  const hintKey = hints && (
+    <button type="button" className="app-key" onClick={() => setFace("hints")}>
+      تلميح
+    </button>
+  )
 
   const shortcuts = (event: KeyboardEvent) => {
     // Inside the maths field these keys are the field's own.
-    if ((event.target as Element).closest("math-field")) return
+    if ((event.target as Element).closest?.(".ex-editor")) return
+    if (event.key === "Escape" && (menu || (face && face !== "edit"))) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (menu) setMenu(undefined)
+      else if (face === "busy") cancel()
+      else if (face === "compare") goBack()
+      else setFace(undefined)
+      return
+    }
     if (!(event.ctrlKey || event.metaKey)) return
-    const key = event.key.toLowerCase()
-    if (key === "z" && !event.shiftKey) undo()
-    else if (key === "y" || (key === "z" && event.shiftKey)) redo()
+    // The Arabic keyboard has another letter on the same key.
+    if (event.code === "KeyZ" && !event.shiftKey) undo()
+    else if (event.code === "KeyY" || event.code === "KeyZ") redo()
     else return
     event.preventDefault()
   }
+  // Of the whole screen: after a stroke no key on it has the keyboard.
+  const pressed = useRef(shortcuts)
+  pressed.current = shortcuts
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => pressed.current(event)
+    document.addEventListener("keydown", listen, true)
+    return () => document.removeEventListener("keydown", listen, true)
+  }, [])
+  useEffect(() => {
+    if (!menu) return
+    const outside = (event: Event) => {
+      if (!(event.target as Element).closest?.("[data-menu], [aria-haspopup]"))
+        setMenu(undefined)
+    }
+    document.addEventListener("pointerdown", outside, true)
+    return () => document.removeEventListener("pointerdown", outside, true)
+  }, [menu])
 
-  const line = LINE * size.width
-  const count = line > 0 ? Math.round(size.height / line) : 0
-  const before = prefill.length + work.typed.length
-  const here = work.strokes.filter(
-    (one) => one.tool === "pen" && lineOf(one) === current,
+  const around = boxAround(picked)
+  const aside = picked.length > 0 && picked.every((one) => one.draft)
+  const inviting =
+    work.strokes.length === 0 && !writing && !looking && !blocked && !editing
+
+  const penKeys = COLOURS.map((one) => (
+    <button
+      key={one}
+      type="button"
+      aria-label={PENS[one]}
+      title={PENS[one]}
+      aria-pressed={tool === "pen" && colour === one}
+      className="ml-pen"
+      style={{ "--pen": `var(--ink-${one})` } as object}
+      onClick={() => pen(one)}
+    >
+      <svg aria-hidden="true" width="16" height="48" viewBox="0 0 16 48">
+        <path d="M8 0L12.500 12H3.500z" />
+        <path d="M3.500 12H12.500L15 20H1z" className="ml-wood" />
+        <path d="M1 20H15V48H1z" />
+      </svg>
+      <i className="ml-colour" />
+    </button>
+  ))
+  const widthKeys = WIDTHS.map(([one, name]) => (
+    <button
+      key={one}
+      type="button"
+      aria-label={name}
+      title={name}
+      aria-pressed={width === one}
+      className="ml-key"
+      onClick={() => {
+        setWidth(one)
+        setTool("pen")
+      }}
+    >
+      <i className={`ml-line ml-line-${one}`} />
+    </button>
+  ))
+  const row = (
+    name: string,
+    sign: React.ReactNode,
+    press: () => void,
+    more?: React.ComponentProps<"button">,
+  ) => (
+    <button
+      type="button"
+      {...more}
+      className={cn("ml-item", more?.className)}
+      onClick={() => {
+        setMenu(undefined)
+        press()
+      }}
+    >
+      {sign}
+      {name}
+    </button>
   )
-  const empty = work.strokes.length === 0 && work.typed.length === 0
-  const finish = () => setAsked(empty ? "empty" : "sheet")
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: shortcuts for the buttons inside, which do the same.
-    <div data-solution-sheet onKeyDown={shortcuts} className="contents">
-      {picture ?? (
-        <section aria-label="السؤال" className="ex-clip">
-          <RichText
-            text={question}
-            fallback={question}
-            className="ex-typed whitespace-pre-line"
-          />
-        </section>
-      )}
-      <section
-        ref={scroller}
-        data-sheet
-        aria-label="ورقة الحل"
-        className="ex-board ex-sheet"
-      >
-        {prefill.length > 0 && (
-          <section data-prefill aria-label="ما كُتب حتى التوقف">
-            <ol className="ex-rows ex-heard">
-              {prefill.map(({ id, text, reason }, index) => (
-                <Row
-                  key={id}
-                  number={index + 1}
-                  reason={reason}
-                  passed={1}
-                  begun
-                >
-                  <RichText text={text} fallback={text} />
-                </Row>
-              ))}
-            </ol>
-          </section>
-        )}
-        {work.typed.length > 0 && (
-          <ol aria-label="سطورك المكتوبة بالكيبورد">
-            {work.typed.map((typed, index) => (
-              <TypedLine
-                key={index}
-                line={typed}
-                number={prefill.length + index + 1}
-                name={`السطر ${index + 1}`}
-                blocked={blocked}
-                onEdit={() => setEditing(index)}
-                onDelete={() => {
-                  setLine(index)
-                  closeEditor()
-                }}
-              />
-            ))}
-          </ol>
-        )}
-        <div
-          ref={paper}
-          className="ex-paper"
-          style={{ "--ln": `${line}px` } as object}
-        >
-          <ol className="ex-lines">
-            {Array.from({ length: count }, (_, index) => (
-              <li
-                key={index}
-                className={cn("ex-line", index === current && "ex-line-now")}
-              >
-                <button
-                  type="button"
-                  aria-pressed={index === current}
-                  aria-label={`السطر ${before + index + 1}`}
-                  onClick={() => setCurrent(index)}
-                >
-                  <span className="ex-number">{before + index + 1}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          {work.strokes.length === 0 && line > 0 && (
-            <p
-              aria-hidden="true"
-              className="app-t14 app-soft ex-write-here"
-              style={{ top: current * line, height: line }}
-            >
-              اكتب هنا بالقلم أو&nbsp;
-              <span className="pointer-coarse:hidden">بالفأرة</span>
-              <span className="hidden pointer-coarse:inline">بإصبعك</span>
-            </p>
-          )}
-          <InkSurface
-            label="ورقة الحل"
-            className="ex-ink"
-            strokes={work.strokes}
-            tool={tool}
-            points={points}
-            blocked={blocked || full}
-            least={least}
-            line={LINE}
-            onSize={measured}
-            onStroke={(stroke) => {
-              setCurrent(lineOf(stroke))
-              change({ ...work, strokes: [...work.strokes, stroke] })
-            }}
-          />
-        </div>
-      </section>
-
-      <SaveNote state={unsent ? "saving" : saveState} stopped={blocked} />
-
-      <section aria-label="ملاحظات الورقة" className="ex-slot">
-        {notes}
-        {blocked && (
-          <p role="alert" className="ex-notice">
-            الحفظ متوقف، فوقّفنا الكتابة. كل اللي كتبته باقي على الورقة، وبتكمّل
-            أول ما يرجع الحفظ.
-          </p>
-        )}
-        {full && !blocked && (
-          <p role="alert" className="ex-notice">
-            امتلأت الورقة وما بتوسع كتابة أكثر. كل اللي كتبته باقي.
-          </p>
-        )}
-        {work.typed.length >= MAX_LINES && !blocked && (
-          <p role="alert" data-lines-full className="ex-notice">
-            وصلت لأكثر عدد سطور بالكيبورد، {MAX_LINES} سطر. احذف سطرًا إذا بدك
-            تضيف غيره، أو كمّل بالقلم.
-          </p>
-        )}
-        <div className="ex-now">
-          <h3 className="app-strong">
-            {asked === "sheet"
-              ? "أنهيت الورقة"
-              : `أنت في السطر ${before + current + 1}`}
-          </h3>
-          {asked !== "sheet" && (
+    <div
+      data-solution-sheet
+      data-face={face ?? "write"}
+      data-written={!empty || undefined}
+      className="ml-page"
+    >
+      <header className="ml-top">
+        <SheetName {...{ kind, place, backName, onClose }}>
+          <SaveNote state={unsent ? "saving" : saveState} stopped={blocked} />
+          <span className="ml-wide">
+            <LookKey className="ml-key" />
+          </span>
+          {face !== "result" && face !== "compare" && face !== "busy" && (
             <button
               type="button"
-              className="app-act ex-check"
-              onClick={() => setAsked(here.length > 0 ? "line" : "empty")}
+              className="app-key app-key-main"
+              onClick={correct}
             >
-              <Sign name="yes" />
-              صحّح السطر
-              <bdi className="xm-plus">Plus</bdi>
+              صحّح حلّي
             </button>
           )}
-        </div>
-        <p role="status">
-          {asked === "empty"
-            ? empty
-              ? "اكتب أول سطر من حلك."
-              : "اكتب في هذا السطر أولًا."
-            : asked
-              ? "التصحيح لسا مش جاهز، فما في نتيجة نعرضها هلأ."
-              : empty &&
-                (prefill.length > 0
-                  ? "كمّل من حيث توقّف الشرح."
-                  : "هذه ورقة فارغة. اكتب أول سطر من الحل.")}
-          {asked === "sheet" && compare && ` ${compare.where}`}
-        </p>
-        <p className="hidden app-t14 app-soft pointer-coarse:block ex-fingers">
-          حرّك الورقة بإصبعين.
-        </p>
-        {hints}
-      </section>
-
-      <div role="toolbar" aria-label="أدوات الكتابة" className="ex-tools">
-        <Tool
-          sign="pen"
-          name="قلم"
-          aria-pressed={tool === "pen"}
-          onClick={() => setTool("pen")}
-        />
-        <Tool
-          sign="rubber"
-          name="ممحاة"
-          aria-pressed={tool === "eraser"}
-          onClick={() => setTool("eraser")}
-        />
-        <Tool
-          sign="rewind"
-          name="تراجع"
-          disabled={blocked || past.length === 0}
-          onClick={undo}
-        />
-        <Tool
-          sign="forward"
-          name="إعادة"
-          quiet
-          disabled={blocked || future.length === 0}
-          onClick={redo}
-        />
-        <Tool
-          sign="wipe"
-          name="امسح السطر"
-          disabled={blocked || here.length === 0}
-          onClick={() =>
-            change({
-              ...work,
-              strokes: work.strokes.filter((one) => !here.includes(one)),
-            })
-          }
-        />
-        <Tool
-          ref={typeButton}
-          sign="keys"
-          name="إدخال رياضي"
-          aria-expanded={editing !== undefined}
-          disabled={blocked || work.typed.length >= MAX_LINES}
-          onClick={() => setEditing(work.typed.length)}
-        />
-      </div>
-
-      <div className="ex-main">
-        {asked === "sheet" && compare ? (
+        </SheetName>
+        <section aria-label="السؤال" data-question className="ml-asked">
+          <div className={cn("ml-asked-in", folded && "ml-folded")}>
+            {picture ?? <Question text={question} folded={folded} />}
+            {!folded && drawings}
+          </div>
           <button
             type="button"
-            className="app-key app-key-main"
-            onClick={compare.onPress}
+            aria-label={folded ? "افتح السؤال" : "اطوِ السؤال"}
+            aria-expanded={!folded}
+            className="ml-key ml-fold"
+            onClick={() => setFolded(!folded)}
           >
-            {compare.name}
+            <Icon name="up" size={20} />
           </button>
-        ) : (
+        </section>
+      </header>
+
+      <div
+        ref={pad}
+        data-pad
+        data-tool={looking ? "look" : tool}
+        className="ml-pad"
+      >
+        {/* No dots behind what is typeset. His ink may still go over it. */}
+        <div aria-hidden="true" className="ml-world">
+          <div
+            className="ml-clear"
+            style={{ width: size.width + 16, height: size.height }}
+          />
+        </div>
+        <canvas ref={ink} data-canvas="ink" />
+        <canvas
+          ref={over}
+          role="img"
+          aria-label="لوح الحل. اكتب عليه بالقلم أو الفأرة أو الإصبع"
+          data-canvas="live"
+          data-ink
+        />
+        <div className="ml-world ml-over">
+          <div ref={print} className="ml-print">
+            {prefill.length > 0 && (
+              <section data-prefill aria-label="ما كتبه الشرح">
+                <ol>
+                  {prefill.map(({ id, text, reason }, index) => (
+                    <li key={id}>
+                      <div className="ml-why">
+                        <b>{index + 1}</b>
+                        {reason && (
+                          <div data-reason>
+                            <RichText text={reason} fallback={reason} />
+                          </div>
+                        )}
+                      </div>
+                      <RichText
+                        text={text}
+                        fallback={text}
+                        className="ml-said"
+                      />
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+            {stopped && (
+              <div data-stopped className="ml-stopped">
+                <b>هنا توقّف الشرح</b>
+                <span>
+                  الخطوة {stopped.step} من {stopped.of}
+                </span>
+                {onVideo && (
+                  <button type="button" className="app-quiet" onClick={onVideo}>
+                    <Sign name="play" />
+                    ارجع إلى الشرح
+                  </button>
+                )}
+              </div>
+            )}
+            {work.typed.length > 0 && (
+              <ol aria-label="سطورك المكتوبة بالكيبورد" className="ml-typed">
+                {work.typed.map((typed, index) => {
+                  const mark = marks?.find((one) => one.typed === index)
+                  return (
+                    <li key={index}>
+                      <RichText
+                        text={typed}
+                        fallback={<bdi dir="ltr">{typed}</bdi>}
+                        className="ml-said"
+                      />
+                      {mark ? (
+                        <span className="ml-beside">
+                          <LineMark
+                            verdict={mark.verdict}
+                            {...{ wrong, rest }}
+                            before={face === "edit"}
+                          />
+                        </span>
+                      ) : (
+                        <span className="ml-typed-keys">
+                          <button
+                            type="button"
+                            aria-label={`تعديل السطر ${index + 1}`}
+                            disabled={blocked || looking}
+                            className="ml-key"
+                            onClick={() => setEditing(index)}
+                          >
+                            <Icon name="pen" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`حذف السطر ${index + 1}`}
+                            disabled={blocked || looking}
+                            className="ml-key"
+                            onClick={() => {
+                              setLine(index)
+                              closeEditor()
+                            }}
+                          >
+                            <Icon name="close" />
+                          </button>
+                        </span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+          </div>
+          <p
+            data-first
+            aria-hidden={!inviting}
+            className={cn("ml-first", !inviting && "ml-gone")}
+            style={{ top: top ? top + FIRST.under : FIRST.empty }}
+          >
+            <i aria-hidden="true" />
+            <span>
+              {stopped ? "كمّل من هنا" : "اكتب حلّك هنا بالطريقة التي تريدها"}
+            </span>
+          </p>
+          {marks?.map(
+            ({ number, box, verdict }) =>
+              box && (
+                <span
+                  key={number}
+                  data-line={number}
+                  className="ml-at ml-beside"
+                  style={{
+                    left: box[2] * COLUMN + 14,
+                    top: top + ((box[1] + box[3]) / 2) * COLUMN,
+                  }}
+                >
+                  <LineMark
+                    {...{ verdict, wrong, rest }}
+                    before={face === "edit"}
+                  />
+                </span>
+              ),
+          )}
+          {around && (
+            <div
+              data-picked={picked.length}
+              className="ml-at ml-picked"
+              style={{
+                left: around[0] * COLUMN,
+                top: top + around[1] * COLUMN,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  change({
+                    ...work,
+                    strokes: work.strokes.map((one) => {
+                      if (!picked.includes(one)) return one
+                      const { draft: _, ...kept } = one
+                      return aside ? kept : { ...kept, draft: true }
+                    }),
+                  })
+                  tell(aside ? "رجعت للحل." : "مسوّدة: لا تدخل في التصحيح.")
+                }}
+              >
+                {aside ? "رجّعها للحل" : "مسوّدة"}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  change({
+                    ...work,
+                    strokes: work.strokes.filter(
+                      (one) => !picked.includes(one),
+                    ),
+                  })
+                }
+              >
+                امسح
+              </button>
+            </div>
+          )}
+        </div>
+        {watermark}
+
+        <section aria-label="ملاحظات الورقة" className="ml-notes">
+          {notes}
+          {blocked && (
+            <p role="alert" className="ml-note">
+              الحفظ متوقف، فوقّفنا الكتابة. كل اللي كتبته باقي على الورقة، وبتكمّل
+              أول ما يرجع الحفظ.
+            </p>
+          )}
+          {full && !blocked && (
+            <p role="alert" className="ml-note">
+              امتلأت الورقة وما بتوسع كتابة أكثر. كل اللي كتبته باقي.
+            </p>
+          )}
+          {work.typed.length >= MAX_LINES && !blocked && (
+            <p role="alert" data-lines-full className="ml-note">
+              وصلت لأكثر عدد سطور بالكيبورد، {MAX_LINES} سطر. احذف سطرًا إذا بدك
+              تضيف غيره، أو كمّل بالقلم.
+            </p>
+          )}
+        </section>
+
+        {face === "result" && result && (
+          <Card name="التصحيح">
+            <ResultWords result={result} rest={rest} />
+            <div className="ml-keys">
+              {faceOf(result) === "wrong" || faceOf(result) === "unread" ? (
+                <>
+                  <button
+                    type="button"
+                    className="app-key app-key-main"
+                    onClick={() => {
+                      setFace("edit")
+                      setTool("rubber")
+                      tell("الممحاة معك. امسح ما تريد تغييره.")
+                    }}
+                  >
+                    {faceOf(result) === "wrong"
+                      ? "عدّل السطر"
+                      : "أعد كتابة السطر"}
+                  </button>
+                  {faceOf(result) === "wrong" && !rest ? (
+                    <button
+                      type="button"
+                      className="app-key"
+                      onClick={() => setRest(true)}
+                    >
+                      راجع الباقي
+                    </button>
+                  ) : (
+                    hintKey
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="app-key app-key-main"
+                    onClick={
+                      faceOf(result) === "right"
+                        ? onClose
+                        : () => {
+                            setFace(undefined)
+                            setTool("pen")
+                          }
+                    }
+                  >
+                    {faceOf(result) === "right" ? backName : "كمّل الحل"}
+                  </button>
+                  {faceOf(result) === "part" && hintKey}
+                </>
+              )}
+            </div>
+            {compareKey}
+            <p className="ml-ai">
+              صحّحه الذكاء الاصطناعي وقد يخطئ.{" "}
+              <button
+                type="button"
+                className="app-quiet"
+                onClick={() => tell("إرسال حلّك لمن يراجعه غير جاهز بعد.")}
+              >
+                أظن حلّي صحيح
+              </button>
+            </p>
+          </Card>
+        )}
+        {face === "unready" && (
+          <Card name="التصحيح" onClose={() => setFace(undefined)}>
+            <h3>التصحيح غير جاهز بعد</h3>
+            <p role="status">
+              ورقتك محفوظة، ولم تُحسب محاولة.
+              {compare && " تقدر تقارن حلّك بنفسك."}
+            </p>
+            {compareKey}
+          </Card>
+        )}
+        {face === "failed" && (
+          <Card name="التصحيح" onClose={() => setFace(undefined)}>
+            {problem.lock ? (
+              <LockNote lock={problem.lock} />
+            ) : (
+              <p role="alert">{problem.text}</p>
+            )}
+            {compareKey}
+          </Card>
+        )}
+        {face === "hints" && (
+          <Card name="التلميحات" onClose={goBack}>
+            {hints}
+          </Card>
+        )}
+        {face === "previous" && (
+          <Card
+            name="أوراقك السابقة لهذا السؤال"
+            onClose={() => setFace(undefined)}
+          >
+            <h3>أوراقك السابقة لهذا السؤال</h3>
+            <p className="ml-why">
+              اختر ورقة لتفتحها. الورقة المفتوحة الآن تبقى محفوظة مع أوراقك.
+            </p>
+            <ul aria-label="أوراقك السابقة" className="ml-old">
+              {previous.map(({ id, name }) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    className="app-menu-line"
+                    onClick={() => onPrevious?.(id)}
+                  >
+                    ورقة {name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {face === "clear" && (
+          <Card name="امسح اللوح" onClose={() => setFace(undefined)}>
+            <h3>نمسح كل ما كتبته؟</h3>
+            <p>
+              {prefill.length > 0 && "كتابة الشرح تبقى. "}تقدر ترجّعه بزر «تراجع»
+              قبل أن تخرج.
+            </p>
+            <div className="ml-keys">
+              <button
+                type="button"
+                className="app-key app-key-main"
+                onClick={() => {
+                  setFace(undefined)
+                  change({ strokes: [], typed: [] })
+                }}
+              >
+                امسح الكل
+              </button>
+              <button
+                type="button"
+                className="app-key"
+                onClick={() => setFace(undefined)}
+              >
+                ألغِ
+              </button>
+            </div>
+          </Card>
+        )}
+        {face === "compare" && compare?.solution && (
+          <section aria-label="الحل" data-solution className="ml-solution">
+            <ModelSolution
+              solution={compare.solution}
+              marked={marked?.model_step ?? undefined}
+            />
+          </section>
+        )}
+
+        {face === "busy" && (
+          <div role="status" className="ml-pill">
+            <i aria-hidden="true" className="ml-bar">
+              <b />
+            </i>
+            نراجع خطواتك
+            <button type="button" className="app-quiet" onClick={cancel}>
+              ألغِ
+            </button>
+          </div>
+        )}
+        {face === "compare" && (
+          <div className="ml-pill">
+            <button type="button" className="app-key" onClick={goBack}>
+              ارجع إلى ورقتك
+            </button>
+          </div>
+        )}
+        {!looking && (
+          <div role="toolbar" aria-label="أدوات الكتابة" className="ml-tray">
+            <div className="ml-pens ml-wide">{penKeys}</div>
+            <div className="ml-group ml-wide">{widthKeys}</div>
+            <i className="ml-apart ml-wide" />
+            <button
+              type="button"
+              aria-label="القلم واللون"
+              aria-haspopup="true"
+              aria-expanded={menu === "pen"}
+              data-on={tool === "pen" || undefined}
+              className="ml-key ml-narrow"
+              onClick={() => {
+                // The first press takes the pen, and the next opens its colours.
+                if (tool !== "pen") return choose("pen")
+                setMenu(menu === "pen" ? undefined : "pen")
+              }}
+            >
+              <Icon name="pen" size={20} />
+              <i className="ml-dot" style={{ background: tones[colour] }} />
+            </button>
+            <button
+              type="button"
+              aria-label="ممحاة"
+              title="ممحاة"
+              aria-pressed={tool === "rubber"}
+              className="ml-key"
+              onClick={() => choose("rubber")}
+            >
+              <Shape name="rubber" />
+            </button>
+            <button
+              type="button"
+              aria-label="تحديد"
+              title="تحديد"
+              aria-pressed={tool === "lasso"}
+              className="ml-key ml-wide"
+              onClick={() => choose("lasso")}
+            >
+              <Shape name="lasso" />
+            </button>
+            <button
+              type="button"
+              aria-label="تراجع"
+              title="تراجع"
+              disabled={blocked || past.length === 0}
+              className="ml-key"
+              onClick={undo}
+            >
+              <Shape name="undo" />
+            </button>
+            <button
+              type="button"
+              aria-label="أعد"
+              title="أعد"
+              disabled={blocked || future.length === 0}
+              className="ml-key ml-wide"
+              onClick={redo}
+            >
+              <Shape name="redo" />
+            </button>
+            <button
+              ref={more}
+              type="button"
+              aria-label="المزيد"
+              title="المزيد"
+              aria-haspopup="true"
+              aria-expanded={menu === "more"}
+              className="ml-key"
+              onClick={() => setMenu(menu === "more" ? undefined : "more")}
+            >
+              <Shape name="more" />
+            </button>
+            {menu === "pen" && (
+              <div data-menu="pen" className="ml-menu ml-menu-pen">
+                <div className="ml-group">{penKeys}</div>
+                <div className="ml-group">{widthKeys}</div>
+              </div>
+            )}
+            {menu === "more" && (
+              <div data-menu="more" className="ml-menu">
+                {hints &&
+                  row("تلميح", <Sign name="tip" />, () => setFace("hints"))}
+                {previous.length > 0 &&
+                  row("أوراقك السابقة", <Sign name="sheets" />, () =>
+                    setFace("previous"),
+                  )}
+                {onVideo &&
+                  !stopped &&
+                  row("فيديو الشرح", <Sign name="play" />, onVideo)}
+                {row("تحديد", <Shape name="lasso" />, () => choose("lasso"), {
+                  className: "ml-narrow",
+                  "aria-pressed": tool === "lasso",
+                })}
+                {row("أعد ما تراجعت عنه", <Shape name="redo" />, redo, {
+                  className: "ml-narrow",
+                  disabled: blocked || future.length === 0,
+                })}
+                {row(
+                  dark ? "الوضع الفاتح" : "الوضع الداكن",
+                  <Icon name={dark ? "sun" : "moon"} size={20} />,
+                  () => setLook(dark ? "light" : "dark"),
+                  { className: "ml-narrow" },
+                )}
+                {row(
+                  "إدخال رياضي",
+                  <Sign name="keys" />,
+                  () => setEditing(work.typed.length),
+                  { disabled: blocked || work.typed.length >= MAX_LINES },
+                )}
+                {row("صوّر حلّك من الدفتر", <Shape name="camera" />, () =>
+                  tell("تصوير الحل غير جاهز بعد."),
+                )}
+                {row(
+                  "امسح اللوح",
+                  <Icon name="remove" />,
+                  () => setFace("clear"),
+                  { disabled: blocked || empty },
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {/* biome-ignore lint/a11y/useSemanticElements: keys, not a form. */}
+        <div role="group" aria-label="حجم اللوح" className="ml-zoom">
           <button
             type="button"
-            aria-label="خلصت، صحّحلي"
-            className="app-key app-key-main"
-            onClick={finish}
+            aria-label="قرّب"
+            className="ml-key"
+            onClick={() => surface.current?.zoom(1.25)}
           >
-            خلصت، صحّحلي
-            <bdi className="xm-plus">Plus</bdi>
+            <Icon name="plus" size={20} />
+          </button>
+          <button
+            type="button"
+            aria-label={`كل كتابتك، الحجم الآن ${percent}%`}
+            title="كل كتابتك"
+            className="ml-percent"
+            onClick={() =>
+              surface.current?.glide(
+                whole((pad.current?.clientHeight ?? 0) - 96),
+              )
+            }
+          >
+            <bdi dir="ltr">{percent}%</bdi>
+          </button>
+          <button
+            type="button"
+            aria-label="بعّد"
+            className="ml-key"
+            onClick={() => surface.current?.zoom(0.8)}
+          >
+            <Icon name="minus" size={20} />
+          </button>
+        </div>
+        {assistant && (
+          <button
+            type="button"
+            data-assistant
+            aria-label="اسأل مساعدك"
+            title="اسأل مساعدك"
+            className="ml-ask"
+            onClick={() => tell("مساعدك غير جاهز بعد.")}
+          >
+            <AssistantMark size={56} />
           </button>
         )}
       </div>
+      {line}
 
       {editing !== undefined && (
         <div className="ex-editor">
@@ -402,41 +1055,97 @@ function Sheet({
   )
 }
 
-/** The height of a ruled line, as a share of the width of the paper. */
-const LINE = 1 / 6
-
-/** The ruled line a stroke stands on, by its middle. */
-function lineOf({ points }: SheetStroke) {
-  const ys = points.map(({ y }) => y)
-  const middle =
-    (ys.reduce((a, b) => Math.min(a, b)) +
-      ys.reduce((a, b) => Math.max(a, b))) /
-    2
-  return Math.max(0, Math.floor(middle / LINE))
+/** One quiet card over the board. */
+function Card({
+  name,
+  onClose,
+  children,
+}: {
+  name: string
+  onClose?: () => void
+  children: React.ReactNode
+}) {
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => card.current?.focus({ preventScroll: true }), [])
+  return (
+    <section
+      ref={card}
+      tabIndex={-1}
+      aria-label={name}
+      data-card
+      className="ml-card"
+    >
+      {children}
+      {onClose && (
+        <button
+          type="button"
+          aria-label="أغلق"
+          className="ml-key ml-close"
+          onClick={onClose}
+        >
+          <Icon name="close" size={20} />
+        </button>
+      )}
+    </section>
+  )
 }
 
-/** The paper fills what is left of the screen under the lines before it. */
-function useRoom(
-  scroller: React.RefObject<HTMLElement | null>,
-  paper: React.RefObject<HTMLElement | null>,
-  typed: number,
-  width: number,
-) {
-  const [least, setLeast] = useState(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: when a line comes above the paper too.
+/** The lines of the board J97 that the app's other icons do not have. */
+const SHAPES = {
+  rubber: "M9 19l-5-5L13.500 4.500l6 6L11 19zM8.500 9.500l6 6M9 19h11",
+  lasso:
+    "M12 4c5 0 8.500 2.500 8.500 6S17 16 12 16c-1.500 0-3-.2-4.300-.7M7.700 15.300C5 14.300 3.500 12.300 3.500 10 3.500 6.500 7 4 12 4M7.700 15.300c-2 .7-2 3.200 0 3.200s2.300 2 .3 2.500",
+  undo: "M8 5L4 9l4 4M4 9h9a6 6 0 0 1 0 12H8",
+  redo: "M16 5l4 4-4 4M20 9h-9a6 6 0 0 0 0 12h5",
+  more: "M5.500 12h.01M12 12h.01M18.500 12h.01",
+  camera:
+    "M4 8h4l1.500-2.500h5L16 8h4v11H4zM12 10.500a3 3 0 1 0 0 6a3 3 0 1 0 0-6",
+}
+
+function Shape({ name }: { name: keyof typeof SHAPES }) {
+  return (
+    <svg
+      aria-hidden="true"
+      data-shape={name}
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      className="ml-shape"
+    >
+      <path d={SHAPES[name]} />
+    </svg>
+  )
+}
+
+/** The ink of this paper. A stroke keeps the name, and the tone follows the mode. */
+function useTones(pad: React.RefObject<HTMLElement | null>): Tones {
+  const [tones, setTones] = useState<Tones>({
+    blue: "#0f57b8",
+    green: "#1d6b45",
+    violet: "#6116df",
+    rose: "#b71f7b",
+  })
   useLayoutEffect(() => {
-    const node = scroller.current
-    if (!node) return
-    const measure = () => {
-      const above = paper.current?.offsetTop ?? 0
-      setLeast(Math.max(3 * LINE * width, node.clientHeight - above - 1))
+    const read = () => {
+      if (!pad.current) return
+      const style = getComputedStyle(pad.current)
+      setTones(
+        Object.fromEntries(
+          COLOURS.map((one) => [
+            one,
+            style.getPropertyValue(`--ink-${one}`).trim(),
+          ]),
+        ) as Tones,
+      )
     }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
+    read()
+    const observer = new MutationObserver(read)
+    observer.observe(document.documentElement, {
+      attributeFilter: ["data-theme"],
+    })
     return () => observer.disconnect()
-  }, [scroller, paper, typed, width])
-  return least
+  }, [pad])
+  return tones
 }
 
 /**
@@ -450,7 +1159,7 @@ function useEarlyKeys(editing: number | undefined) {
   useLayoutEffect(() => {
     if (editing === undefined) return
     keys.current = []
-    const hold = (event: globalThis.KeyboardEvent) => {
+    const hold = (event: KeyboardEvent) => {
       const { key, ctrlKey, metaKey, altKey } = event
       if (!keys.current || ctrlKey || metaKey || altKey) return
       if ([...key].length > 1 && !["Backspace", "Enter"].includes(key)) return
@@ -471,48 +1180,7 @@ function useEarlyKeys(editing: number | undefined) {
   }, [])
 }
 
-function TypedLine({
-  line,
-  number,
-  name,
-  blocked,
-  onEdit,
-  onDelete,
-}: {
-  line: string
-  number: number
-  name: string
-  blocked: boolean
-  onEdit: () => void
-  onDelete: () => void
-}) {
-  return (
-    <li className="ex-row ex-typed-line">
-      <div className="ex-name">
-        <span className="ex-number">{number}</span>
-        <Tool
-          sign="pen"
-          name={`تعديل ${name}`}
-          quiet
-          disabled={blocked}
-          onClick={onEdit}
-        />
-        <Tool
-          sign="no"
-          name={`حذف ${name}`}
-          quiet
-          disabled={blocked}
-          onClick={onDelete}
-        />
-      </div>
-      <div className="ex-writing ex-own">
-        <RichText text={line} fallback={<bdi dir="ltr">{line}</bdi>} />
-      </div>
-    </li>
-  )
-}
-
-/** Says only what is known: «كتابتك محفوظة» comes from the server's answer alone. */
+/** Says only what is known: «محفوظ» comes from the server's answer alone. */
 function SaveNote({
   state,
   stopped,
@@ -524,16 +1192,11 @@ function SaveNote({
     <p
       role="status"
       data-save-note
-      className={cn("app-t14 app-soft ex-saved", stopped && "ex-not-saved")}
+      className={cn("ml-saved", stopped && "ml-not-saved")}
     >
       {stopped
         ? "لم يُحفظ"
-        : {
-            idle: "",
-            saving: "نحفظ كتابتك",
-            saved: "كتابتك محفوظة",
-            failed: "",
-          }[state]}
+        : { idle: "", saving: "نحفظ", saved: "محفوظ", failed: "" }[state]}
     </p>
   )
 }
@@ -596,5 +1259,5 @@ function useDebounced(
     clearTimeout(timer.current)
     timer.current = setTimeout(flush, DEBOUNCE_MS)
   }
-  return { changed, unsent }
+  return { changed, unsent, flush }
 }

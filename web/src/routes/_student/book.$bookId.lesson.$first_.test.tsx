@@ -317,6 +317,7 @@ function Boxes({
           waiting={false}
           watermark={me?.watermark_code}
           goOn={goOn}
+          assistant={false}
           onVideo={toVideo}
           onClose={leave}
         />

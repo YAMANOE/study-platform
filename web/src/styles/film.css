@@ -1,0 +1,874 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part is written beside its component, as in app-system.css. */
+/*
+ * «فيديو الشرح»: a video player that fills the window (D269, board J54). The
+ * line above follows light and dark. The picture and the room around it are dark
+ * in both, as in the full view of every player: a white frame would be the
+ * brightest thing in sight. On an upright phone the keys stand under the
+ * picture, and there they follow light and dark too. Its classes begin `vf-`.
+ */
+@layer components {
+  .vf-page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  /* the thin line above */
+  .vf-top {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-height: calc(48px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 20px 0 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--face);
+  }
+  .ex-out {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-width: 40px;
+    min-height: var(--key-h);
+    margin-inline-start: -8px;
+    padding-inline: 8px;
+    border-radius: var(--key-r);
+    color: var(--link);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--key-second);
+    }
+    &:active {
+      background: var(--key-second-press);
+    }
+  }
+  .vf-what {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    min-width: 0;
+    white-space: nowrap;
+    & > h2 {
+      font-weight: 600;
+      & > div {
+        display: inline;
+      }
+      .ex-full &:focus-visible {
+        outline: 0;
+      }
+    }
+    & > p {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+  .vf-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: auto;
+  }
+
+  /* the room, always dark */
+  .vf-room {
+    --vt: #ffffff;
+    --vq: #c9d9ef;
+    --v-hover: rgb(255 255 255 / 0.16);
+    --v-track: rgb(255 255 255 / 0.34);
+    --v-done: #5fa3ff;
+    position: relative;
+    min-height: 0;
+    background: #071226;
+    color: var(--vt);
+  }
+  .vf-turn {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  .vf-stage,
+  .vf-room[data-full] .vf-controls {
+    --ink: #ffffff;
+    --soft: #c9d9ef;
+    --color-ink: #ffffff;
+    --color-ink-secondary: #c9d9ef;
+    --key-second: #33507a;
+    --key-second-hover: #416192;
+    --key-second-press: #2b4468;
+    --key-second-text: #ffffff;
+    --link: #ffffff;
+  }
+  /* Over the picture the keys are as dark as it is. */
+  @media (min-width: 701px) {
+    .vf-controls {
+      --ink: #ffffff;
+      --soft: #c9d9ef;
+      --color-ink: #ffffff;
+      --color-ink-secondary: #c9d9ef;
+      --key-second: #33507a;
+      --key-second-hover: #416192;
+      --key-second-press: #2b4468;
+      --key-second-text: #ffffff;
+      --link: #ffffff;
+    }
+  }
+  .vf-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    container-type: size;
+  }
+  .vf-picture {
+    position: relative;
+    width: min(100cqw, 177.78cqh);
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    background: #10233f;
+    container-type: size;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .vf-video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #000000;
+    object-fit: contain;
+  }
+  .vf-dim {
+    position: absolute;
+    inset: 0;
+    background: rgb(7 18 38 / 0);
+    transition: background-color 200ms;
+    &.vf-dimmed {
+      background: rgb(7 18 38 / 0.62);
+    }
+    [data-player="before"] & {
+      background: rgb(7 18 38 / 0.38);
+    }
+    [data-player="off"] & {
+      background: #10233f;
+    }
+  }
+  .vf-code {
+    position: absolute;
+    z-index: 1;
+    bottom: 4px;
+    color: #2b486f;
+    font-size: 14px;
+    line-height: 20px;
+    direction: ltr;
+    pointer-events: none;
+  }
+
+  /* what is written while nothing is recorded */
+  .vf-board {
+    position: absolute;
+    inset: 3% 1.8%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 2cqh;
+    padding: 2.4% 2.2%;
+    border-radius: 1cqw;
+    background: #152d50;
+    color: #f4f8ff;
+    & .ex-clip {
+      /* Over the maths, which stands at the left. */
+      justify-self: end;
+      width: fit-content;
+      max-width: 100%;
+      max-height: 30cqh;
+      padding: 1cqh 1.4cqw;
+      overflow: auto;
+      border-radius: 0.7cqw;
+    }
+  }
+  /* What is printed stays as printed, in this dark room too. */
+  .vf-stage :is(.ex-clip, .vf-paper) {
+    --color-ink: #1f1e24;
+    --color-ink-secondary: #5c5c66;
+    --color-border: #e6e6ec;
+    --color-surface: #ffffff;
+    color: #1f1e24;
+  }
+  .vf-paper {
+    width: 100%;
+    max-width: 480px;
+    margin-top: 8px;
+    padding: 8px;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .vf-rows {
+    position: relative;
+    min-height: 0;
+    /* The keys lie over the foot of the picture: the last line is clear of them. */
+    margin-bottom: 72px;
+    overflow: hidden;
+  }
+  .vf-row {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+    gap: 2cqw;
+    align-items: center;
+    padding-block: 1.3cqh;
+    visibility: hidden;
+    &.vf-begun {
+      visibility: visible;
+    }
+  }
+  .vf-why {
+    color: #9cc4f7;
+    font-size: max(14px, 1.7cqw);
+    line-height: 1.5;
+    font-weight: 500;
+  }
+  .vf-maths {
+    min-width: 0;
+    font-size: max(18px, 3cqw);
+    line-height: 1.5;
+  }
+  .vf-result {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
+    color: #62d0a4;
+    & > b {
+      font-size: max(14px, 1.5cqw);
+    }
+  }
+
+  /* over the picture: what he can do now */
+  .vf-over {
+    position: absolute;
+    z-index: 2;
+    inset: 0 0 96px;
+    display: grid;
+    place-items: center;
+    text-align: center;
+    pointer-events: none;
+    & > div {
+      display: grid;
+      justify-items: center;
+      gap: 14px;
+      max-width: 100%;
+      padding-inline: 16px;
+      animation: vf-over 200ms var(--ease);
+    }
+    & :is(button, .ex-clip) {
+      pointer-events: auto;
+    }
+    & .ex-clip {
+      width: fit-content;
+      max-width: min(560px, 100%);
+      max-height: 34cqh;
+      overflow: auto;
+      text-align: start;
+      &:has(table) {
+        width: min(640px, 100%);
+        max-width: none;
+      }
+    }
+  }
+  .vf-title {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 700;
+  }
+  [data-player="none"] .vf-stage {
+    background: #10233f;
+  }
+  .vf-go {
+    display: grid;
+    place-items: center;
+    width: 80px;
+    height: 80px;
+    border-radius: 40px;
+    background: #146ee2;
+    color: #ffffff;
+    transition: background-color var(--fast);
+    &:hover {
+      background: #105dc2;
+    }
+    & path {
+      fill: currentColor;
+    }
+  }
+  .vf-keys {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    & > .app-key {
+      min-height: 48px;
+    }
+  }
+  .app-key.vf-two {
+    display: grid;
+    gap: 0;
+    align-content: center;
+    line-height: 20px;
+    & > small {
+      font-size: 14px;
+      line-height: 18px;
+      font-weight: 400;
+    }
+  }
+  .vf-waiting {
+    position: absolute;
+    z-index: 2;
+    top: 16px;
+    padding: 4px 14px;
+    border-radius: 8px;
+    background: rgb(7 18 38 / 0.86);
+  }
+  .vf-caption {
+    position: absolute;
+    z-index: 2;
+    bottom: 108px;
+    width: fit-content;
+    max-width: min(760px, calc(100% - 32px));
+    padding: 4px 14px;
+    border-radius: 8px;
+    background: rgb(7 18 38 / 0.86);
+    font-size: 20px;
+    line-height: 30px;
+    text-align: center;
+    text-wrap: balance;
+    white-space: pre-line;
+    pointer-events: none;
+    transition: bottom 200ms;
+    [data-idle] & {
+      bottom: 24px;
+    }
+  }
+  .vf-notice {
+    position: absolute;
+    z-index: 3;
+    top: 16px;
+    max-width: min(480px, calc(100% - 32px));
+    &:not(:empty) {
+      --ink: #1f1e24;
+      --color-ink: #1f1e24;
+      padding: 8px 16px;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #1f1e24;
+    }
+    & .app-quiet {
+      color: #0f57b8;
+    }
+    &:has([data-study-stop]) {
+      --color-brand-tint: #e3effd;
+      --color-brand-link: #0f57b8;
+      padding: 0;
+    }
+  }
+  .ex-full :is(.vf-stage, .vf-controls) :focus-visible {
+    outline-color: var(--ink);
+  }
+
+  /* the keys, left to right, as in every player */
+  .vf-controls {
+    position: absolute;
+    z-index: 4;
+    inset: auto 0 0;
+    padding: 56px 20px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, transparent, rgb(7 18 38 / 0.86) 62%);
+    color: var(--vt);
+    direction: ltr;
+    pointer-events: none;
+    transition: opacity 200ms;
+    & > * {
+      pointer-events: auto;
+    }
+    [data-player="off"] & > * {
+      opacity: 0.35;
+    }
+  }
+  .vf-line {
+    position: relative;
+    height: 24px;
+    margin-inline: 4px;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .vf-track {
+    position: absolute;
+    inset: 0;
+    border-radius: 4px;
+    /* The line itself is as high as a thumb: the ring is round its knob. */
+    .ex-full &:focus-visible {
+      outline: 0;
+      & > .vf-knob {
+        outline: 2px solid var(--ink);
+        outline-offset: 3px;
+      }
+    }
+    & > i {
+      position: absolute;
+      top: 10px;
+      height: 4px;
+      overflow: hidden;
+      border-radius: 2px;
+      background: var(--v-track);
+      transition:
+        height var(--fast),
+        top var(--fast);
+    }
+    & b {
+      display: block;
+      height: 100%;
+      background: var(--v-done);
+    }
+  }
+  .vf-line:hover .vf-track > i,
+  .vf-dragging .vf-track > i {
+    top: 9px;
+    height: 6px;
+  }
+  .vf-knob {
+    position: absolute;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 7px;
+    background: var(--v-done);
+    box-shadow: 0 0 0 2px rgb(7 18 38 / 0.5);
+    transition: scale var(--fast);
+    :is(.vf-line:hover, .vf-dragging) & {
+      scale: 1.25;
+    }
+  }
+  .vf-mark {
+    position: absolute;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-left: -12px;
+    border-radius: 4px;
+    touch-action: none;
+    & > i {
+      width: 4px;
+      height: 12px;
+      border-radius: 2px;
+      background: var(--vt);
+    }
+    &:hover > i {
+      height: 16px;
+    }
+  }
+  .vf-drag {
+    position: absolute;
+    top: 0;
+  }
+  .vf-tip {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    padding: 4px 10px;
+    transform: translateX(-50%);
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1f1e24;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    white-space: nowrap;
+    direction: rtl;
+    pointer-events: none;
+    &[data-side="start"] {
+      left: 0;
+      transform: none;
+    }
+    &[data-side="end"] {
+      right: 0;
+      left: auto;
+      transform: none;
+    }
+  }
+  .vf-drag > .vf-tip {
+    bottom: 4px;
+  }
+  .vf-row-keys {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .vf-key {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    color: var(--vt);
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--v-hover);
+    }
+    &[data-silent],
+    &[aria-disabled="true"] {
+      opacity: 0.6;
+    }
+  }
+  .vf-word {
+    padding-inline: 10px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    direction: rtl;
+    &[aria-pressed="true"] {
+      box-shadow: inset 0 -3px 0 var(--v-done);
+    }
+  }
+  .vf-shape {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    &[data-shape="play"] {
+      fill: currentColor;
+    }
+    & text {
+      fill: currentColor;
+      stroke: none;
+      font-size: 8.5px;
+      font-weight: 700;
+      text-anchor: middle;
+    }
+  }
+  .vf-time {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 14px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .vf-step {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--vq);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    direction: rtl;
+  }
+  .app-key.vf-mine {
+    position: relative;
+    margin-inline-end: 8px;
+    font-size: 14px;
+    direction: rtl;
+    min-height: 40px;
+  }
+  .vf-below {
+    display: none;
+  }
+  .vf-room .app-tell {
+    bottom: 120px;
+    background: #ffffff;
+    color: #1f1e24;
+  }
+
+  /* No key and no words of them are left over the picture while it plays. */
+  .vf-room[data-idle] {
+    cursor: none;
+    & .vf-controls {
+      opacity: 0;
+    }
+  }
+
+  /* full screen: the browser's own, or over the page where it gives none */
+  .vf-room[data-full] {
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  @media (max-width: 1100px) {
+    .vf-lesson {
+      display: none;
+    }
+  }
+  @media (max-width: 900px) and (min-width: 701px) {
+    .vf-step {
+      display: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .vf-key {
+      min-width: 44px;
+      height: 44px;
+    }
+    .vf-line {
+      height: 44px;
+    }
+    .vf-track > i {
+      top: 20px;
+    }
+    .vf-line:hover .vf-track > i,
+    .vf-dragging .vf-track > i {
+      top: 19px;
+    }
+    .vf-mark {
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+    }
+  }
+
+  /* an upright phone */
+  @media (max-width: 700px) {
+    .vf-top {
+      gap: 4px;
+      min-height: calc(56px + env(safe-area-inset-top));
+      padding-inline: 4px;
+    }
+    .ex-out {
+      justify-content: center;
+      min-width: 44px;
+      margin-inline-start: 0;
+      color: var(--ink);
+      & > span {
+        display: none;
+      }
+    }
+    .vf-what {
+      display: block;
+      & > h2 {
+        overflow: hidden;
+        line-height: 22px;
+        text-overflow: ellipsis;
+      }
+    }
+    .vf-idea {
+      display: none;
+    }
+    .vf-key {
+      min-width: 44px;
+      height: 44px;
+    }
+    .vf-line {
+      height: 44px;
+      margin-inline: 14px;
+    }
+    .vf-track > i {
+      top: 20px;
+    }
+    .vf-line:hover .vf-track > i,
+    .vf-dragging .vf-track > i {
+      top: 19px;
+    }
+    .vf-mark {
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+    }
+    .vf-go {
+      width: 64px;
+      height: 64px;
+      border-radius: 32px;
+    }
+    .vf-keys > .app-key {
+      min-height: 44px;
+      padding-inline: 14px;
+    }
+    .vf-row {
+      grid-template-columns: minmax(0, 32fr) minmax(0, 68fr);
+    }
+
+    /* The picture on top, its keys under it, and they stay. */
+    .vf-room:not([data-full]) {
+      overflow-y: auto;
+      background: var(--sky);
+      & .vf-turn {
+        height: auto;
+      }
+      & .vf-stage {
+        height: auto;
+        aspect-ratio: 16 / 9;
+        background: #071226;
+      }
+      & .vf-over {
+        inset: 0;
+        font-size: 14px;
+        line-height: 20px;
+        & > div {
+          gap: 10px;
+        }
+        & .ex-clip {
+          display: none;
+        }
+      }
+      & .vf-title {
+        font-size: 18px;
+        line-height: 26px;
+      }
+      & .vf-rows {
+        margin-bottom: 0;
+      }
+      & .vf-board .ex-clip {
+        max-height: 34cqh;
+        padding: 6px;
+        gap: 4px;
+      }
+      /* As small as in a film on this screen: «ملء الشاشة» makes it larger. */
+      & .vf-board .ex-cut {
+        width: calc(var(--w) * 0.5);
+      }
+      & .vf-board .ex-sideways {
+        display: none;
+      }
+      & .vf-caption,
+      &[data-idle] .vf-caption {
+        bottom: 8px;
+        max-width: calc(100% - 16px);
+        padding: 3px 10px;
+        font-size: 14px;
+        line-height: 20px;
+      }
+      /* The words keep the foot of the picture, and the keys go over them. */
+      & .vf-stage:has(.vf-caption) .vf-over {
+        align-items: start;
+        padding-top: 12px;
+      }
+      & .vf-notice {
+        top: 8px;
+        max-width: calc(100% - 16px);
+        font-size: 14px;
+        line-height: 20px;
+      }
+      & .vf-controls {
+        --vt: var(--ink);
+        --vq: var(--soft);
+        --v-hover: var(--key-second);
+        --v-track: var(--edge);
+        --v-done: var(--blue);
+        position: relative;
+        padding: 4px 8px 0;
+        background: none;
+        opacity: 1;
+      }
+      & .vf-row-keys {
+        flex-wrap: wrap;
+        gap: 4px 2px;
+      }
+      & .vf-time {
+        flex: none;
+        order: -1;
+        justify-content: space-between;
+        width: 100%;
+        padding-inline: 14px;
+      }
+      & .vf-word[aria-pressed] {
+        margin-left: auto;
+      }
+      & .app-key.vf-mine {
+        order: 9;
+        min-height: 44px;
+        margin: 8px 8px 0 auto;
+        font-size: 16px;
+      }
+      & .vf-below {
+        display: grid;
+        justify-items: start;
+        padding: 20px 16px 24px;
+      }
+      &[data-idle] {
+        cursor: auto;
+      }
+    }
+    /* With nothing to play there is room for the question itself. */
+    .vf-room[data-player="none"]:not([data-full]) {
+      & .vf-stage {
+        aspect-ratio: auto;
+        container-type: normal;
+      }
+      & .vf-over {
+        position: static;
+        width: 100%;
+        padding-block: 20px;
+      }
+      & .vf-over .ex-clip {
+        display: grid;
+        max-height: 44dvh;
+      }
+    }
+  }
+
+  /* Full screen on an upright phone: the picture lies along the long side. */
+  @media (max-width: 700px) and (orientation: portrait) {
+    .vf-room[data-full] .vf-turn {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100dvh;
+      height: 100dvw;
+      transform: translateX(100dvw) rotate(90deg);
+      transform-origin: 0 0;
+    }
+  }
+  @media (max-width: 700px), (max-height: 560px) {
+    .vf-room[data-full] .vf-over,
+    .vf-over {
+      inset: 0 0 72px;
+    }
+  }
+  /* a phone turned on its side */
+  @media (min-width: 701px) and (max-height: 560px) {
+    .vf-over .ex-clip {
+      display: none;
+    }
+    .vf-controls {
+      padding-top: 24px;
+    }
+    .vf-rows {
+      margin-bottom: 64px;
+    }
+    .vf-go {
+      width: 64px;
+      height: 64px;
+      border-radius: 32px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vf-page.vf-page.vf-page {
+      & *,
+      & *::before,
+      & *::after {
+        transition: none;
+        animation: none;
+      }
+    }
+  }
+}
+
+@keyframes vf-over {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}

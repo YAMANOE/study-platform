@@ -534,7 +534,7 @@ test("a long formula breaks before a sign between terms, or scrolls in its box",
 /** The reason in each row, once the writing beside it is there too. */
 const rowsOf = (page: Page, inside: string) =>
   page
-    .locator(`${inside} .ex-row[data-begun=true]:has([data-formula])`)
+    .locator(`${inside} li:not([data-begun=false]):has([data-formula])`)
     .evaluateAll((rows) =>
       rows.map((row) => row.querySelector("[data-reason]")?.textContent ?? ""),
     )
@@ -547,7 +547,9 @@ test("the board and MathLab agree at every pause, a reason above its line", asyn
   await expectPlayer(page, "before")
   const dialog = page.locator("dialog[data-full-screen]")
   const maths = (all: Element[]) =>
-    all.map((one) => one.querySelector(".ex-writing annotation")?.textContent)
+    all.map(
+      (one) => one.querySelector("[data-formula] annotation")?.textContent,
+    )
 
   // Two seconds a line, and its writing takes the first 1.2 of them. Each of
   // the three pauses is in the middle of writing the second line of a part.
@@ -585,7 +587,7 @@ test("the board and MathLab agree at every pause, a reason above its line", asyn
     if (part === 2) await picture(page, "player-half-written")
     const board = await rowsOf(page, "[data-board]")
 
-    await dialog.getByRole("button", { name: "بدي أكمّل لحالي" }).click()
+    await dialog.getByRole("button", { name: /^كمّل الحل بنفسي/ }).click()
     const box = dialog.locator("[data-prefill] li")
     await expect(box).toHaveCount(whole)
     expect(await box.evaluateAll(maths)).toEqual(finished)
@@ -594,9 +596,12 @@ test("the board and MathLab agree at every pause, a reason above its line", asyn
 
     // The same in both: each reason stands in the row of its own line.
     expect(sheet).toEqual(board.slice(0, whole))
+    await expect(dialog.locator("[data-stopped]")).toContainText(
+      `الخطوة ${whole + 1} من 6`,
+    )
     for (const reason of board) expect(reason).toMatch(/(المعطى|بالجمع) \d$/)
     // Back to the explanation: it goes on from the very point it was left at.
-    await dialog.getByRole("button", { name: "كمّل فيديو الشرح" }).click()
+    await dialog.getByRole("button", { name: "ارجع إلى الشرح" }).click()
     await expectPlayer(page, "playing")
     expect(await positionOf(page)).toBeGreaterThanOrEqual(at)
     expect(await positionOf(page)).toBeLessThan(at + 1500)

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
-import { expectPlayer, leave, screen } from "./explain"
+import { expectPlayer, fromMenu, leave, screen } from "./explain"
 import { smallTargets } from "./keys"
 import { call, consent, grant, makeAccount, revoke, subscribe } from "./student"
 
@@ -99,12 +99,10 @@ test("without consent or a plan the trial lesson works to its end", async ({
   await press(page, "إظهار الحل")
   expect((await told).status()).toBe(200)
   await page.locator('[data-pair$="/pr1.q2"] [data-open=sheet]').click()
-  await press(page, "إدخال رياضي")
+  await fromMenu(page, "إدخال رياضي")
   await page.keyboard.type("5")
   await page.keyboard.press("Enter")
-  await expect(screen(page).locator("[data-save-note]")).toHaveText(
-    "كتابتك محفوظة",
-  )
+  await expect(screen(page).locator("[data-save-note]")).toHaveText("محفوظ")
   await leave(page)
 
   await page.goto("/book/TEST_SE1/lesson/1")
@@ -469,17 +467,17 @@ test("a plan that ends on an open page locks what is new and saves what is there
   await page.goto(`${OTHER}?mathlab=q1`)
   const note = screen(page).locator("[data-save-note]")
   const type = async (text: string) => {
-    await press(page, "إدخال رياضي")
+    await fromMenu(page, "إدخال رياضي")
     await page.keyboard.type(text)
     await page.keyboard.press("Enter")
   }
   await expect(screen(page).locator("[data-ink]")).toBeVisible()
   await revoke(page, id)
   await type("5")
-  await expect(note).toHaveText("كتابتك محفوظة")
+  await expect(note).toHaveText("محفوظ")
   await type("7")
-  await expect(note).toHaveText("نحفظ كتابتك")
-  await expect(note).toHaveText("كتابتك محفوظة")
+  await expect(note).toHaveText("نحفظ")
+  await expect(note).toHaveText("محفوظ")
   await leave(page)
 
   await page.locator("[data-open=video]").first().click()
@@ -501,7 +499,7 @@ test("when consent is withdrawn on an open sheet, it is not saved and not lost",
   await page.goto(`${OTHER}?mathlab=q1`)
   await expect(screen(page).locator("[data-ink]")).toBeVisible()
   await call(page, "POST", "students/me/consent/withdraw", {})
-  await press(page, "إدخال رياضي")
+  await fromMenu(page, "إدخال رياضي")
   await page.keyboard.type("5")
   await page.keyboard.press("Enter")
   await expect(locked(page)).toContainText(NEEDS_CONSENT)
@@ -516,9 +514,7 @@ test("when consent is withdrawn on an open sheet, it is not saved and not lost",
   await check(page, "locked-save")
   await consent(page)
   await press(page, "حاول مرة ثانية")
-  await expect(screen(page).locator("[data-save-note]")).toHaveText(
-    "كتابتك محفوظة",
-  )
+  await expect(screen(page).locator("[data-save-note]")).toHaveText("محفوظ")
   await expect(locked(page)).toHaveCount(0)
 })
 
