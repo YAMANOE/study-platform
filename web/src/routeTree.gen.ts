@@ -18,6 +18,7 @@ import { Route as StudentIndexRouteImport } from './routes/_student/index'
 import { Route as StudentArrangeRouteImport } from './routes/_student/arrange'
 import { Route as StudentDevicesRouteImport } from './routes/_student/devices'
 import { Route as StudentExamsRouteImport } from './routes/_student/exams'
+import { Route as StudentFieldRouteImport } from './routes/_student/field'
 import { Route as StudentPlanRouteImport } from './routes/_student/plan'
 import { Route as StudentProgressRouteImport } from './routes/_student/progress'
 import { Route as StudentRecoveryCodeRouteImport } from './routes/_student/recovery-code'
@@ -91,6 +92,11 @@ const StudentDevicesRoute = StudentDevicesRouteImport.update({
 const StudentExamsRoute = StudentExamsRouteImport.update({
   id: '/exams',
   path: '/exams',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentFieldRoute = StudentFieldRouteImport.update({
+  id: '/field',
+  path: '/field',
   getParentRoute: () => StudentRoute,
 } as any)
 const StudentPlanRoute = StudentPlanRouteImport.update({
@@ -259,6 +265,7 @@ export interface FileRoutesByFullPath {
   '/arrange': typeof StudentArrangeRoute
   '/devices': typeof StudentDevicesRoute
   '/exams': typeof StudentExamsRoute
+  '/field': typeof StudentFieldRoute
   '/plan': typeof StudentPlanRoute
   '/progress': typeof StudentProgressRoute
   '/recovery-code': typeof StudentRecoveryCodeRoute
@@ -297,6 +304,7 @@ export interface FileRoutesByTo {
   '/arrange': typeof StudentArrangeRoute
   '/devices': typeof StudentDevicesRoute
   '/exams': typeof StudentExamsRoute
+  '/field': typeof StudentFieldRoute
   '/plan': typeof StudentPlanRoute
   '/progress': typeof StudentProgressRoute
   '/recovery-code': typeof StudentRecoveryCodeRoute
@@ -339,6 +347,7 @@ export interface FileRoutesById {
   '/_student/arrange': typeof StudentArrangeRoute
   '/_student/devices': typeof StudentDevicesRoute
   '/_student/exams': typeof StudentExamsRoute
+  '/_student/field': typeof StudentFieldRoute
   '/_student/plan': typeof StudentPlanRoute
   '/_student/progress': typeof StudentProgressRoute
   '/_student/recovery-code': typeof StudentRecoveryCodeRoute
@@ -382,6 +391,7 @@ export interface FileRouteTypes {
     | '/arrange'
     | '/devices'
     | '/exams'
+    | '/field'
     | '/plan'
     | '/progress'
     | '/recovery-code'
@@ -420,6 +430,7 @@ export interface FileRouteTypes {
     | '/arrange'
     | '/devices'
     | '/exams'
+    | '/field'
     | '/plan'
     | '/progress'
     | '/recovery-code'
@@ -461,6 +472,7 @@ export interface FileRouteTypes {
     | '/_student/arrange'
     | '/_student/devices'
     | '/_student/exams'
+    | '/_student/field'
     | '/_student/plan'
     | '/_student/progress'
     | '/_student/recovery-code'
@@ -571,6 +583,13 @@ declare module '@tanstack/react-router' {
       path: '/exams'
       fullPath: '/exams'
       preLoaderRoute: typeof StudentExamsRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/field': {
+      id: '/_student/field'
+      path: '/field'
+      fullPath: '/field'
+      preLoaderRoute: typeof StudentFieldRouteImport
       parentRoute: typeof StudentRoute
     }
     '/_student/plan': {
@@ -790,6 +809,7 @@ interface StudentRouteChildren {
   StudentArrangeRoute: typeof StudentArrangeRoute
   StudentDevicesRoute: typeof StudentDevicesRoute
   StudentExamsRoute: typeof StudentExamsRoute
+  StudentFieldRoute: typeof StudentFieldRoute
   StudentPlanRoute: typeof StudentPlanRoute
   StudentProgressRoute: typeof StudentProgressRoute
   StudentRecoveryCodeRoute: typeof StudentRecoveryCodeRoute
@@ -817,6 +837,7 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentArrangeRoute: StudentArrangeRoute,
   StudentDevicesRoute: StudentDevicesRoute,
   StudentExamsRoute: StudentExamsRoute,
+  StudentFieldRoute: StudentFieldRoute,
   StudentPlanRoute: StudentPlanRoute,
   StudentProgressRoute: StudentProgressRoute,
   StudentRecoveryCodeRoute: StudentRecoveryCodeRoute,
