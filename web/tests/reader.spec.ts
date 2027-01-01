@@ -177,7 +177,29 @@ test("the sheet follows the hand, and shows the real next page on its back", asy
 test("a flick is enough", async ({ page }) => {
   test.skip(small(page), "a phone is swiped, below")
   await enter(page, `${BOOK}/3`)
-  await pull(page, 0.1, 0.12, { steps: 3, rest: 0 })
+  // As fast as a hand, however slow the machine: six moves, 8 ms apart.
+  await page.locator("[data-spread]").evaluate(async (book) => {
+    const { x, y, width } = book.getBoundingClientRect()
+    const send = (type: string, by: number) =>
+      (
+        document.elementFromPoint(x + width * 0.1, y + 300) ?? book
+      ).dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 1,
+          isPrimary: true,
+          bubbles: true,
+          cancelable: true,
+          clientX: x + width * 0.1 + by,
+          clientY: y + 300,
+        }),
+      )
+    send("pointerdown", 0)
+    for (let at = 1; at <= 6; at += 1) {
+      await new Promise((done) => setTimeout(done, 8))
+      send("pointermove", 22 * at)
+    }
+    send("pointerup", 132)
+  })
   await expectOpen(page, "4,5")
 })
 

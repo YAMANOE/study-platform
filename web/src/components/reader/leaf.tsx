@@ -66,6 +66,8 @@ export type LeafProps = {
   /** What is open, or was pointed at: marked on the print. */
   marked: string
   asked?: { id: string; what: Asked }
+  /** An exam began in another tab: hints and solutions are closed here too. */
+  examRuns: boolean
   /** Where he stopped last time. */
   stay?: string
   /** Said there until he presses something. */
@@ -584,8 +586,8 @@ function Figures({
   })
 }
 
-const askedOf = ({ asked }: LeafProps, unit: Unit) =>
-  asked?.id === unit.id ? asked.what : undefined
+const askedOf = ({ asked, examRuns }: LeafProps, unit: Unit) =>
+  examRuns ? "closed" : asked?.id === unit.id ? asked.what : undefined
 
 /** On a computer: each group where the page has no print. */
 function WideKeys({

@@ -531,7 +531,11 @@ export function Spread({
       own.inside = Math.max(0, way > 0 ? x : across - x)
       own.live = true
       pulled.current = true
-      root.setPointerCapture?.(own.id)
+      try {
+        root.setPointerCapture(own.id)
+      } catch {
+        // The finger has left already.
+      }
       if (calm()) {
         own.still = to
         return true

@@ -838,6 +838,7 @@ export function Reader({
                   ...(stayId && sheetOf(stayId) === one ? [stayId] : []),
                 ].join()}
                 asked={asked && sheetOf(asked.id) === one ? asked : undefined}
+                examRuns={!!exam}
                 stay={stopped && sheetOf(stopped) === one ? stopped : undefined}
                 staying={staying}
                 covers={covers}

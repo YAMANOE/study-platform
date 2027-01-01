@@ -909,10 +909,6 @@
     font-size: 14px;
     line-height: 20px;
   }
-  :root[data-theme="dark"] .rd-pill {
-    background: #edf3fc;
-    color: #0b1a33;
-  }
   .rd-undo {
     display: flex;
     gap: 12px;

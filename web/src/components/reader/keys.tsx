@@ -92,8 +92,8 @@ type KeysProps = {
   unit: Unit
   look: Look
   actions: Actions
-  /** The key that opened its box. */
-  asked?: Asked
+  /** The key that opened its box, or `closed` while an exam runs (D131). */
+  asked?: Asked | "closed"
 }
 
 /** The explanation and MathLab of one thing. */
@@ -113,7 +113,8 @@ export const Doors = ({ unit, look, actions }: KeysProps) => (
 
 /** Its hint and its solution, where it has one. */
 export const Help = ({ unit, look, actions, asked }: KeysProps) =>
-  unit.solved && (
+  unit.solved &&
+  asked !== "closed" && (
     <span data-rest={unit.id} className="contents">
       {HELP.map((what) => (
         <Key
