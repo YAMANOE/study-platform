@@ -2,6 +2,7 @@
 
 import time
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -12,6 +13,7 @@ from faker import Faker
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.infrastructure.auth.admin_door import UNTIL_METADATA
 from src.infrastructure.auth.dependencies import (
     get_current_principal,
     get_current_superuser,
@@ -129,6 +131,7 @@ def _principal_for(user: dict) -> Principal:
         is_superuser=user.get("is_superuser", False),
         email_verified=True,
         recovery_verified=True,
+        metadata={UNTIL_METADATA: datetime.now(UTC) + timedelta(hours=1)},
     )
 
 
@@ -253,3 +256,15 @@ async def fresh_login_lockout():
         f"login:lock:ip:{TEST_CLIENT_IP}",
         f"login:rounds:ip:{TEST_CLIENT_IP}",
     )
+
+
+async def sign_in_for_real(client: AsyncClient, user: dict[str, Any]) -> str:
+    """Sign in with no override, by the administration's door for whoever it lets in. Answers the CSRF token."""
+    typed = {"username": user["username"], "password": user["password"]}
+    response = await client.post("/api/v1/admin/session", data=typed)
+    if response.status_code == 403:
+        response = await client.post("/api/v1/auth/login", data=typed)
+    assert response.status_code == 200, response.text
+    token: str = response.json()["csrf_token"]
+
+    return token

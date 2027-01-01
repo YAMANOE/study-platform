@@ -451,6 +451,90 @@ keep = "open (D210): no period is decided, and marks stay for ever today"
 delete = "open (D210): no erasure step is designed, and nothing deletes a row today"
 withdraw = "open (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed"
 
+[table."s03_finance.activation_code"]
+domain = "التشغيل"
+purpose = "A code an owner issues for one matched CliQ transfer, good once and for one account (D247): the plan and months it opens, the transfer's reference, and how it ended."
+purpose_class = "مالية واشتراكات"
+other_uses = "none"
+owner = "s03_finance"
+readers = "Staff with activation_code.read. The code itself is in no column: a digest and its last four signs are."
+writers = "Staff with activation_code.issue or activation_code.revoke, which the documents leave to the owners. The student who uses it marks it used."
+source = "Typed by the owner from the bank's application. The code is drawn from the server's key."
+relations = ["s01_identity.student", "s01_identity.user", "s04_entitlements.entitlement"]
+nature = "أصلية"
+version = "`version` grows with each change"
+correction = "A wrong code is revoked with a reason, and its transfer may then have another."
+sensitivity = "شديد التقييد بتفويض خاص"
+loss = "لا يجوز فقده بعد التأكيد"
+rebuilt_from = "none"
+outage = "يسمح ببديل"
+keep = "open (D210): no period is decided, and a transfer's record may have a legal one"
+delete = "open (D210): no erasure step is designed, and nothing deletes a row today"
+withdraw = "open (D246, D210): withdrawing consent leaves the payment's record as it is"
+
+[table."s03_finance.operation"]
+domain = "التشغيل"
+purpose = "Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer holds the student's username, the plan, the transfer reference and the last four signs of a code, and never the whole code."
+purpose_class = "تشغيل وجودة وتدقيق"
+other_uses = "none"
+owner = "s03_finance"
+readers = "Only the code that repeats an answer to the same actor with the same operation id. No screen shows it."
+writers = "The module's own code, in the transaction that makes the change. A row is never changed after its request ends."
+source = "The request itself: a keyed digest of what was asked, and the answer given."
+relations = ["s01_identity.student", "s01_identity.user"]
+nature = "أصلية"
+version = "none: one row for one operation id, written once"
+correction = "Nothing is corrected. A repeated request gets the first answer, also when the record behind it changed since."
+sensitivity = "خاص بصاحبه وبالمخوّلين لغرض محدد"
+loss = "لا يجوز فقده بعد التأكيد"
+rebuilt_from = "none"
+outage = "يمنع المهمة"
+keep = "open (D210): no period is decided, and rows stay for ever today"
+delete = "open (D210): no erasure step is designed, and nothing deletes a row today"
+withdraw = "open (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed"
+
+[table."s03_finance.outbox_event"]
+domain = "التشغيل"
+purpose = "Events the module has to tell others about, written with the change they report (D200). It names the activation code that changed, by id."
+purpose_class = "تشغيل وجودة وتدقيق"
+other_uses = "none"
+owner = "s03_finance"
+readers = "The scheduled delivery job. The receiving module gets the seven fields of the event and asks the owner for the rest."
+writers = "The module's own code adds a row. The delivery job marks it sent, failed or set aside."
+source = "The change made in the same transaction."
+relations = ["s01_identity.student"]
+nature = "أصلية"
+version = "`contract_version` is the version of the event's form, `record_version` that of the record it names"
+correction = "An event is not corrected: another change is another event."
+sensitivity = "خاص بصاحبه وبالمخوّلين لغرض محدد"
+loss = "لا يجوز فقده بعد التأكيد"
+rebuilt_from = "none"
+outage = "يقبل الانتظار"
+keep = "open (D210): no period is decided, and sent events stay for ever today"
+delete = "open (D210): no erasure step is designed, and nothing deletes a row today"
+withdraw = "open (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed"
+
+[table."s03_finance.processed_event"]
+domain = "التشغيل"
+purpose = "Marks which events this module has handled, so that a repeated delivery has no second effect (D200)."
+purpose_class = "تشغيل وجودة وتدقيق"
+other_uses = "none"
+owner = "s03_finance"
+readers = "The module's own event handlers."
+writers = "The module's own event handlers, in the transaction of the effect."
+source = "Events of other modules."
+relations = []
+nature = "أصلية"
+version = "none: one row for one event, written once"
+correction = "Nothing to correct."
+sensitivity = "خاص بصاحبه وبالمخوّلين لغرض محدد"
+loss = "لا يجوز فقده بعد التأكيد"
+rebuilt_from = "none"
+outage = "يقبل الانتظار"
+keep = "open (D210): no period is decided, and marks stay for ever today"
+delete = "open (D210): no erasure step is designed, and nothing deletes a row today"
+withdraw = "open (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed"
+
 [table."s04_entitlements.entitlement"]
 domain = "التشغيل"
 purpose = "Which plan a student holds and for which period, who gave it and why, and its end (D193, D196)."
@@ -2230,6 +2314,27 @@ keep = "open (D213, D246): the provider's terms, and a Jordanian lawyer's view o
 delete = "open (D213, D210): it depends on the provider the owner chooses and its terms"
 withdraw = "open (D213, D246): it depends on the provider the owner chooses and its terms"
 
+[table."s16_admin.admin_action"]
+domain = "التشغيل"
+purpose = "What was done through the administration, and what was tried without the permission: who, what, on what, why, when and from which browser (D150, D165, D208)."
+purpose_class = "تشغيل وجودة وتدقيق"
+other_uses = "none"
+owner = "s16_admin"
+readers = "Staff with admin_action.read."
+writers = "Each module, through this one's own function, in the transaction of the change it reports."
+source = "The action itself, and the reason its author typed."
+relations = ["s01_identity.user", "s01_identity.student", "s01_identity.recovery_request", "s06_content_prep.generated_question"]
+nature = "أصلية"
+version = "none: a row is written once"
+correction = "Nothing is corrected: the database refuses to change or delete a row. Another action is another row."
+sensitivity = "خاص بصاحبه وبالمخوّلين لغرض محدد"
+loss = "لا يجوز فقده بعد التأكيد"
+rebuilt_from = "none"
+outage = "يمنع المهمة"
+keep = "open (D210): no period is decided, and rows stay for ever today"
+delete = "open (D210): the rows hold ids and a typed reason, no names. What an erasure leaves of them is not decided"
+withdraw = "open (D246, D210): withdrawing consent leaves the record of what staff did"
+
 [[missing]]
 kind = "Schools, sections, invitations and seats"
 module = "s02_schools"
@@ -2351,7 +2456,7 @@ module = "s15_marketing"
 decisions = ["D168", "D191"]
 
 [[missing]]
-kind = "Approval requests, and the record of who approved what"
+kind = "Approval requests, and who approved what"
 module = "s16_admin"
 decisions = ["D164", "D165"]
 

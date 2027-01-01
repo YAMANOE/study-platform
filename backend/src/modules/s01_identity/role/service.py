@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....infrastructure.permissions import all_permissions
+from ...s16_admin.audit import TargetKind, record_action, staff
 from ..user.crud import crud_users
 from ..user.exceptions import UserNotFoundError
 from ..user.models import User
@@ -180,6 +181,9 @@ class RoleService:
 
         if not await db.scalar(select(UserRole.user_id).where(UserRole.user_id == user_id, UserRole.role_id == role_id)):
             db.add(UserRole(user_id=user_id, role_id=role_id))
+            await record_action(
+                db, staff(principal.user_id), "role.assign", on=(TargetKind.ACCOUNT, user_id), detail=f"role {role_id}"
+            )
             await db.commit()
 
     async def unassign(self, role_id: int, user_id: int, principal: Principal, db: AsyncSession, held: Collection[str]) -> None:
@@ -194,6 +198,9 @@ class RoleService:
         await self._assignable(role_id, user_id, principal, db, held)
 
         await db.execute(delete(UserRole).where(UserRole.user_id == user_id, UserRole.role_id == role_id))
+        await record_action(
+            db, staff(principal.user_id), "role.unassign", on=(TargetKind.ACCOUNT, user_id), detail=f"role {role_id}"
+        )
         await db.commit()
 
     async def roles_of(self, user_id: int, db: AsyncSession) -> list[dict[str, Any]]:

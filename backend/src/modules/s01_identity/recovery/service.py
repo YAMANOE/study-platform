@@ -20,6 +20,7 @@ from ....infrastructure.auth.browser import end_sessions, open_sessions
 from ....infrastructure.auth.password_policy import validate_first_password
 from ...common.events import record_event
 from ...common.operations import ANONYMOUS, OperationResult, run_once
+from ...s16_admin.audit import TargetKind, record_action, staff
 from ..consent.tokens import id_from, link_for
 from ..ledger import LEDGER
 from ..student.models import Student
@@ -402,6 +403,14 @@ async def decide(
         )
         await db.flush()
         await record_event(db, LEDGER, RECOVERY_DECIDED, record_id=request_id, record_version=request.version)
+        await record_action(
+            db,
+            staff(staff_id),
+            "recovery.decide",
+            on=(TargetKind.RECOVERY_REQUEST, request_id),
+            detail=asked.decision.value,
+            reason=asked.reason,
+        )
 
         return (await _read(db, [request]))[0]
 

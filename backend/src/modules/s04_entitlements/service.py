@@ -1,15 +1,19 @@
 """What a student holds: activating a plan, revoking it, and reading it back."""
 
 import uuid
+from calendar import monthrange
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..common.events import record_event
 from ..common.operations import OperationResult, run_once
 from ..s01_identity.student.exceptions import StudentNotFoundError
 from ..s01_identity.student.service import student_exists
+from ..s16_admin.audit import TargetKind, record_action, staff
 from .catalogue import FEATURES, Feature, Plan, features_in
 from .constants import ENTITLEMENT_ACTIVATED, ENTITLEMENT_REVOKED, EntitlementState, Source
 from .exceptions import EntitlementNotFoundError, EntitlementOverError, EntitlementOverlapError, PeriodInThePastError
@@ -52,6 +56,22 @@ def read_catalogue() -> PlanCatalogue:
         ],
         features=[read_feature(feature) for feature in FEATURES.values()],
     )
+
+
+@dataclass(frozen=True)
+class Cover:
+    """The plan a student has now, and until when."""
+
+    plan: Plan
+    ends_at: datetime
+
+
+def months_after(moment: datetime, months: int) -> datetime:
+    """The same day and time so many months later, or that month's last day when it has no such day."""
+    years, month = divmod(moment.month - 1 + months, 12)
+    year = moment.year + years
+
+    return moment.replace(year=year, month=month + 1, day=min(moment.day, monthrange(year, month + 1)[1]))
 
 
 def _state(entitlement: Entitlement, now: datetime) -> EntitlementState:
@@ -117,6 +137,66 @@ async def held_within(db: AsyncSession, student_id: uuid.UUID, feature: Feature,
     return found is not None
 
 
+def covered_now(plan: Plan | None = None) -> Select[tuple[uuid.UUID]]:
+    """A query for the students a plan covers now, or this plan. For another module to run inside its own."""
+    now = datetime.now(UTC)
+    wanted = [Entitlement.revoked_at.is_(None), Entitlement.starts_at <= now, Entitlement.ends_at > now]
+    if plan is not None:
+        wanted.append(Entitlement.plan == plan.value)
+
+    return select(Entitlement.student_id).where(*wanted)
+
+
+async def covers_of(db: AsyncSession, student_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, Cover]:
+    """The plan that covers each of these students now, for those who have one."""
+    now = datetime.now(UTC)
+    found = await db.execute(
+        select(Entitlement.student_id, Entitlement.plan, Entitlement.ends_at).where(
+            Entitlement.student_id.in_(student_ids),
+            Entitlement.revoked_at.is_(None),
+            Entitlement.starts_at <= now,
+            Entitlement.ends_at > now,
+        )
+    )
+
+    return {student_id: Cover(plan=Plan(plan), ends_at=ends_at) for student_id, plan, ends_at in found}
+
+
+async def _hold_periods(db: AsyncSession, student_id: uuid.UUID) -> None:
+    """Whoever gives this student a period waits here, so no two of them take the same one."""
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(student_id), 0))))
+
+
+async def _open_period(db: AsyncSession, entitlement: Entitlement) -> None:
+    db.add(entitlement)
+    await db.flush()
+    await record_event(db, LEDGER, ENTITLEMENT_ACTIVATED, record_id=entitlement.id, record_version=entitlement.version)
+
+
+async def add_months(
+    db: AsyncSession, student_id: uuid.UUID, plan: Plan, months: int, *, source: Source, reason: str, granted_by: int
+) -> EntitlementRead:
+    """Give the student these months of a plan, in the caller's transaction: from now, or after the last paid day (D196)."""
+    await _hold_periods(db, student_id)
+    now = datetime.now(UTC)
+    last = await db.scalar(
+        select(func.max(Entitlement.ends_at)).where(Entitlement.student_id == student_id, Entitlement.revoked_at.is_(None))
+    )
+    starts_at = max(now, last) if last else now
+    entitlement = Entitlement(
+        student_id=student_id,
+        plan=plan.value,
+        source=source.value,
+        starts_at=starts_at,
+        ends_at=months_after(starts_at, months),
+        reason=reason,
+        granted_by=granted_by,
+    )
+    await _open_period(db, entitlement)
+
+    return _read(entitlement, now)
+
+
 async def grant(db: AsyncSession, account_id: int, operation_id: uuid.UUID, asked: EntitlementGrant) -> OperationResult:
     """Activate a plan for a period, once per operation id.
 
@@ -137,7 +217,7 @@ async def grant(db: AsyncSession, account_id: int, operation_id: uuid.UUID, aske
         if not await student_exists(db, asked.student_id):
             raise StudentNotFoundError(f"no student {asked.student_id}")
 
-        await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(asked.student_id), 0))))
+        await _hold_periods(db, asked.student_id)
         taken = await db.scalar(
             select(Entitlement.id)
             .where(
@@ -160,9 +240,15 @@ async def grant(db: AsyncSession, account_id: int, operation_id: uuid.UUID, aske
             reason=asked.reason,
             granted_by=account_id,
         )
-        db.add(entitlement)
-        await db.flush()
-        await record_event(db, LEDGER, ENTITLEMENT_ACTIVATED, record_id=entitlement.id, record_version=entitlement.version)
+        await _open_period(db, entitlement)
+        await record_action(
+            db,
+            staff(account_id),
+            "entitlement.grant",
+            on=(TargetKind.STUDENT, asked.student_id),
+            detail=asked.plan.value,
+            reason=asked.reason,
+        )
 
         return _read(entitlement, now)
 
@@ -208,6 +294,14 @@ async def revoke(
         entitlement.version += 1
         await db.flush()
         await record_event(db, LEDGER, ENTITLEMENT_REVOKED, record_id=entitlement.id, record_version=entitlement.version)
+        await record_action(
+            db,
+            staff(account_id),
+            "entitlement.revoke",
+            on=(TargetKind.STUDENT, entitlement.student_id),
+            detail=entitlement.plan,
+            reason=asked.reason,
+        )
 
         return _read(entitlement, now)
 

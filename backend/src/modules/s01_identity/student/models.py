@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, SmallInteger, String, UniqueConstraint, Uuid
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, SmallInteger, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ....infrastructure.database.models import TimestampMixin
@@ -23,7 +23,11 @@ class Student(Base, TimestampMixin):
     """
 
     __tablename__ = "student"
-    __table_args__ = (CheckConstraint("grade IN (11, 12)", name="grade"), {"schema": SCHEMA})
+    __table_args__ = (
+        CheckConstraint("grade IN (11, 12)", name="grade"),
+        Index("ix_student_created_at_id", "created_at", "id"),
+        {"schema": SCHEMA},
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default_factory=uuid.uuid4, init=False)
     account_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user.id"), unique=True)

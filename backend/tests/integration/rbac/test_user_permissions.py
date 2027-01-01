@@ -20,6 +20,7 @@ from src.infrastructure.auth.deps import CurrentPermissionsDep
 from src.infrastructure.database.session import async_session
 from src.modules.s01_identity.role.models import Role, RolePermission, UserRole
 from src.modules.s01_identity.user.models import User
+from tests.fixtures.accounts import sign_in_for_real
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("fresh_login_lockout")]
 
@@ -35,16 +36,7 @@ async def _grant(db: AsyncSession, user_id: int, name: str, *permissions: str) -
     return role
 
 
-async def _login(client: AsyncClient, user: dict) -> str:
-    """Sign in for real and return the CSRF token for unsafe requests."""
-    response = await client.post(
-        "/api/v1/auth/login",
-        data={"username": user["username"], "password": user["password"]},
-    )
-    assert response.status_code == 200, response.text
-    token: str = response.json()["csrf_token"]
-
-    return token
+_login = sign_in_for_real
 
 
 async def test_a_role_granting_read_lists_users(client: AsyncClient, db_session: AsyncSession, test_user: dict):

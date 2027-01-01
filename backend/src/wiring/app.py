@@ -27,6 +27,7 @@ from ..modules.s01_identity.student.routes import router as students_router
 from ..modules.s01_identity.study.confirmation import confirm_moves_when
 from ..modules.s01_identity.study.routes import router as study_router
 from ..modules.s01_identity.user.routes import router as users_router
+from ..modules.s03_finance.routes import router as activation_codes_router
 from ..modules.s04_entitlements.routes import router as entitlements_router
 from ..modules.s05_library.routes import router as library_router
 from ..modules.s07_quality.routes import router as question_bank_router
@@ -38,6 +39,7 @@ from ..modules.s10_assistant.routes import router as assistant_router
 from ..modules.s11_progress.planner.routes import router as plan_router
 from ..modules.s11_progress.routes import router as progress_router
 from ..modules.s11_progress.summary.routes import router as summary_router
+from ..modules.s16_admin.routes import router as admin_router
 
 # Study does not leave an exam under way without the password (D160).
 confirm_moves_when(has_running_exam)
@@ -57,6 +59,8 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(permissions_router, "/permissions", throttled=True),
     RouterMount(roles_router, "/roles", throttled=True),
     RouterMount(entitlements_router, "/entitlements", throttled=True),
+    RouterMount(activation_codes_router, "/activation-codes", throttled=True),
+    RouterMount(admin_router, "/admin", throttled=True),
     RouterMount(library_router, "/library", throttled=True),
     RouterMount(practice_router, "/practice", throttled=True),
     RouterMount(exams_router, "/exams", throttled=True),

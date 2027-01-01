@@ -18,6 +18,10 @@ class AuthSettings(BaseSettings):
 
     SESSION_TIMEOUT_MINUTES: int = config("SESSION_TIMEOUT_MINUTES", default=30, cast=int)
     SESSION_ABSOLUTE_TIMEOUT_HOURS: int | None = config("SESSION_ABSOLUTE_TIMEOUT_HOURS", default=None, cast=int)
+    ADMIN_SESSION_MINUTES: int = config("ADMIN_SESSION_MINUTES", default=240, cast=int)
+    """How long a session of the administration lasts at most. ``SESSION_TIMEOUT_MINUTES`` without use ends it sooner."""
+    ADMIN_SECOND_STEP: bool = config("ADMIN_SECOND_STEP", default=False, cast=bool)
+    """Ask staff for a second step after the password. Not built yet: on, it keeps everyone out of the administration."""
     FRESH_SIGN_IN_SECONDS: int | None = config("FRESH_SIGN_IN_SECONDS", default=None, cast=int)
 
     LOGIN_MAX_ATTEMPTS: int = config("LOGIN_MAX_ATTEMPTS", default=5, cast=int)
