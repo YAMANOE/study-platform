@@ -19,6 +19,7 @@ import {
   pagesOf,
   partTitle,
   printedNumber,
+  subjectStyle,
 } from "@/lib/library"
 import { cn } from "@/lib/utils"
 
@@ -258,7 +259,13 @@ function Sheet({
   if (narrow && shown !== undefined) {
     const own = lines.filter((one) => one.unit === shown)
     return (
-      <div ref={node} data-contents={sheet.page} className="bk-leaf bk-unit">
+      <div
+        ref={node}
+        data-contents={sheet.page}
+        // Again on the paper: there the colours of the subject stay the light ones.
+        style={subjectStyle(book.title) as React.CSSProperties}
+        className="bk-leaf bk-unit"
+      >
         <button type="button" onClick={() => zoom()} className="app-act">
           <Icon name="leaf" />
           الصفحة كاملة
@@ -286,6 +293,7 @@ function Sheet({
     <div
       ref={node}
       data-contents={sheet.page}
+      style={subjectStyle(book.title) as React.CSSProperties}
       className="bk-leaf overflow-visible"
       onKeyDown={(event) => event.key === "Escape" && setCard(undefined)}
     >

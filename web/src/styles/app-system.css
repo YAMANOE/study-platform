@@ -550,6 +550,7 @@
     }
     .app-title {
       min-height: 76px;
+      padding-bottom: 0;
     }
     .app-sheet {
       display: flex;

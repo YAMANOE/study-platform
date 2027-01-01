@@ -30,7 +30,7 @@
   .fr-root {
     --side: 232px;
     padding-inline-start: var(--side);
-    &[data-panel="folded"] {
+    &[data-side="folded"] {
       --side: 72px;
     }
     &[data-moves] {
@@ -56,7 +56,7 @@
     [data-moves] > & {
       transition: width 200ms linear;
     }
-    [data-panel="folded"] > & {
+    [data-side="folded"] > & {
       width: 72px;
     }
     .app-root & :focus-visible {
@@ -181,7 +181,7 @@
       [data-moves] & {
         transition: transform 200ms;
       }
-      [data-panel="folded"] & {
+      [data-side="folded"] & {
         transform: scaleX(-1);
       }
     }
@@ -193,7 +193,7 @@
     border-radius: 16px;
     background: rgb(220 235 254 / 0.12);
     box-shadow: inset 0 0 0 1px rgb(220 235 254 / 0.1);
-    [data-panel="folded"] & {
+    [data-side="folded"] & {
       padding: 8px 2px 2px;
     }
   }
@@ -216,7 +216,7 @@
       font-size: 14px;
       line-height: 20px;
     }
-    [data-panel="folded"] & {
+    [data-side="folded"] & {
       justify-content: center;
       padding: 0;
       & > span:last-child {
@@ -249,7 +249,7 @@
       width: 44px;
       padding: 0;
     }
-    [data-panel="folded"] & {
+    [data-side="folded"] & {
       flex-direction: column;
       align-items: center;
       & > .fr-place {
@@ -261,12 +261,12 @@
     }
   }
   /* The words come back when there is room for them. */
-  [data-panel="open"][data-turned] > .fr-side :is(.fr-name, .fr-me > span) {
+  [data-side="open"][data-turned] > .fr-side :is(.fr-name, .fr-me > span) {
     animation: fr-fade 140ms 90ms backwards;
   }
   /* A name beside an icon that has no word: on hover and on focus. */
   .fr-theme > .fr-name,
-  [data-panel="folded"] > .fr-side .fr-name {
+  [data-side="folded"] > .fr-side .fr-name {
     position: absolute;
     z-index: 3;
     top: 50%;
@@ -299,7 +299,7 @@
   @media (max-width: 1120px) {
     .fr-root {
       --side: 72px;
-      &[data-panel="open"] > .fr-side {
+      &[data-side="open"] > .fr-side {
         box-shadow: 0 0 40px rgb(4 24 56 / 0.4);
       }
     }
@@ -367,7 +367,7 @@
   }
   @media (max-width: 860px) {
     .fr-root,
-    .fr-root[data-panel="folded"] {
+    .fr-root[data-side="folded"] {
       --side: 0px;
       padding-top: env(safe-area-inset-top);
     }

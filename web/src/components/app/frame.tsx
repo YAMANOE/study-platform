@@ -77,7 +77,7 @@ export function AppFrame({
   return (
     <div
       className="app-root fr-root"
-      data-panel={small ? undefined : open ? "open" : "folded"}
+      data-side={small ? undefined : open ? "open" : "folded"}
       data-moves={moves || undefined}
       data-turned={turned || undefined}
       data-away={away || undefined}

@@ -452,15 +452,14 @@ test("a book with no contents page lists its lessons", async ({ page }) => {
   await expect(page).toHaveURL("/book/TEST_H11/3")
 })
 
-test("the account and the assistant's bar", async ({ page }) => {
+test("the assistant's key, and the way out of the account", async ({
+  page,
+}) => {
   await openBook(page)
-  await page.getByText("أحمد").click()
-  await expect(page.getByRole("link", { name: "أجهزتي" })).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("link", { name: "أجهزتي" })).toBeHidden()
   await page.getByRole("button", { name: "اسأل مساعدك" }).click()
   await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
-  await page.getByText("أحمد").click()
+  // A page of the book on a phone has no key of the settings over it.
+  if (small(page)) await page.goto("/subjects")
   await pressAccount(page, "تسجيل الخروج")
   await expect(page).toHaveURL("/login")
 })

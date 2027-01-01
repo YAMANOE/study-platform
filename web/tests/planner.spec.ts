@@ -122,7 +122,7 @@ async function check(page: Page, name: string) {
 
 test("the first task by hand, from the empty plan", async ({ page }) => {
   await enter(page, "basic")
-  await page.goto("/")
+  await page.goto("/today")
   await page.getByRole("button", { name: "أضف مهمة بيدك" }).click()
   await expect(form(page)).toBeVisible()
   const pick = (name: string) =>
@@ -156,7 +156,7 @@ test("the form says why a time cannot be, and closes by the phone's back button"
   await enter(page)
   await save(page, { protected: [LESSON], daily_limit_minutes: 60 })
   await add(page, TUESDAY, 17 * 60)
-  await page.goto("/")
+  await page.goto("/today")
   await page.getByRole("button", { name: "أضف مهمة بيدك" }).click()
   const dialog = form(page)
   const hour = dialog.getByRole("combobox", { name: "الساعة" })
@@ -207,7 +207,7 @@ test("a day: what is now leads it, and a pressed block takes its place", async (
   const now = await addBefore(page, TUESDAY, FOUR)
   const later = await add(page, TUESDAY, 17 * 60 + 30, { first_page: 6 })
   const loose = await add(page, TUESDAY)
-  await page.goto("/")
+  await page.goto("/today")
 
   const panel = page.getByRole("region", { name: "التالي" })
   await expect(panel).toContainText("الآن")
@@ -255,7 +255,7 @@ test("starting a task opens its place in the book, and completes nothing", async
     ({ type }: { type: string }) => type === "question",
   )
   const task = await add(page, TUESDAY, 17 * 60, { activity_id: question.id })
-  await page.goto("/")
+  await page.goto("/today")
   await page.getByRole("link", { name: "ابدأ مهمة اليوم" }).click()
   await expect(page).toHaveURL(
     `/book/TEST_SE1/3?open=${question.id.split("/").at(-1)}`,
@@ -266,7 +266,7 @@ test("starting a task opens its place in the book, and completes nothing", async
       return [body.state, body.done_by]
     })
     .toEqual(["started", null])
-  await page.goto("/")
+  await page.goto("/today")
   await expect(page.getByRole("region", { name: "التالي" })).toContainText(
     "كمّل مهمة اليوم",
   )
@@ -496,7 +496,7 @@ test("a task is pinned, ticked, changed and removed, each with a way back", asyn
   await expect(heading(page)).toHaveText("درس تالٍ")
 
   await page.getByRole("button", { name: "احذف المهمة" }).click()
-  await expect(page).toHaveURL("/")
+  await expect(page).toHaveURL("/today")
   await expect(told(page)).toContainText("حُذفت المهمة.")
   await expect(block(page, id)).toHaveCount(0)
   await back.click()
@@ -552,7 +552,7 @@ test("a plan is made: hours, a preview, another limit, then the yes and its way 
   page,
 }) => {
   await enter(page)
-  await page.goto("/")
+  await page.goto("/today")
   await page.getByRole("link", { name: "أنشئ خطتي" }).click()
   await expect(page).toHaveURL("/arrange")
   const panel = page.getByRole("region", { name: "الخطة" })
@@ -650,7 +650,7 @@ test("Basic arranges its week by hand, and is told where the planner begins", as
 
 test("without a subscription the plan says what it needs", async ({ page }) => {
   await makeAccount(page, `p_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
-  await page.goto("/")
+  await page.goto("/today")
   await expect(page.locator("[data-no-plan] [data-locked]")).toBeVisible()
   await expect(page.getByRole("button", { name: "أضف مهمة بيدك" })).toHaveCount(
     0,

@@ -25,7 +25,7 @@ export const smallTargets = (page: Page, targets: string, except = "") =>
           box.height,
           more ? Number.parseFloat(after.height) : 0,
         )
-        const inside = node.closest(".app-root, .app-inside")
+        const inside = node.closest(".app-root")
         const least = inside && !thumb ? 40 : 44
         // Heights such as 43.99 are 44 to the eye and to the thumb.
         if (width < least - 0.1 || height < least - 0.1)

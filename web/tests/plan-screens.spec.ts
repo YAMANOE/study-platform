@@ -58,7 +58,7 @@ async function check(page: Page, name: string) {
 
 test("no plan: the day says so and the books stay open", async ({ page }) => {
   await signUp(page)
-  await page.goto("/")
+  await page.goto("/today")
   await expect(heading(page)).toHaveText("اليوم")
   await expect(page.locator("[data-no-plan]")).toContainText(
     "لا خطة بعد، وكتبك مفتوحة.",
@@ -82,7 +82,7 @@ test("a day of the week, the weeks beside it, and the way back", async ({
   // Thursday. The stub's own clock is not asked.
   await page.clock.setFixedTime(new Date("2026-12-31T10:00:00+03:00"))
   await signUp(page)
-  await page.goto("/")
+  await page.goto("/today")
   await expect(page.getByText("الخميس 31 كانون الأول")).toBeVisible()
   await expect(days(page).locator("b")).toHaveText([
     "27",
@@ -126,7 +126,7 @@ test("where the student stopped leads the day, on the real page", async ({
 }) => {
   await signUp(page)
   await stopAt(page, 6, "question")
-  await page.goto("/")
+  await page.goto("/today")
   const panel = page.getByRole("region", { name: "التالي" })
   await expect(panel).toContainText("توقفت هنا")
   await check(page, "day-stopped")
@@ -156,12 +156,12 @@ test("a whole page when nothing was open on it, and no page without a place", as
   await expect(page.locator("[data-left-page] img")).toBeVisible()
   await check(page, "left-page")
   await page.goto("/left/TEST_WB1")
-  await expect(page).toHaveURL("/")
+  await expect(page).toHaveURL("/today")
 })
 
 test("by keyboard: the tabs, the view, the blue key", async ({ page }) => {
   await signUp(page)
-  await page.goto("/")
+  await page.goto("/today")
   await expect(heading(page)).toBeVisible()
   const order: string[] = []
   for (let step = 0; step < 8; step++) {

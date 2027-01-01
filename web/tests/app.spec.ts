@@ -14,7 +14,7 @@ const heading = (page: Page, name: string) =>
 
 async function signUp(page: Page, username: string) {
   await makeAccount(page, username, { name: NAME })
-  await expect(heading(page, "اليوم")).toBeVisible()
+  await expect(heading(page, "أهلًا أحمد")).toBeVisible()
 }
 
 async function logIn(page: Page, username: string) {
@@ -22,7 +22,7 @@ async function logIn(page: Page, username: string) {
   await page.getByLabel("اسم المستخدم").fill(username)
   await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD)
   await page.getByRole("button", { name: "دخول", exact: true }).click()
-  await expect(heading(page, "اليوم")).toBeVisible()
+  await expect(heading(page, "أهلًا أحمد")).toBeVisible()
 }
 
 async function addThisDevice(page: Page, name: string) {
@@ -76,15 +76,24 @@ test("sign up, move around, log out", async ({ page }, info) => {
   )
   const username = newUsername()
   await signUp(page, username)
-  await expect(page.getByText(NAME, { exact: true })).toBeVisible()
+  await expect(page.getByText(NAME, { exact: true }).first()).toBeVisible()
   await expect(page.getByText(username)).toHaveCount(0)
-  await checkScreen(page, "plan-empty")
+  await checkScreen(page, "home-empty")
 
   const nav = page.getByRole("navigation", { name: "التنقّل" })
-  await expect(nav.getByRole("link")).toHaveText(["خطتي", "موادي", "تقدّمي"])
+  await expect(nav.getByRole("link")).toHaveText([
+    "لوحتي",
+    "خطتي",
+    "موادي",
+    "تقدّمي",
+  ])
   const box = await nav.boundingBox()
   if (info.project.name === "phone") expect(box?.y).toBeGreaterThan(700)
-  else expect(box?.y).toBeLessThan(100)
+  else {
+    // The panel, as high as the window, at the right.
+    expect(box?.y).toBe(0)
+    expect(box?.x).toBe(1280 - 232)
+  }
 
   for (const [name, path, picture] of [
     ["موادي", "/subjects", "subjects-empty"],
@@ -128,7 +137,7 @@ test("log in: wrong password, then the right one by keyboard", async ({
   await expect(password).toHaveAttribute("type", "text")
   await password.fill(PASSWORD)
   await password.press("Enter")
-  await expect(heading(page, "اليوم")).toBeVisible()
+  await expect(heading(page, "أهلًا أحمد")).toBeVisible()
 })
 
 test("the primary button follows its recipe in every state", async ({
@@ -175,7 +184,7 @@ test("API down on an inner page: an explanation and a way to retry", async ({
   await expect(heading(page, "لم تُفتح الصفحة")).toBeVisible()
   await page.unroute("**/api/**")
   await page.getByRole("button", { name: "حاول مرة ثانية" }).click()
-  await expect(heading(page, "اليوم")).toBeVisible()
+  await expect(heading(page, "أهلًا أحمد")).toBeVisible()
 })
 
 test("unknown address, keyboard focus, and no outside requests", async ({
@@ -191,7 +200,7 @@ test("unknown address, keyboard focus, and no outside requests", async ({
   await page.goto("/nothing-here")
   await expect(heading(page, "هذه الصفحة غير موجودة")).toBeVisible()
   await page.keyboard.press("Tab")
-  const link = page.getByRole("link", { name: "افتح خطتي" })
+  const link = page.getByRole("link", { name: "افتح لوحتي" })
   await expect(link).toBeFocused()
   await expect(link).toHaveCSS("outline", "3px solid rgb(15, 87, 184)")
   await signUp(page, newUsername())
