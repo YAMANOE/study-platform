@@ -366,10 +366,6 @@
     &:hover {
       background: var(--tint);
     }
-    /* A page of the book has its own thin line there. */
-    .app-root:has(.bk-bar) > & {
-      display: none;
-    }
   }
   @media (max-width: 860px) {
     .fr-root,

@@ -349,39 +349,3 @@ export function AppSheet({
 }: React.ComponentProps<"main">) {
   return <main className={cn("app-sheet", className)} {...props} />
 }
-
-/** The four lines every panel starts with, so the blue key stays in its place. */
-export function Lead({
-  state,
-  title,
-  about,
-  colour,
-  more,
-}: {
-  state: React.ReactNode
-  title: React.ReactNode
-  about: React.ReactNode
-  /** Of the subject named in `about`. */
-  colour?: string
-  more: React.ReactNode
-}) {
-  return (
-    <div className="app-lead">
-      <p data-saved-place className="app-t14 app-strong app-soft">
-        {state}
-      </p>
-      <p className="app-t28">{title}</p>
-      <p>
-        {about}
-        {colour && (
-          <i
-            aria-hidden="true"
-            className="app-dot"
-            style={{ background: colour }}
-          />
-        )}
-      </p>
-      <p className="app-soft">{more}</p>
-    </div>
-  )
-}
