@@ -19,6 +19,8 @@ Same-origin is assumed in the browser (the web server proxies `/api` to the API)
 Every `POST`, `PATCH`, `PUT`, `DELETE` made while signed in must send the header `X-CSRF-Token: <csrf_token>`.
 Login, and everything under `/signups/`, do not need it. Cookies are `Secure` unless `SESSION_SECURE_COOKIES=false` (needed for plain http in development).
 
+**Staff have a door of their own**, `POST /admin/session` (`docs/api-admin.md`). Signed in here, an owner or a member of staff holds no permission.
+
 ## Operation id (header `Idempotency-Key`)
 
 These require `Idempotency-Key: <UUID>`: `POST /api/v1/users/`, and every `POST` below under `/signups/`, `/students/me/` and `/recovery/`, except `/signups/username`, `/signups/open` and `/recovery/requests/open`, which change nothing.
