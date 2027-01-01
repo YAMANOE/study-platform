@@ -317,6 +317,20 @@ async def test_the_books_own_contents_pages(client: AsyncClient, shelf: Shelf, d
     assert [line["page"] for line in pages[1]["lines"]] == [11, 12]
 
 
+async def test_a_contents_line_finds_a_sheet_that_prints_no_number(client: AsyncClient, shelf: Shelf, db_session: AsyncSession):
+    lines = contents_page(3, [("المقدمة", "4"), ("الوحدة 1 وحدة", "10"), ("ملحق", "30")], heading="قائمة المحتويات")
+    for page, content in {3: lines, **{page: record(page) for page in (4, 10, 11, 12)}}.items():
+        content["page"]["printed_page_number"] = str(page) if page >= 10 else None
+        shelf.put(page, content)
+    await shelf.load(db_session)
+    await register(client)
+    await sign_in(client)
+
+    (page,) = (await client.get(f"{LIBRARY}/books/{BOOK}/contents")).json()["pages"]
+
+    assert [line["page"] for line in page["lines"]] == [4, 10, None]
+
+
 async def test_a_book_without_contents_pages(student: AsyncClient):
     assert (await student.get(f"{LIBRARY}/books/{BOOK}/contents")).json() == {"pages": []}
     assert (await student.get(f"{LIBRARY}/books/NOPE/contents")).status_code == 404

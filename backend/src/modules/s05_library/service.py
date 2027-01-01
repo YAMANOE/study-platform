@@ -227,6 +227,9 @@ async def read_contents(db: AsyncSession, book_id: str, image_url_of: Callable[[
     known = {lesson.first_page for lesson in (await list_lessons(db, book_id)).lessons}
     prepared = (await list_pages(db, book_id)).pages
     sheet_of = {one.printed_page_number: one.page for one in reversed(prepared) if one.printed_page_number is not None}
+    if all(number == str(sheet) for number, sheet in sheet_of.items()):
+        # The book counts its sheets, so one that prints no number, such as the preface, is found too.
+        sheet_of = {str(one.page): one.page for one in prepared}
     first = await db.scalar(
         select(func.min(BookPage.pdf_page)).where(
             BookPage.book_id == book_id, func.jsonb_path_exists(BookPage.record, cast(CONTENTS, JSONPATH))
