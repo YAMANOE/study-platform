@@ -174,8 +174,8 @@ test("by keyboard: the tabs, the view, the blue key", async ({ page }) => {
   }
   const at = (name: string) => order.findIndex((one) => one.includes(name))
   // The panel comes first. On a phone its places are at the foot of the page.
-  expect(at("لوحتي")).toBeGreaterThanOrEqual(0)
-  expect(at("خطتي")).toBe(at("لوحتي") + 1)
+  expect(order.indexOf("لوحتي")).toBeGreaterThanOrEqual(0)
+  expect(order.indexOf("خطتي")).toBe(order.indexOf("لوحتي") + 1)
   if (test.info().project.name === "desktop")
     expect(at("أسبوع")).toBeGreaterThan(at("تقدّمي"))
   expect(at("افتح موادي")).toBeGreaterThan(at("أسبوع"))
