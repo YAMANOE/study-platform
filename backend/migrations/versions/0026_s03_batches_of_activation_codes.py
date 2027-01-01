@@ -2,7 +2,7 @@
 
 A code of a batch names no transfer, and no student until it is used.
 
-Revision ID: 0025
+Revision ID: 0026
 Revises: 0021
 Create Date: 2027-01-02
 
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0025"
+revision: str = "0026"
 down_revision: str | Sequence[str] | None = "0021"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -47,7 +47,7 @@ def upgrade() -> None:
         sa.Column("version", sa.Integer(), nullable=False),
         sa.CheckConstraint("plan IN ('basic', 'plus', 'pro')", name=op.f("ck_code_batch_plan")),
         sa.CheckConstraint("months BETWEEN 1 AND 12", name=op.f("ck_code_batch_months")),
-        sa.CheckConstraint("size BETWEEN 1 AND 200", name=op.f("ck_code_batch_size")),
+        sa.CheckConstraint("size > 0", name=op.f("ck_code_batch_size")),
         sa.CheckConstraint("(activated_at IS NULL) = (activated_by IS NULL)", name=op.f("ck_code_batch_activation")),
         sa.CheckConstraint(
             "(stopped_at IS NULL) = (stopped_by IS NULL) AND (stopped_at IS NULL) = (stop_reason IS NULL)",

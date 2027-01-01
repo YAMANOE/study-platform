@@ -7,7 +7,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ...infrastructure.database.session import Base
 from . import SCHEMA
 from .constants import (
-    BATCH_MAX_CODES,
     LABEL_MAX_LENGTH,
     MAX_MONTHS,
     REASON_MAX_LENGTH,
@@ -19,13 +18,13 @@ from .constants import (
 
 
 class CodeBatch(Base):
-    """Up to 200 codes made at once under one label, for paper. They open nothing before ``activated_at``."""
+    """Codes made at once under one label, for paper. They open nothing before ``activated_at``."""
 
     __tablename__ = "code_batch"
     __table_args__ = (
         CheckConstraint("plan IN ('basic', 'plus', 'pro')", name="plan"),
         CheckConstraint(f"months BETWEEN 1 AND {MAX_MONTHS}", name="months"),
-        CheckConstraint(f"size BETWEEN 1 AND {BATCH_MAX_CODES}", name="size"),
+        CheckConstraint("size > 0", name="size"),
         CheckConstraint("(activated_at IS NULL) = (activated_by IS NULL)", name="activation"),
         CheckConstraint(
             "(stopped_at IS NULL) = (stopped_by IS NULL) AND (stopped_at IS NULL) = (stop_reason IS NULL)", name="stop"

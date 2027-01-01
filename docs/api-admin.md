@@ -73,7 +73,7 @@ To give or end a plan, use `docs/api-entitlements.md`, section 3.
 - `codes` (`[{"serial", "code"}]`) is in the first answer only. The page writes the file from it. They are drawn at random, so the same operation id sent again answers `"codes": null`. If the file is lost, stop the batch and make another.
 - The codes open nothing before `activate`. Until then a student is told the code is wrong.
 - `stop` ends every unused code at once. Plans already opened stay. One code alone: `POST /activation-codes/{id}/revoke`.
-- At most 200 in a batch and 500 in 24 hours (409 `codes_of_the_day_reached` with `left`). `valid_days` is 90 when left out. **These three numbers are proposals: the owners decide.**
+- At most `CODE_BATCH_MAX` (200) in a batch and `CODE_BATCH_MAX_A_DAY` (500) in 24 hours (409 `codes_of_the_day_reached` with `left`). `valid_days` is 90 when left out. **These three numbers are proposals: the owners decide.**
 - Errors: 404 `code_batch_not_found`, 409 `code_batch_over`.
 - **Before this opens to the public, making a batch must ask for the owner's second step** (`require_recent_code`, branch `security-1`).
 

@@ -380,7 +380,7 @@ async def decide(
     Raises:
         RequestNotFoundError: No such request, or to approve, no such student account.
         RequestDecidedError: It was approved, refused or completed before.
-        OwnerOnlyError: It was referred, and the caller is no owner.
+        OwnerOnlyError: The caller is no owner, and approves (D282) or decides a request that was referred (D165).
         EvidenceMissingError: What was seen is not enough for this kind of account.
         AnotherRequestApprovedError: Another request holds an approval for the account.
     """
@@ -392,6 +392,8 @@ async def decide(
             raise OwnerOnlyError(f"request {request_id} waits for an owner")
         if not (referred or request.state == RequestState.OPEN) or (referred and asked.decision is Decision.REFER):
             raise RequestDecidedError(f"request {request_id} is {request.state}")
+        if asked.decision is Decision.APPROVE and not is_owner:
+            raise OwnerOnlyError(f"request {request_id} is approved by an owner alone")
 
         if asked.decision is Decision.APPROVE:
             request.student_id = await _approved_account(db, asked)

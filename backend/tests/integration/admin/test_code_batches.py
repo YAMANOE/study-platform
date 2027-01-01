@@ -9,7 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.s03_finance.constants import BATCH_CODES_A_DAY, BATCH_MAX_CODES
+from src.infrastructure.config.settings import settings
 from src.modules.s04_entitlements.models import Entitlement
 from src.modules.s16_admin.models import AdminAction
 from tests.integration.entitlements.helpers import consented, said, send
@@ -46,15 +46,15 @@ async def made(client: AsyncClient, csrf: str, *, activated: bool = True, **more
 async def test_two_hundred_codes_come_at_once_all_different(client: AsyncClient, db_session: AsyncSession, owner: str):
     asked: list[str] = []
     event.listen(db_session.bind.sync_engine, "before_cursor_execute", lambda *call: asked.append(call[2]))  # type: ignore[union-attr]
-    batch = await made(client, owner, activated=False, size=BATCH_MAX_CODES)
+    batch = await made(client, owner, activated=False, size=settings.CODE_BATCH_MAX)
     assert len([one for one in asked if "INSERT INTO s03_finance.activation_code" in one]) == 1, "one statement for them all"
 
     assert [one["serial"] for one in batch["codes"]] == list(range(1, 201))
     assert len({one["code"] for one in batch["codes"]}) == 200
-    assert (await send(client, BATCHES, {**ASKED, "size": BATCH_MAX_CODES + 1}, owner)).status_code == 422
-    await made(client, owner, activated=False, size=BATCH_MAX_CODES)
-    over = await send(client, BATCHES, {**ASKED, "size": BATCH_MAX_CODES}, owner)
-    assert said(over) == (409, "codes_of_the_day_reached") and over.json()["left"] == BATCH_CODES_A_DAY - 400
+    assert (await send(client, BATCHES, {**ASKED, "size": settings.CODE_BATCH_MAX + 1}, owner)).status_code == 422
+    await made(client, owner, activated=False, size=settings.CODE_BATCH_MAX)
+    over = await send(client, BATCHES, {**ASKED, "size": settings.CODE_BATCH_MAX}, owner)
+    assert said(over) == (409, "codes_of_the_day_reached") and over.json()["left"] == settings.CODE_BATCH_MAX_A_DAY - 400
 
 
 async def test_the_codes_are_whole_once_and_stored_nowhere(client: AsyncClient, db_session: AsyncSession, owner: str):

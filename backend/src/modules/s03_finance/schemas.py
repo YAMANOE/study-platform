@@ -4,12 +4,12 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from ...infrastructure.config.settings import settings
 from ..common.schemas import EncodableText
 from ..s01_identity.user.constants import USERNAME_MAX_LENGTH
 from ..s04_entitlements.catalogue import Plan
 from .constants import (
     BATCH_DAYS,
-    BATCH_MAX_CODES,
     BATCH_MAX_DAYS,
     LABEL_MAX_LENGTH,
     MAX_MONTHS,
@@ -97,7 +97,7 @@ class BatchMake(EncodableText):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=REASON_MAX_LENGTH)]
     plan: Plan
     months: Annotated[int, Field(ge=1, le=MAX_MONTHS)] = 1
-    size: Annotated[int, Field(ge=1, le=BATCH_MAX_CODES)]
+    size: Annotated[int, Field(ge=1, le=settings.CODE_BATCH_MAX)]
     valid_days: Annotated[int, Field(ge=1, le=BATCH_MAX_DAYS)] = BATCH_DAYS
 
 

@@ -16,10 +16,8 @@ TAIL_LENGTH = 4
 TYPED_MAX_LENGTH = 60
 MAX_MONTHS = 12
 
-# Codes of a batch belong to whoever holds them, like cash. No document gives these numbers: the owners decide.
+# No document gives how long a batch waits: the owners decide.
 LABEL_MAX_LENGTH = 80
-BATCH_MAX_CODES = 200
-BATCH_CODES_A_DAY = 500
 BATCH_MAX_DAYS = 365
 BATCH_DAYS = 90
 

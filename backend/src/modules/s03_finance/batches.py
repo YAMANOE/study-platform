@@ -12,13 +12,14 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...infrastructure.config.settings import settings
 from ..common.events import record_event
 from ..common.one_time_codes import random_code
 from ..common.operations import OperationResult, run_once
 from ..s01_identity.student.directory import names_of_accounts
 from ..s04_entitlements.catalogue import Plan
 from ..s16_admin.audit import TargetKind, record_action, staff
-from .constants import BATCH_ACTIVATED, BATCH_CODES_A_DAY, BATCH_ISSUED, BATCH_STOPPED, TAIL_LENGTH
+from .constants import BATCH_ACTIVATED, BATCH_ISSUED, BATCH_STOPPED, TAIL_LENGTH
 from .exceptions import BatchNotFoundError, BatchOverError, TooManyCodesError
 from .ledger import LEDGER
 from .models import ActivationCode, CodeBatch
@@ -89,8 +90,8 @@ async def make(db: AsyncSession, account_id: int, operation_id: uuid.UUID, asked
         await db.execute(select(func.pg_advisory_xact_lock(ONE_BATCH_AT_A_TIME)))
         now = datetime.now(UTC)
         made = await db.scalar(select(func.sum(CodeBatch.size)).where(CodeBatch.issued_at > now - timedelta(days=1))) or 0
-        if made + asked.size > BATCH_CODES_A_DAY:
-            raise TooManyCodesError(BATCH_CODES_A_DAY - made)
+        if made + asked.size > settings.CODE_BATCH_MAX_A_DAY:
+            raise TooManyCodesError(max(0, settings.CODE_BATCH_MAX_A_DAY - made))
 
         batch = CodeBatch(
             id=uuid.uuid4(),
