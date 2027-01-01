@@ -10,7 +10,8 @@ import type { Example, ReaderPage, Unit } from "@/lib/reader-page"
 
 /** One line of keys in an opening. */
 export type Line =
-  | { kind: "start" | "goneOn" | "goesOn"; example: Example }
+  | { kind: "goneOn" | "goesOn"; example: Example }
+  | { kind: "start"; example: Example; icons: boolean }
   | { kind: "end"; example: Example; lines: number }
   /** All the keys of one, with its number where the place does not say whose. */
   | { kind: "all"; unit: Unit; named: boolean; short: boolean }
@@ -65,6 +66,8 @@ export function phonePage(
   const slices: Slice[] = []
   const openings: Opening[] = []
   const byId = new Map(page.units.map((unit) => [unit.id, unit]))
+  /** What no column has room for: it stands under them, across the page. */
+  let late: Cut[] = []
 
   const flow = (
     rows: LayoutRows,
@@ -161,6 +164,9 @@ export function phonePage(
             })
           })
           at = split.bottom
+          if (side !== WHOLE || late.length === 0) return
+          open({ y: split.bottom, blank: 0, cuts: late })
+          late = []
         },
       })),
     ].sort((a, b) => a.y - b.y)
@@ -176,6 +182,8 @@ export function phonePage(
     const middle = ([from, to]: BlankRows) => (from + to) / 2
     const above = { y: middle(row.above), blank: blank(row.above), order: 1 }
     const below = { y: middle(row.below), blank: blank(row.below), order: 0 }
+    /** A column too narrow for two words. */
+    const slim = across < 200
     // The side of a frame goes on through the opening, and no key lies on it.
     const frame = row.frame ? row.frame - 0.014 : undefined
     const room = frame ? (frame - 0.06) * width : across
@@ -195,14 +203,14 @@ export function phonePage(
       else if (first) {
         const paper = over[example.id]
         line(
-          { kind: "start", example },
+          { kind: "start", example, icons: slim },
           paper ? { y: middle(paper), blank: blank(paper), order: 1 } : above,
         )
       }
       const others = own.filter(
         (unit) => !unit.tail && (unit !== example.units[0] || !!example.from),
       )
-      if (others.length === 1 && row.units.length === 1)
+      if (others.length === 1 && row.units.length === 1 && !slim)
         line(
           { kind: "all", unit: others[0], named: false, short: false },
           above,
@@ -220,8 +228,14 @@ export function phonePage(
         )
       if (last && example.to) line({ kind: "goesOn", example }, below)
       else if (last) {
-        const lines = Math.min(across, room) < 275 ? 3 : 2
-        line({ kind: "end", example, lines }, below, lines)
+        const lines = !slim && Math.min(across, room) < 275 ? 3 : 2
+        if (slim)
+          late.push({
+            ...below,
+            line: { kind: "end", example, lines },
+            count: lines,
+          })
+        else line({ kind: "end", example, lines }, below, lines)
       }
     }
 
@@ -235,7 +249,7 @@ export function phonePage(
     if (far || row.stacked || !several || each < 91) {
       questions.forEach((unit) => {
         // In words as far as they fit in a line, and else on two.
-        if (!unit.solved || room >= (several ? 325 : 248))
+        if (!slim && (!unit.solved || room >= (several ? 325 : 248)))
           cuts.push({
             ...place,
             count: 1,
@@ -248,7 +262,9 @@ export function phonePage(
             },
           })
         else
-          for (const kind of ["doors", "help"] as const)
+          for (const kind of unit.solved
+            ? (["doors", "help"] as const)
+            : (["doors"] as const))
             cuts.push({
               ...place,
               count: 1,

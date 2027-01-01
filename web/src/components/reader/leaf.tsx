@@ -765,7 +765,11 @@ function PhoneLine({
     case "start":
       return own(
         <>
-          <Doors unit={line.example.units[0]} look="words" actions={actions} />
+          <Doors
+            unit={line.example.units[0]}
+            look={line.icons ? "icons" : "words"}
+            actions={actions}
+          />
           {stopped(line.example.units[0]) && <Stay />}
         </>,
         { "data-starts": line.example.id },
