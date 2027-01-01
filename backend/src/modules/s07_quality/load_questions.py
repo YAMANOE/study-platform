@@ -41,7 +41,7 @@ from .exceptions import QuestionLoadError
 from .models import QuestionLoad, QuestionRelease
 from .protected_wording import Overlap, ProtectedWording
 from .question_files import CheckedSet, GeneratedRecord, GeneratedSet, problem_in, read_checked, read_generated
-from .question_gate import judged_with, record_decision, replace_reveals
+from .question_gate import hold_without_words, judged_with, record_decision, replace_reveals
 from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, Why, decide
 from .schemas import CheckEvidence, LoadReport, NotAsChecked, ReasonRead, Refused, as_reasons
 
@@ -135,6 +135,8 @@ class _Sieve:
         self._order: dict[str, tuple[str, int, int, int]] = {}
         """Where each question of the set stands: its book, its lesson, its path and its place there."""
         self._stale: set[str] = set()
+        self.suspected: set[str] = set()
+        """Held for one or two words that may be everyday language: no finding, so nothing else of them is taken away."""
 
     def place(self, record: GeneratedRecord) -> tuple[list[int], LessonRead]:
         """
@@ -181,12 +183,10 @@ class _Sieve:
         cleared = verdict is not None and verdict.wording_cleared and not self._is_stale(record)
         near = {*sheets, *range(lesson.first_page, lesson.last_page + 1)}
         overlap = self._wording.overlap(texts, [f"{record.book}/p{sheet:03d}" for sheet in near])
-        wording = (
-            self._wording.in_any(texts)
-            or bool(verdict and verdict.wording_found)
-            or overlap is Overlap.PASSAGE
-            or (overlap is Overlap.WORDS and not cleared)
-        )
+        found = self._wording.in_any(texts) or bool(verdict and verdict.wording_found) or overlap is Overlap.PASSAGE
+        wording = found or (overlap is Overlap.WORDS and not cleared)
+        if wording and not found:
+            self.suspected.add(record.id)
         try:
             record.generator_reasons()
             content = record.content(self._set.directory)
@@ -391,7 +391,10 @@ async def _load(
     done = Counter()
     waiting = []
     for one in judged:
-        version, how = await question_bank.store_candidate(db, load_id, one.candidate)
+        certain = one.candidate.question_id not in sieve.suspected
+        version, how = await question_bank.store_candidate(db, load_id, one.candidate, forget_earlier=certain)
+        if one.candidate.content is None and certain:
+            await hold_without_words(db, row, one.candidate.question_id)
         done[how] += 1
         if how == "new_version" and not one.from_checker:
             waiting.append(one.candidate.question_id)

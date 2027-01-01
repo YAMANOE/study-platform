@@ -272,6 +272,38 @@ async def test_words_found_after_the_question_was_stored_are_taken_out(sets: Set
     ]
 
 
+async def test_a_suspicion_takes_nothing_from_the_version_in_use(sets: Sets, db_session: AsyncSession, tmp_path: Path):
+    digests = write_digests(tmp_path, "كلمات مصنوعة لا أصل لها")
+    await sets.load(db_session, [question(1)], scripture_digests=digests)
+    suspected = question(1, text="ما معنى كلمات مصنوعة هنا؟", repair="نص جديد")
+    await sets.load(db_session, [suspected], [], scripture_digests=digests)
+
+    versions = (await question_gate.read_history(db_session, "GM-001")).versions
+    assert sorted(one.content is None for one in versions) == [False, True]
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001"]
+
+    # The checker looked and says it is no quotation: the words come with the same file, and the question can be used.
+    await sets.load(db_session, [suspected], [{**verdict("GM-001"), **CLEARED}], scripture_digests=digests)
+    versions = (await question_gate.read_history(db_session, "GM-001")).versions
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001"]
+    assert all(one.content is not None for one in versions if one.is_current)
+
+
+async def test_wording_found_later_takes_the_question_from_the_students(
+    sets: Sets, db_session: AsyncSession, page_records: Path
+):
+    """The checker's file is the same, and was read for the version in use before its words were known."""
+    quoting = [question(1, solution=["وكلمات مصنوعة للفحص وحده"]), question(2)]
+    await sets.load(db_session, quoting)
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001", "GM-002"]
+    await sets.load(db_session, quoting, page_records=page_records)
+
+    assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
+    state, reasons = await reasons_of(db_session, "GM-001")
+    assert (state, Reason.WORDING_REMOVED in reasons) == (State.HELD, True)
+    assert all(one.content is None for one in (await question_gate.read_history(db_session, "GM-001")).versions)
+
+
 async def test_the_pointer_to_the_picture_is_kept(sets: Sets, db_session: AsyncSession):
     region = {"page": 11, "element": f"{BOOK}/p011/p1", "boxes": [[0.1, 0.2, 0.3, 0.4]], "box_source": "measured"}
     await sets.load(db_session, [question(1, contains_verse_or_hadith=True, protected_region=region)])
