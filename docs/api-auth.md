@@ -15,6 +15,7 @@ Same-origin is assumed in the browser (the web server proxies `/api` to the API)
 | `session_id` | yes | the session. JavaScript never sees it. |
 | `csrf_token` | no | same value as `csrf_token` in the login response body |
 | `browser_id` | yes | a random value kept 400 days, so the server recognises this browser as the same device next time. It signs nobody in, and logout leaves it. |
+| `known_here` | yes | marks of the accounts that signed in on this browser, kept 400 days. Only the server can make them, and they name nobody. Logout leaves it. |
 
 Every `POST`, `PATCH`, `PUT`, `DELETE` made while signed in must send the header `X-CSRF-Token: <csrf_token>`.
 Login, and everything under `/signups/`, do not need it. Cookies are `Secure` unless `SESSION_SECURE_COOKIES=false` (needed for plain http in development).
@@ -189,6 +190,8 @@ Body is a FORM, not JSON: `Content-Type: application/x-www-form-urlencoded`, fie
 `id` here is the internal number of the login row, not the student id. Do not use it; read the UUID from `GET /students/me`.
 
 Errors: `401` wrong username or password (one message for both), `403` cross-site request, `422` missing field, `429` too many attempts (`Retry-After` header).
+
+Three wrong passwords lock the device that typed them (D282), for 5 minutes and then longer each time, up to an hour; the fourth try answers `429` even when it is right. A browser that signed in to the account before carries the `known_here` cookie and has three tries of its own, so nobody can lock a student out of their own device. Devices that are not known share wider limits too: 30 tries for an account and 60 for an address in 15 minutes.
 
 ### Logout: `POST /api/v1/auth/logout` (unchanged from the base)
 Header `X-CSRF-Token`. No body. `200 {"message": "Logged out successfully"}`, cookies cleared. `401` not signed in, `403` CSRF header missing or wrong.

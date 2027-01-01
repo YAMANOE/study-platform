@@ -275,18 +275,19 @@ A run of blank rows has no ink, or only the side of a frame. Where the nearest o
 
 ## `GET /library/books/{book_id}/pages/{page}/image`
 
-The page as the book prints it, for reading. The original PNG is kept untouched (D45); what is sent is a lighter version made from it, or the original itself where the browser cannot show the version or it is not made yet.
+The page as the book prints it, for reading. The original PNG is kept untouched (D45); what is sent is drawn from a lighter version of it, with the student's code at the edges (D282): once at the foot and once at each side, in another place on every page. Cutting the edges takes it off.
 
 - `?width=N` in pixels: one of the page's `image_widths` (240 is for the small pages of the lesson's strip, and the last is the page's own width). The answer is the smallest version at least that wide. Left out, it is the full width. 422 outside 1 to 10000. Ask for the same width for every piece of a page, or it is downloaded twice.
-- The format follows the `Accept` header, and only a type the browser names counts (`image/webp`, not `image/*`). Look at `Content-Type`, not at the address.
-- What is served is the setting `LIBRARY_PAGE_IMAGES`: `webp-exact` (the default: at full width every pixel is the original's, and the smaller width is WebP at quality 92), `webp-q92`, `avif-q80` (with `webp-exact` for a browser without AVIF) or `original`. After changing it, make the versions (`backend/README.md`).
-- `Cache-Control: private, no-cache`, `Vary: Accept`, and an `ETag` for each version: the browser may keep the image but asks again before each use, and gets 304 without a body when it is the same. After signing out it gets 401.
+- It is WebP when the browser names it in `Accept` (`image/webp`, not `image/*`), and JPEG when it does not. A picture under 400 pixels wide is too small to read: it has no code, and goes out as it is stored. Look at `Content-Type`, not at the address.
+- What it is drawn from is the setting `LIBRARY_PAGE_IMAGES`: `webp-exact` (the default: at full width every pixel is the original's, until the code is drawn and the picture written at quality 92), `webp-q92`, `avif-q80` (with `webp-exact` for a browser without AVIF) or `original`. After changing it, make the versions (`backend/README.md`).
+- `Cache-Control: private, no-cache`, `Vary: Accept`, and an `ETag` for each version and student: the browser may keep the image but asks again before each use, and gets 304 without a body when it is the same. After signing out it gets 401.
 - The guards are the page's own: plan, consent, and the study device (409 `study_on_another_device`).
+- 429 `pages_of_the_day_reached`, with `Retry-After` until midnight in Jordan, after 600 different pages in a day (`LIBRARY_PAGES_A_DAY`). The page's JSON and its picture count as one, and the same page again is free.
 - 404 `page_not_prepared` when there is no record for that page.
 
 ## Watermark code
 
-`GET /students/me` gains `watermark_code`: a short code tied to the account that is not the name, phone, email or username (D123), for example `ط-4821375`: `ط-` and seven digits, random, unique, and the same for as long as the account exists. Registration returns it too. The web draws it faintly over the page.
+`GET /students/me` gains `watermark_code`: a short code tied to the account that is not the name, phone, email or username (D123), for example `ط-4821375`: `ط-` and seven digits, random, unique, and the same for as long as the account exists. Registration returns it too. The web draws it faintly over the page, and the server draws its digits inside the picture.
 
 ## Errors
 

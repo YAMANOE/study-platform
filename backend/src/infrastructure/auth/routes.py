@@ -32,7 +32,15 @@ from ...modules.s01_identity.study.service import study_browser
 from ...modules.s01_identity.user.crud import crud_users
 from ..dependencies import AsyncSessionDep
 from ..logging import get_logger
-from .browser import BROWSER_METADATA, browser_key, browser_token, make_room, remember_browser
+from .browser import (
+    BROWSER_METADATA,
+    browser_key,
+    browser_token,
+    check_password,
+    make_room,
+    remember_account,
+    remember_browser,
+)
 from .dependencies import get_optional_principal, get_session_principal
 from .deps import OAuth2FormDep, a_redirect_a_link_can_carry, body_a_database_can_hold
 from .setup import auth as crud_auth
@@ -135,7 +143,8 @@ root_routers: tuple[APIRouter, ...] = (_with_the_redirect_guard(crud_auth.oauth_
             restarts; otherwise it ends with the browser session.
 
             The endpoint is protected by rate limiting to prevent brute force attacks.
-            After multiple failed attempts, further login attempts will be temporarily blocked.
+            After three wrong passwords the device waits, and a device that signed in to the
+            account before is not stopped by what others type (D282).
             A request the browser marks as sent from another site is refused, so a
             third-party page can't sign a visitor into an account it controls.
             """,
@@ -164,7 +173,7 @@ async def login(
     if is_cross_site(request):
         raise ForbiddenException("Cross-site login requests are not allowed.")
 
-    user = await crud_auth.authenticate_password(db, form_data.username, form_data.password, request=request)
+    user = await check_password(db, form_data.username, form_data.password, request)
     browser = browser_token(request)
     account_id = crud_auth.repo.user_id(user)
     replaced = request.cookies.get(crud_auth.sessions.session_cookie_name)
@@ -183,6 +192,7 @@ async def login(
         },
     )
     remember_browser(response, browser)
+    remember_account(request, response, browser, crud_auth.repo.get(user, "username"), crud_auth.repo.get(user, "email"))
 
     return signed_in
 

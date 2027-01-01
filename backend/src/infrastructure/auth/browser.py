@@ -6,17 +6,22 @@ and nothing stored links their accounts (D157). The token grants nothing: it onl
 """
 
 import hashlib
+import hmac
 import re
 import secrets
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from crudauth import Principal
 from crudauth.transports.session.schemas import SessionData
+from crudauth.utils import canonical_identifier
 from fastapi import Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config.settings import settings
+from .lockout import known_device
 from .setup import auth
 
 BROWSER_COOKIE = "browser_id"
@@ -41,6 +46,42 @@ def remember_browser(response: Response, token: str) -> None:
     response.set_cookie(
         BROWSER_COOKIE,
         token,
+        max_age=BROWSER_COOKIE_MAX_AGE,
+        httponly=True,
+        secure=settings.SESSION_SECURE_COOKIES,
+        samesite="lax",
+    )
+
+
+KNOWN_COOKIE = "known_here"
+"""The accounts this browser signed in to, as marks that only the server can make, and that name nobody."""
+KNOWN_ACCOUNTS = 10
+
+
+def _mark(token: str, identifier: str) -> str:
+    text = f"known-device:{token}:{canonical_identifier(identifier)}"
+
+    return hmac.new(settings.SECRET_KEY.encode(), text.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+async def check_password(db: AsyncSession, identifier: str, password: str, request: Request) -> Any:
+    """``auth.authenticate_password``, which also says to the lockout whether this browser is known to the account."""
+    mark = _mark(request.cookies.get(BROWSER_COOKIE, ""), identifier)
+    marks = request.cookies.get(KNOWN_COOKIE, "").split(".")
+    asked = known_device.set(mark if any(hmac.compare_digest(mark.encode(), one.encode()) for one in marks) else None)
+    try:
+        return await auth.authenticate_password(db, identifier, password, request=request)
+    finally:
+        known_device.reset(asked)
+
+
+def remember_account(request: Request, response: Response, token: str, *identifiers: str | None) -> None:
+    """After a sign-in: this browser is known to the account by each name it can be signed in with."""
+    new = [_mark(token, one) for one in identifiers if one]
+    kept = [one for one in request.cookies.get(KNOWN_COOKIE, "").split(".") if one and one not in new]
+    response.set_cookie(
+        KNOWN_COOKIE,
+        ".".join([*new, *kept][: 2 * KNOWN_ACCOUNTS]),
         max_age=BROWSER_COOKIE_MAX_AGE,
         httponly=True,
         secure=settings.SESSION_SECURE_COOKIES,

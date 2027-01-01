@@ -20,7 +20,12 @@ class AuthSettings(BaseSettings):
     SESSION_ABSOLUTE_TIMEOUT_HOURS: int | None = config("SESSION_ABSOLUTE_TIMEOUT_HOURS", default=None, cast=int)
     FRESH_SIGN_IN_SECONDS: int | None = config("FRESH_SIGN_IN_SECONDS", default=None, cast=int)
 
-    LOGIN_MAX_ATTEMPTS: int = config("LOGIN_MAX_ATTEMPTS", default=5, cast=int)
+    LOGIN_MAX_ATTEMPTS: int = config("LOGIN_MAX_ATTEMPTS", default=3, cast=int)
+    """Wrong passwords one device may type for one account before it has to wait (D282)."""
+    LOGIN_MAX_ATTEMPTS_ACCOUNT: int = config("LOGIN_MAX_ATTEMPTS_ACCOUNT", default=30, cast=int)
+    """The same for all the devices together that never signed in to the account."""
+    LOGIN_MAX_ATTEMPTS_ADDRESS: int = config("LOGIN_MAX_ATTEMPTS_ADDRESS", default=60, cast=int)
+    """And for those behind one address, on any account. Wide, because a school or a mobile network may share one."""
     LOGIN_ATTEMPT_WINDOW_SECONDS: int = config("LOGIN_ATTEMPT_WINDOW_SECONDS", default=900, cast=int)
     LOGIN_LOCKOUT_BASE_SECONDS: int = config("LOGIN_LOCKOUT_BASE_SECONDS", default=300, cast=int)
     LOGIN_LOCKOUT_MAX_SECONDS: int = config("LOGIN_LOCKOUT_MAX_SECONDS", default=3600, cast=int)

@@ -2201,9 +2201,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Recognises the browser as a registered device and keeps the person signed in (D160). |
+| Purpose | Recognises the browser as a registered device and keeps the person signed in (D160), and tells that it signed in to an account before, so that nobody else's wrong passwords lock it (D282). |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
-| Where | The student's browser: browser_id, the session cookie and the page protection cookie |
+| Where | The student's browser: browser_id, known_here, the session cookie and the page protection cookie |
 | Owner | s01_identity |
 | Readers | The API. Scripts of the page read only the protection cookie. |
 | Writers | The API, at sign-in. |
@@ -2215,7 +2215,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
 | If lost | can be rebuilt (يمكن إعادة بنائه). From: The person signing in again, and registering the device again |
 | If it is down | blocks the task (يمنع المهمة) |
-| Kept | **Open** (D210): browser_id stays 400 days from the last sign-in, a value of the code that no document gives |
+| Kept | **Open** (D210): browser_id and known_here stay 400 days from the last sign-in, a value of the code that no document gives |
 | Deleted | The person clears their browser. Signing out ends the session. |
 | Withdrawn | Not tied to consent. |
 

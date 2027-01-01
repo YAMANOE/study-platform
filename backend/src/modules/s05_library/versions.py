@@ -86,6 +86,7 @@ class ServedImage:
     file: Path
     media_type: str
     etag: str
+    width: int
 
 
 def in_use() -> tuple[Choice, ...]:
@@ -136,9 +137,9 @@ def choose(original: str, sha256: str, original_width: int, *, accept: str, widt
                 continue
             file = root / name
             if file.is_file():
-                return ServedImage(file, recipe.media_type, f'"{sha256}.{recipe.name}-{one}"')
+                return ServedImage(file, recipe.media_type, f'"{sha256}.{recipe.name}-{one}"', one)
 
-    return ServedImage(root / original, "image/png", f'"{sha256}"')
+    return ServedImage(root / original, "image/png", f'"{sha256}"', original_width)
 
 
 def make(content: bytes, recipe: Recipe, width: int) -> bytes:

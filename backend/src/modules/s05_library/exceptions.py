@@ -1,6 +1,6 @@
 """Library errors."""
 
-from ..common.exceptions import DomainError, ResourceNotFoundError
+from ..common.exceptions import DomainError, ResourceNotFoundError, TooManyRequestsError
 
 
 class BookNotFoundError(ResourceNotFoundError):
@@ -31,6 +31,11 @@ class NoSolutionError(ResourceNotFoundError):
 class NoCoverError(ResourceNotFoundError):
     public_detail = "This book has no cover here."
     code = "no_cover"
+
+
+class PagesOfTheDayError(TooManyRequestsError):
+    public_detail = "No more pages can be opened today."
+    code = "pages_of_the_day_reached"
 
 
 class LoadError(DomainError):

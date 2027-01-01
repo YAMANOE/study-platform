@@ -641,9 +641,9 @@ async def test_a_login_is_refused_while_the_lockout_backend_is_down(client: Asyn
 
 
 @pytest.mark.asyncio
-async def test_a_sixth_failure_inside_the_window_locks_the_login(client: AsyncClient, test_user: dict):
-    """Five failures, then the right password answers 429 with the configured base duration."""
-    for _ in range(5):
+async def test_the_fourth_try_inside_the_window_is_refused(client: AsyncClient, test_user: dict):
+    """Three failures (D282), then the right password answers 429 with the configured base duration."""
+    for _ in range(3):
         refused = await client.post(
             "/api/v1/auth/login",
             data={"username": test_user["username"], "password": "wrong-password"},
@@ -710,7 +710,7 @@ async def test_the_lockout_engaging_is_recorded(client: AsyncClient, test_user: 
 
 @pytest.mark.asyncio
 async def test_a_successful_login_clears_the_failures(client: AsyncClient, test_user: dict):
-    """Four failures, a login, four more and a login: neither run reaches the cap."""
+    """Two failures, a login, two more and a login: neither run reaches the cap."""
     credentials = {"username": test_user["username"], "password": test_user["password"]}
 
     for _ in range(settings.LOGIN_MAX_ATTEMPTS - 1):
