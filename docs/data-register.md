@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 95 | 15 |
-| How long to keep it is open | 85 | 10 |
-| How to delete it is open | 84 | 6 |
+| With a card | 96 | 15 |
+| How long to keep it is open | 86 | 10 |
+| How to delete it is open | 85 | 6 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
@@ -937,7 +937,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | The login of every person, student or staff: name, username, password digest, and an email. A student's email is here only once a code or a link proved that it reaches them (D157, D158). Other uses: The display name is shown to the guardian who opens a consent link. The table also has columns for signing in with Google or GitHub and for a profile picture. They came with the base, and no document gives them a purpose. |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
-| Readers | The person reads their own. Staff with user.read list accounts. The password digest is given to nobody. The base's admin panel, off by default, shows every account to its one administrator. |
+| Readers | The person reads their own. Staff with both user.read and student.identity list accounts. The password digest is given to nobody. The base's admin panel, off by default, shows every account to its one administrator. |
 | Writers | The person changes their own profile and closes their own account, a student with the password. Staff with user.create or user.update act on other accounts, and only an administrator closes or erases another person's. A recovery sets the password. A student who confirms their email puts it here. |
 | Source | Typed by the person at sign-up, or by staff who create an account. |
 | Relations | `s01_identity.user_roles`, `s01_identity.student` |
@@ -1168,7 +1168,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | A request for a person to check whose account it is, from someone who lost both ways in (D158, D165). |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
-| Readers | Staff with recovery.read. The one who asked reads only where it stands, through their link. |
+| Readers | Staff with both recovery.read and student.identity. The one who asked reads only where it stands, through their link. |
 | Writers | Anyone may ask. Staff with recovery.decide decide it, and an owner when it was referred. |
 | Source | Typed by the one who asks, true or not. |
 | Relations | `s01_identity.student`, `s01_identity.recovery_decision` |
@@ -1189,7 +1189,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | Who decided on a recovery request, on what evidence and why: the audit record (D165). |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s01_identity |
-| Readers | Staff with recovery.read. |
+| Readers | Staff with both recovery.read and student.identity. |
 | Writers | Staff with recovery.decide add a row. None is changed. |
 | Source | The decision of an authorised person. |
 | Relations | `s01_identity.recovery_request`, `s01_identity.user` |
@@ -1375,13 +1375,13 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | A code an owner issues for one matched CliQ transfer, good once and for one account (D247): the plan and months it opens, the transfer's reference, and how it ended. |
+| Purpose | A code good once: the plan and months it opens, and how it ended. Either an owner issued it for one matched CliQ transfer and one account (D247), or it is one of a batch for paper and names its student only once used. |
 | Kind of purpose | finance and subscriptions (مالية واشتراكات) |
 | Owner | s03_finance |
 | Readers | Staff with activation_code.read. The code itself is in no column: a digest and its last four signs are. |
-| Writers | Staff with activation_code.issue or activation_code.revoke, which the documents leave to the owners. The student who uses it marks it used. |
-| Source | Typed by the owner from the bank's application. The code is drawn from the server's key. |
-| Relations | `s01_identity.student`, `s01_identity.user`, `s04_entitlements.entitlement` |
+| Writers | Staff with activation_code.issue, activation_code.batch or activation_code.revoke, which the documents leave to the owners. The student who uses it marks it used. |
+| Source | Typed by the owner from the bank's application. A single code is drawn from the server's key, a batch's codes at random. |
+| Relations | `s01_identity.student`, `s01_identity.user`, `s03_finance.code_batch`, `s04_entitlements.entitlement` |
 | Original or copy | original (أصلية) |
 | Version | `version` grows with each change |
 | When corrected | A wrong code is revoked with a reason, and its transfer may then have another. |
@@ -1391,6 +1391,27 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided, and a transfer's record may have a legal one |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | **Open** (D246, D210): withdrawing consent leaves the payment's record as it is |
+
+#### `s03_finance.code_batch`
+
+| | |
+|---|---|
+| Purpose | A set of activation codes made at once for paper: its label, why, the plan and months, how many, and who made, activated and stopped it. No student is named here. |
+| Kind of purpose | finance and subscriptions (مالية واشتراكات) |
+| Owner | s03_finance |
+| Readers | Staff with activation_code.read. |
+| Writers | Staff with activation_code.batch, which no role has unless the owners give it. |
+| Source | Typed by the owner who makes the batch. |
+| Relations | `s01_identity.user`, `s03_finance.activation_code` |
+| Original or copy | original (أصلية) |
+| Version | `version` grows with each change |
+| When corrected | A wrong batch is stopped with a reason, and another is made. |
+| Sensitivity | highly restricted, by special authorisation (شديد التقييد بتفويض خاص) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided, and a sale's record may have a legal one |
+| Deleted | **Open** (D210): nothing deletes a row today |
+| Withdrawn | none: no student is in it |
 
 #### `s03_finance.operation`
 
@@ -2179,7 +2200,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Readers | Staff with admin_action.read. |
 | Writers | Each module, through this one's own function, in the transaction of the change it reports. |
 | Source | The action itself, and the reason its author typed. |
-| Relations | `s01_identity.user`, `s01_identity.student`, `s01_identity.recovery_request`, `s06_content_prep.generated_question` |
+| Relations | `s01_identity.user`, `s01_identity.student`, `s01_identity.recovery_request`, `s03_finance.code_batch`, `s06_content_prep.generated_question` |
 | Original or copy | original (أصلية) |
 | Version | none: a row is written once |
 | When corrected | Nothing is corrected: the database refuses to change or delete a row. Another action is another row. |

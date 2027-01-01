@@ -28,6 +28,11 @@ Form fields `username` and `password`. No operation id. The administration has i
 
 `GET /admin/students/{id}`: the account, its devices and every plan period. The phone shows its last four digits and the email its first letter and its end.
 
+**Who a student is** needs `student.identity` as well (D277). The two owners hold it, and no role does until they put it there. Without it:
+- `username`, `name`, `family_phone`, `email` and the devices' names are null here, in the codes and in the record. The student is their `id`.
+- `?username=` answers 403.
+- `GET /users/`, `GET /users/{another}`, `/recovery/requests` and issuing a code for a username answer 403, because each is about a name.
+
 Left out on purpose:
 - No search by phone: brothers and sisters share one (D157).
 - No way to remove a device or end a session: only the student may (D160).
@@ -39,8 +44,8 @@ To give or end a plan, use `docs/api-entitlements.md`, section 3.
 
 | | Permission | Body |
 |---|---|---|
-| `POST /activation-codes` | `activation_code.issue` | `{"username", "plan", "months"?, "transfer_ref"}` |
-| `GET /activation-codes?search=&state=&before=&limit=` | `activation_code.read` | |
+| `POST /activation-codes` | `activation_code.issue` and `student.identity` | `{"username", "plan", "months"?, "transfer_ref"}` |
+| `GET /activation-codes?search=&state=&batch=&before=&limit=` | `activation_code.read` | |
 | `POST /activation-codes/{id}/revoke` | `activation_code.revoke` | `{"reason"}` |
 | `POST /activation-codes/use` | the signed-in student | `{"code"}` |
 
@@ -48,15 +53,33 @@ To give or end a plan, use `docs/api-entitlements.md`, section 3.
 - One code for one transfer: 409 `transfer_used` with `code_id`. After the code is revoked, the transfer may have another.
 - `state`: `unused`, `used`, `revoked`, `expired`. A code waits `ACTIVATION_CODE_DAYS`. **7 is a proposal: no document gives a number, and the owners decide.**
 - `search` is a whole username or a whole transfer reference.
+- **Consent first (D246).** Without it, using a code answers 403 `consent_required` and the code stays unused: otherwise the month would run while only the trial lesson is open.
 - Using one answers 201 `{"plan", "starts_at", "ends_at"}`. It starts now, or when the plan the student already has ends. Months are calendar months.
 - Errors a student meets, each with an Arabic `message`: 404 `activation_code_wrong` (also for a revoked code and for another account's, so it tells nothing), 409 `activation_code_used`, 409 `activation_code_expired`. 20 tries an hour.
 - Nothing here has a price, and no transfer is checked: the owner matches it in the bank's application first.
+
+### Batches, for paper
+
+| | Permission | Body |
+|---|---|---|
+| `POST /activation-codes/batches` | `activation_code.batch` | `{"label", "reason", "plan", "months"?, "size", "valid_days"?}` |
+| `GET /activation-codes/batches?before=&limit=` | `activation_code.read` | |
+| `POST /activation-codes/batches/{id}/activate` | `activation_code.batch` | |
+| `POST /activation-codes/batches/{id}/stop` | `activation_code.batch` | `{"reason"}` |
+
+- Whoever holds such a code may use it, so it is like cash. A code names its student once it is used.
+- `codes` (`[{"serial", "code"}]`) is in the first answer only. The page writes the file from it. They are drawn at random, so the same operation id sent again answers `"codes": null`. If the file is lost, stop the batch and make another.
+- The codes open nothing before `activate`. Until then a student is told the code is wrong.
+- `stop` ends every unused code at once. Plans already opened stay. One code alone: `POST /activation-codes/{id}/revoke`.
+- At most 200 in a batch and 500 in 24 hours (409 `codes_of_the_day_reached` with `left`). `valid_days` is 90 when left out. **These three numbers are proposals: the owners decide.**
+- Errors: 404 `code_batch_not_found`, 409 `code_batch_over`.
+- **Before this opens to the public, making a batch must ask for the owner's second step** (`require_recent_code`, branch `security-1`).
 
 ## 5. The record: `GET /admin/actions` (`admin_action.read`)
 
 `?actor=&student=&action=&outcome=&before=&limit=`. `action` is a permission name and may be repeated. Each line: `position, at, actor_kind, actor_id, actor_name, action, detail, outcome, target_kind, target_id, target_name, reason, device`.
 
-- In it: signing in, plans given and ended, codes issued and revoked, roles made, changed, deleted, given and taken, staff accounts opened, changed, closed and erased, decisions on account recovery, questions withdrawn, and **every request a member of staff was refused** (`outcome: refused`).
-- Not in it: reading a page, and a student's changes to their own account.
+- In it: signing in, opening one student (`student.read`), plans given and ended, codes issued and revoked, batches made, activated and stopped, roles made, changed, deleted, given and taken, staff accounts opened, changed, closed and erased, decisions on account recovery, questions withdrawn, and **every request a member of staff was refused** (`outcome: refused`).
+- Not in it: reading a list or any other page, and a student's changes to their own account.
 - A line is written in the same transaction as the change, so there is never one without the other. The database refuses to change or delete a line.
 - `actor_kind` is `staff` today; `agent` is there for the agents of `Agent-Roles-AR.md`.

@@ -21,6 +21,7 @@ class TargetKind(StrEnum):
     ROLE = "role"
     QUESTION = "question"
     RECOVERY_REQUEST = "recovery_request"
+    CODE_BATCH = "code_batch"
 
 
 class Outcome(StrEnum):

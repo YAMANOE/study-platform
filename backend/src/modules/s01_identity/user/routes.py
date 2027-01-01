@@ -22,6 +22,7 @@ from ...common.pagination import ItemsPerPageDep, PageDep
 from ...s16_admin.audit import TargetKind, record_action, staff
 from ..ledger import LEDGER
 from ..student.exceptions import AccountPasswordRequiredError
+from ..student.permissions import StudentPermission
 from ..student.routes import count_password_attempt
 from ..student.service import check_password, is_student_account
 from .constants import ACCOUNT_CHANGED, ACCOUNT_CLOSED, STAFF_ACCOUNT_CREATED
@@ -150,8 +151,8 @@ async def create_user(
     description="""
            Retrieves a paginated list of all users in the system.
 
-           Requires the `user.read` permission, which a role grants; superusers
-           always pass. The results include basic profile information for each
+           Requires `user.read` and, because students are among them, `student.identity`
+           (D277); superusers always pass. The results include basic profile information for each
            user.
 
            For security reasons, sensitive information like passwords is never included
@@ -162,7 +163,7 @@ async def create_user(
         403: {"description": "Not authorized - requires the user.read permission"},
     },
     response_description="A paginated list of users with total count and pagination metadata",
-    dependencies=[require_permissions("user.read")],
+    dependencies=[require_permissions(UserPermission.READ, StudentPermission.IDENTITY)],
 )
 async def get_users(
     db: AsyncSessionDep,
@@ -208,8 +209,8 @@ async def get_current_user_profile(
     description="""
             Retrieves a user's public profile by their unique username.
 
-            An account can look itself up. Looking up another needs the `user.read`
-            permission, checked before the name is, so a student can't find out which
+            An account can look itself up. Looking up another needs `user.read` and
+            `student.identity` (D277), checked before the name is, so a student can't find out which
             other accounts exist (D157). The response carries the display fields only.
 
             Note that usernames are case-sensitive in lookup operations.
@@ -231,7 +232,7 @@ async def get_user_by_username(
 ) -> dict[str, Any]:
     """Get user profile by username."""
     allowed = user_service.is_self_or_superuser(current_user, username, is_superuser=principal.is_superuser)
-    if not allowed and UserPermission.READ.value not in permissions:
+    if not allowed and not {UserPermission.READ, StudentPermission.IDENTITY} <= permissions:
         raise PermissionDeniedError("You don't have permission to read this user")
 
     user = await user_service.get_by_username(username, db)

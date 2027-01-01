@@ -46,7 +46,7 @@ class ActionRead(BaseModel):
     target_kind: TargetKind | None
     target_id: str | None
     target_name: str | None
-    """A student's username. Nothing for the other kinds."""
+    """A student's username, for those who may see who students are. Nothing for the other kinds."""
     reason: str | None
     device: str | None
 
@@ -58,9 +58,11 @@ class ActionPage(BaseModel):
 
 
 class StudentLine(BaseModel):
+    """``username`` and ``name`` are null without ``student.identity`` (D277)."""
+
     id: uuid.UUID
-    username: str
-    name: str
+    username: str | None
+    name: str | None
     grade: int
     track: str | None
     created_at: datetime
@@ -77,7 +79,8 @@ class StudentPage(BaseModel):
 
 
 class StudentDeviceRead(BaseModel):
-    name: str
+    name: str | None
+    """The student typed it, so it may hold their own name."""
     created_at: datetime
     last_activity_at: datetime
     studying: bool
@@ -85,11 +88,12 @@ class StudentDeviceRead(BaseModel):
 
 class StudentDetail(BaseModel):
     """One student as staff see them. No conversation, attempt or answer, and not the code drawn on their pages:
-    only an owner may lead that back to an account, from a report and with a reason (D150, D161)."""
+    only an owner may lead that back to an account, from a report and with a reason (D150, D161). Without
+    ``student.identity`` the names, the phone and the email are null (D277)."""
 
     id: uuid.UUID
-    username: str
-    name: str
+    username: str | None
+    name: str | None
     grade: int
     track: str | None
     created_at: datetime

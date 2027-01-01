@@ -40,13 +40,24 @@ _login = sign_in_for_real
 
 
 async def test_a_role_granting_read_lists_users(client: AsyncClient, db_session: AsyncSession, test_user: dict):
-    await _grant(db_session, test_user["id"], "reader", "user.read")
+    await _grant(db_session, test_user["id"], "reader", "user.read", "student.identity")
     await _login(client, test_user)
 
     response = await client.get("/api/v1/users/")
 
     assert response.status_code == 200
     assert response.json()["data"]
+
+
+async def test_accounts_are_listed_only_for_who_may_see_students(
+    client: AsyncClient, db_session: AsyncSession, test_user: dict
+):
+    """Students are among them, with their names and emails (D277)."""
+    await _grant(db_session, test_user["id"], "reader", "user.read")
+    await _login(client, test_user)
+
+    assert (await client.get("/api/v1/users/")).status_code == 403
+    assert (await client.get("/api/v1/users/somebody_else")).status_code == 403
 
 
 async def test_an_update_holder_cannot_edit_a_superuser(
@@ -125,7 +136,7 @@ async def test_permissions_are_loaded_once_per_request(
     client: AsyncClient, db_session: AsyncSession, test_user: dict, monkeypatch
 ):
     """``require_permissions`` and the route both ask for permissions; FastAPI caches the answer."""
-    await _grant(db_session, test_user["id"], "reader", "user.read")
+    await _grant(db_session, test_user["id"], "reader", "user.read", "student.identity")
     await _login(client, test_user)
 
     calls: list[int] = []

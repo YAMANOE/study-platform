@@ -32,7 +32,7 @@ def typed(user: dict[str, Any]) -> dict[str, str]:
 async def test_staff_powers_come_by_this_door_only(
     client: AsyncClient, db_session: AsyncSession, test_user: dict[str, Any], test_superuser: dict[str, Any]
 ):
-    await _grant(db_session, test_user["id"], "reader", "user.read")
+    await _grant(db_session, test_user["id"], "reader", "user.read", "student.identity")
     for user in (test_user, test_superuser):
         assert (await client.post("/api/v1/auth/login", data=typed(user))).status_code == 200
         assert (await client.get(ME)).status_code == 403

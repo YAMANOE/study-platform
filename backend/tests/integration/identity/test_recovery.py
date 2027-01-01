@@ -231,7 +231,7 @@ async def staff(client: AsyncClient, db: AsyncSession, make_account: Any, *permi
 
 @pytest.fixture
 async def support(client: AsyncClient, db_session: AsyncSession, make_account: Any) -> Browser:
-    return await staff(client, db_session, make_account, "recovery.read", "recovery.decide")
+    return await staff(client, db_session, make_account, "recovery.read", "recovery.decide", "student.identity")
 
 
 def approval(**changes: Any) -> dict[str, Any]:
@@ -373,7 +373,7 @@ async def test_only_those_allowed_see_and_decide(
     await ask(client)
     request_id = (await support.get(REQUESTS)).json()["requests"][0]["id"]
     student = await signed_in(client)
-    reader = await staff(client, db_session, make_account, "recovery.read")
+    reader = await staff(client, db_session, make_account, "recovery.read", "student.identity")
 
     assert (await Browser(client).get(REQUESTS)).status_code == 401
     assert (await student.get(REQUESTS)).status_code == 403

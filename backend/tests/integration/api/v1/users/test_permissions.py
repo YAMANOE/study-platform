@@ -103,7 +103,7 @@ async def test_a_contributed_source_lets_a_holder_through(client: AsyncClient, t
     """Whatever feature answers, holding the permission is what opens the route."""
 
     async def source(db, user_id):
-        return {"user.read"}
+        return {"user.read", "student.identity"}
 
     monkeypatch.setattr(authz, "PERMISSION_SOURCES", (source,))
     await _login(client, test_user)

@@ -10,7 +10,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.permissions import all_permissions
+from src.modules.s01_identity.role.models import RolePermission
 from src.modules.s01_identity.student.models import Student
+from src.modules.s01_identity.user.models import User
 from src.modules.s04_entitlements.catalogue import Plan
 from src.modules.s16_admin.models import AdminAction
 from tests.integration.entitlements.helpers import consented, hold, send
@@ -116,6 +118,42 @@ async def test_one_student_as_staff_see_them(client: AsyncClient, db_session: As
     assert seen["family_phone"] == f"•••• {student.family_phone[-4:]}"
     assert student.watermark_code not in answer.text, "only an owner leads it back to an account, from a report (D161)"
     assert (await client.get(f"{STUDENTS}/{uuid4()}")).status_code == 404
+
+    looked = await db_session.execute(
+        select(AdminAction.actor_id, AdminAction.target_id).where(AdminAction.action == "student.read")
+    )
+    assert [tuple(row) for row in looked] == [(str(test_superuser["id"]), student_id)], "who looked at whom (D150)"
+
+
+async def test_a_student_is_a_number_to_everyone_but_the_owners(
+    client: AsyncClient, db_session: AsyncSession, test_user: dict[str, Any], test_superuser: dict[str, Any]
+):
+    """Name, username, phone and email are the owners', until they put them in a role (D277)."""
+    student_id = (await register(client)).json()["id"]
+    await add_devices(client, "Ahmad's phone")
+    student = (await db_session.scalars(select(Student))).one()
+    name = (await db_session.scalars(select(User.name).where(User.id == student.account_id))).one()
+    role = await _grant(db_session, test_user["id"], "support", "student.read", "admin_action.read")
+    pages = (STUDENTS, f"{STUDENTS}/{student_id}", f"{ACTIONS}?student={student_id}")
+    known = ("ahmad_11", name, "Ahmad's phone", str(student.family_phone)[-4:])
+
+    await _login(client, test_superuser)
+    line, seen, _ = [(await client.get(page)).json() for page in pages]
+    assert (line["students"][0]["username"], line["students"][0]["name"]) == ("ahmad_11", name)
+    assert (seen["username"], seen["name"]) == ("ahmad_11", name) and seen["family_phone"]
+
+    await _login(client, test_user)
+    for page in pages:
+        answer = await client.get(page)
+        assert answer.status_code == 200 and student_id in answer.text
+        assert not [one for one in known if one in answer.text], page
+    seen = (await client.get(pages[1])).json()
+    assert [seen[field] for field in ("username", "name", "family_phone", "email")] == [None] * 4
+    assert (await client.get(STUDENTS, params={"username": "ahmad"})).status_code == 403
+
+    db_session.add(RolePermission(role_id=role.id, permission_name="student.identity"))
+    await db_session.commit()
+    assert (await client.get(pages[1])).json()["name"] == name
 
 
 async def test_the_record_names_who_did_what_and_why(

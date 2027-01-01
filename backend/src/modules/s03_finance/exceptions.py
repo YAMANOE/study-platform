@@ -2,7 +2,7 @@
 
 import uuid
 
-from ..common.exceptions import ResourceExistsError, ResourceNotFoundError
+from ..common.exceptions import PermissionDeniedError, ResourceExistsError, ResourceNotFoundError
 
 
 class NoSuchAccountError(ResourceNotFoundError):
@@ -30,6 +30,33 @@ class CodeNotFoundError(ResourceNotFoundError):
 class CodeOverError(ResourceExistsError):
     public_detail = "The code was used or revoked before."
     code = "activation_code_over"
+
+
+class BatchNotFoundError(ResourceNotFoundError):
+    public_detail = "No such batch of codes."
+    code = "code_batch_not_found"
+
+
+class BatchOverError(ResourceExistsError):
+    public_detail = "The batch was activated or stopped before."
+    code = "code_batch_over"
+
+
+class TooManyCodesError(ResourceExistsError):
+    public_detail = "No more codes can be made in batches today."
+    code = "codes_of_the_day_reached"
+
+    def __init__(self, left: int) -> None:
+        super().__init__(f"{left} codes left in these 24 hours")
+        self.extra = {"left": left}
+
+
+class ConsentBeforeCodeError(PermissionDeniedError):
+    """The code is not touched: it can be typed again once there is consent (D246)."""
+
+    public_detail = "Consent is needed before a plan can start."
+    code = "consent_required"
+    extra = {"message": "نحتاج موافقة ولي أمرك أولًا، أو موافقتك أنت إذا أتممت 18 سنة. رمزك محفوظ لك، أدخله بعد الموافقة."}
 
 
 class CodeWrongError(ResourceNotFoundError):

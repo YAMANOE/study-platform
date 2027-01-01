@@ -15,7 +15,7 @@ from src.modules.s03_finance.models import ActivationCode
 from src.modules.s04_entitlements.catalogue import Plan
 from src.modules.s04_entitlements.models import Entitlement
 from src.modules.s04_entitlements.service import months_after
-from tests.integration.entitlements.helpers import events, hold, said, send
+from tests.integration.entitlements.helpers import consented, events, hold, said, send
 from tests.integration.rbac.test_user_permissions import _grant, _login
 from tests.integration.skeleton.test_students import register, sign_in
 
@@ -27,9 +27,9 @@ pytestmark = pytest.mark.usefixtures("fresh_login_lockout")
 
 
 @pytest.fixture
-async def owner(client: AsyncClient, test_superuser: dict[str, Any]) -> str:
-    """A student exists, and an owner is signed in. Answers the CSRF token."""
-    await register(client)
+async def owner(client: AsyncClient, db_session: AsyncSession, test_superuser: dict[str, Any]) -> str:
+    """A student who consented exists, and an owner is signed in. Answers the CSRF token."""
+    await consented(db_session, (await register(client)).json()["id"])
 
     return await _login(client, test_superuser)
 
@@ -104,7 +104,7 @@ async def test_a_code_says_nothing_to_another_account_and_ends_on_time(
     client: AsyncClient, db_session: AsyncSession, owner: str
 ):
     code = (await issued(client, owner))["code"]
-    await register(client, "omar_11")
+    await consented(db_session, (await register(client, "omar_11")).json()["id"])
     other = await sign_in(client, "omar_11")
     wrong = await send(client, USE, {"code": code}, other)
     assert (
@@ -116,6 +116,21 @@ async def test_a_code_says_nothing_to_another_account_and_ends_on_time(
     await db_session.commit()
     assert said(await send(client, USE, {"code": code}, await sign_in(client))) == (409, "activation_code_expired")
     assert await db_session.scalar(select(Entitlement.id)) is None
+
+
+async def test_without_consent_the_month_does_not_start_and_the_code_is_kept(
+    client: AsyncClient, db_session: AsyncSession, owner: str
+):
+    """Before consent a plan opens only the trial lesson, so its days would be lost (D246)."""
+    omar = (await register(client, "omar_11")).json()["id"]
+    code = (await issued(client, owner, username="omar_11"))["code"]
+    csrf = await sign_in(client, "omar_11")
+    early = await send(client, USE, {"code": code}, csrf)
+    assert said(early) == (403, "consent_required") and "رمزك محفوظ" in early.json()["message"]
+    assert await db_session.scalar(select(Entitlement.id)) is None
+
+    await consented(db_session, omar)
+    assert (await send(client, USE, {"code": code}, csrf)).status_code == 201
 
 
 async def test_it_follows_the_plan_the_student_has(client: AsyncClient, db_session: AsyncSession, owner: str):
@@ -158,7 +173,7 @@ async def test_the_list_pages_filters_and_finds(client: AsyncClient, owner: str)
     assert await page(search="nobody") == ([], None)
 
 
-@pytest.mark.parametrize("held", [(), ("activation_code.read",)])
+@pytest.mark.parametrize("held", [(), ("activation_code.read",), ("activation_code.read", "activation_code.issue")])
 async def test_only_a_holder_of_each_permission_passes(
     client: AsyncClient, db_session: AsyncSession, test_user: dict[str, Any], owner: str, held: tuple[str, ...]
 ):
@@ -166,7 +181,11 @@ async def test_only_a_holder_of_each_permission_passes(
     if held:
         await _grant(db_session, test_user["id"], "reader", *held)
     csrf = await _login(client, test_user)
-    assert (await client.get(CODES)).status_code == (200 if held else 403)
+    listed = await client.get(CODES)
+    assert listed.status_code == (200 if held else 403)
+    if held:
+        assert listed.json()["codes"][0]["username"] is None and "ahmad_11" not in listed.text, "a number only (D277)"
+        assert (await client.get(CODES, params={"search": "ahmad_11"})).json()["codes"] == []
     assert (await send(client, CODES, ASKED, csrf)).status_code == 403
     assert (await send(client, f"{CODES}/{code['id']}/revoke", {"reason": "x"}, csrf)).status_code == 403
     # Staff are not students: a code opens nothing for them.

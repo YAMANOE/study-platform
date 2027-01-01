@@ -11,7 +11,9 @@ from ...infrastructure.auth.deps import CurrentPermissionsDep, CurrentPrincipalD
 from ...infrastructure.auth.setup import auth
 from ...infrastructure.config.settings import settings
 from ...infrastructure.dependencies import AsyncSessionDep
+from ..common.exceptions import PermissionDeniedError
 from ..common.pagination import MAX_INTEGER_ID, MAX_ITEMS_PER_PAGE
+from ..s01_identity.student.identity import NamedDep
 from ..s01_identity.student.permissions import StudentPermission
 from ..s01_identity.user.constants import USERNAME_MAX_LENGTH
 from . import service
@@ -26,6 +28,7 @@ STAFF_ONLY: dict[int | str, dict[str, Any]] = {
     403: {"description": "Without the permission"},
 }
 LimitDep = Annotated[int, Query(ge=1, le=MAX_ITEMS_PER_PAGE, description="Rows in the page")]
+
 ActionNames = Annotated[list[str], Query(alias="action", max_length=20, description="Permission names, any of them")]
 
 router = APIRouter(tags=["Administration"], responses=STAFF_ONLY)
@@ -72,14 +75,18 @@ async def read_me(user: CurrentUserDep, principal: CurrentPrincipalDep, permissi
 )
 async def list_students(
     db: AsyncSessionDep,
+    named: NamedDep,
     username: Annotated[str | None, Query(max_length=USERNAME_MAX_LENGTH, description="How the username starts")] = None,
     grade: Annotated[int | None, Query(ge=11, le=12)] = None,
     plan: Annotated[PlanFilter | None, Query(description="The plan in force now, or `none`")] = None,
     before: Annotated[uuid.UUID | None, Query(description="`next_before` of the page before")] = None,
     limit: LimitDep = 25,
 ) -> StudentPage:
-    """There is no search by phone: a family may share one (D157)."""
-    return await service.list_students(db, limit=limit, before=before, username=username, grade=grade, plan=plan)
+    """There is no search by phone: a family may share one (D157). By username, only for those who may see it."""
+    if username and not named:
+        raise PermissionDeniedError("a search by username asks who a student is")
+
+    return await service.list_students(db, limit=limit, before=before, username=username, grade=grade, plan=plan, named=named)
 
 
 @router.get(
@@ -88,8 +95,11 @@ async def list_students(
     responses={404: {"description": "No such student"}},
     dependencies=[require_permissions(StudentPermission.READ)],
 )
-async def read_student(student_id: uuid.UUID, db: AsyncSessionDep) -> StudentDetail:
-    return await service.read_student(db, student_id)
+async def open_student(
+    student_id: uuid.UUID, principal: CurrentPrincipalDep, named: NamedDep, db: AsyncSessionDep
+) -> StudentDetail:
+    """Each opening is in the record, with who looked."""
+    return await service.open_student(db, principal.user_id, student_id, named=named)
 
 
 @router.get(
@@ -99,6 +109,7 @@ async def read_student(student_id: uuid.UUID, db: AsyncSessionDep) -> StudentDet
 )
 async def list_actions(
     db: AsyncSessionDep,
+    named: NamedDep,
     actor: Annotated[int | None, Query(ge=1, le=MAX_INTEGER_ID, description="A staff account")] = None,
     student: Annotated[uuid.UUID | None, Query(description="What was done to this student's account")] = None,
     actions: ActionNames = [],  # noqa: B006
@@ -107,5 +118,12 @@ async def list_actions(
     limit: LimitDep = 25,
 ) -> ActionPage:
     return await service.list_actions(
-        db, limit=limit, before=before, actor_id=actor, student_id=student, actions=actions, outcome=outcome
+        db,
+        limit=limit,
+        before=before,
+        actor_id=actor,
+        student_id=student,
+        actions=actions,
+        outcome=outcome,
+        named=named,
     )

@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import secrets
 
 from ...infrastructure.config.settings import settings
 
@@ -21,7 +22,15 @@ def draw_code(purpose: str) -> str:
     It comes from the server's key, so it cannot be worked out from what the database holds.
     """
     drawn = hmac.new(settings.SECRET_KEY.encode(), purpose.encode(), hashlib.sha256)
-    number = int.from_bytes(drawn.digest())
+    return _written(int.from_bytes(drawn.digest()))
+
+
+def random_code() -> str:
+    """A code nothing can work out again, the server's key included: for one that whoever holds may use."""
+    return _written(secrets.randbits(5 * CODE_LENGTH))
+
+
+def _written(number: int) -> str:
     code = "".join(ALPHABET[(number >> (5 * place)) & 31] for place in range(CODE_LENGTH))
 
     return "-".join(code[start : start + GROUP] for start in range(0, CODE_LENGTH, GROUP))
