@@ -11,6 +11,7 @@ import {
   type Asked,
   LeafContext,
   type LeafProps,
+  PanelContext,
   type Shared,
   useLeaf,
   WIDTH,
@@ -183,6 +184,7 @@ export function Leaf(props: LeafProps) {
 
   return (
     <LeafContext value={shared}>
+      <PanelContext value={shared}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape closes what is open; pressing the question again does the same. */}
       <div
         ref={node}
@@ -207,6 +209,7 @@ export function Leaf(props: LeafProps) {
         )}
         {props.watermark && <PageMark code={props.watermark} />}
       </div>
+      </PanelContext>
     </LeafContext>
   )
 }

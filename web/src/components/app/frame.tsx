@@ -33,6 +33,7 @@ export function AppFrame({
   me,
   current,
   assistant = true,
+  bare = false,
   children,
 }: {
   me: Student
@@ -40,6 +41,8 @@ export function AppFrame({
   current?: Place
   /** Not where an exam is about to begin (D20). */
   assistant?: boolean
+  /** The open book takes the whole screen: no panel, and no bar of ours. */
+  bare?: boolean
   children: React.ReactNode
 }) {
   const small = useSmall()
@@ -76,6 +79,13 @@ export function AppFrame({
     </Link>
   ))
 
+  if (bare)
+    return (
+      <div className="app-root" data-away={away || undefined}>
+        {children}
+        {assistant && !small && <Assistant where="corner" />}
+      </div>
+    )
   return (
     <div
       className="app-root fr-root"
@@ -111,11 +121,11 @@ export function AppFrame({
           </button>
           <nav aria-label="التنقّل" className="fr-bar">
             {places}
-            {assistant && <Assistant inBar />}
+            {assistant && <Assistant where="bar" />}
           </nav>
         </>
       )}
-      {assistant && !small && <Assistant />}
+      {assistant && !small && <Assistant where="corner" />}
       {settings && <Settings me={me} onClose={() => setSettings(false)} />}
     </div>
   )
@@ -251,7 +261,13 @@ const TOLD_MS = 3200
  * The assistant is not built yet (S10), so its key says so and asks nothing.
  * Its window waits for the owner.
  */
-function Assistant({ inBar = false }: { inBar?: boolean }) {
+export function Assistant({
+  where,
+}: {
+  /** At the corner of a wide screen, in a phone's bar, or in the line of the open book. */
+  where: "corner" | "bar" | "line"
+}) {
+  const inBar = where === "bar"
   const [told, setTold] = useState(false)
   useEffect(() => {
     if (!told) return
@@ -266,9 +282,11 @@ function Assistant({ inBar = false }: { inBar?: boolean }) {
         aria-label={inBar ? undefined : "اسأل مساعدك"}
         title={inBar ? undefined : "اسأل مساعدك"}
         onClick={() => setTold(true)}
-        className={inBar ? "fr-place" : "fr-ask"}
+        className={
+          inBar ? "fr-place" : where === "line" ? "app-square" : "fr-ask"
+        }
       >
-        <AssistantMark size={inBar ? 28 : 56} />
+        <AssistantMark size={where === "corner" ? 56 : inBar ? 28 : 32} />
         {inBar && <span className="fr-name">مساعدك</span>}
       </button>
       <p role="status" className="app-tell">
