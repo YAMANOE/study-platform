@@ -8,6 +8,7 @@ from ..infrastructure.taskiq.settings import TaskiqSettings
 from ..interfaces.admin.settings import SQLAdminSettings
 from ..modules.s01_identity.settings import SignupSettings
 from ..modules.s05_library.settings import LibrarySettings
+from ..modules.s08_practice.settings import ActivitySettings
 from ..modules.s10_assistant.settings import AssistantSettings
 from ..modules.s12_agent_ops.settings import ModelSettings
 
@@ -20,6 +21,7 @@ class Settings(
     TaskiqSettings,
     LibrarySettings,
     SignupSettings,
+    ActivitySettings,
     AssistantSettings,
     ModelSettings,
     CoreSettings,
