@@ -13,6 +13,7 @@ from src.modules.s01_identity.ledger import LEDGER
 from src.modules.s01_identity.student.constants import ACCOUNT_MARKED, AccountKind
 from src.modules.s01_identity.student.models import Student
 from src.modules.s01_identity.student.service import mark_account
+from src.modules.s08_practice import activity
 from src.modules.s08_practice.activity import Act, record
 from src.modules.s16_admin.figures.models import DailyFigure
 from src.modules.s16_admin.figures.service import count_due
@@ -95,6 +96,38 @@ async def test_days_that_were_missed_are_counted_and_closed(
     assert first["lessons_completed_in_7_days"] == (1, 1, 1, True)
     assert (await figures(db_session, DAY + timedelta(days=2)))["lessons_completed"] == (1, None, 1, True)
     assert "lessons_started" not in await figures(db_session, DAY + timedelta(days=8))
+
+
+async def test_a_day_that_fails_keeps_no_other_back_and_is_counted_later(
+    client: AsyncClient,
+    shelf: Shelf,  # noqa: F811
+    db_session: AsyncSession,
+    sessions: Sessions,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    await shelf.load(db_session)
+    one = await student(client, db_session, "one_12", 12)
+    bad, after = DAY + timedelta(days=1), DAY + timedelta(days=2)
+    for day in (DAY, bad, after):
+        await record(db_session, one, Act.PAGE_OPENED, BOOK, 10, at(day), consented=True)
+    await db_session.commit()
+    await count_due(sessions, at(DAY))
+    settle = activity.settle_lessons
+
+    async def breaks(db: AsyncSession, day: date) -> None:
+        await settle(db, day)
+        if day == bad:
+            raise TypeError
+
+    monkeypatch.setattr(activity, "settle_lessons", breaks)
+    assert await count_due(sessions, at(after + timedelta(days=1))) == 3
+
+    assert await figures(db_session, bad) == {}
+    assert (await figures(db_session, after))["students_active"] == (1, None, 1, True)
+    monkeypatch.undo()
+    assert await count_due(sessions, at(after + timedelta(days=1))) == 2
+    assert (await figures(db_session, bad))["students_active"] == (1, None, 1, True)
+    assert await count_due(sessions, at(after + timedelta(days=1))) == 1
 
 
 async def test_an_act_after_midnight_in_jordan_is_of_the_new_day(

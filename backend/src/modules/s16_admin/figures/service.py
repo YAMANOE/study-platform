@@ -5,19 +5,24 @@ from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ....infrastructure.logging import get_logger
 from ...s01_identity.consent.constants import JORDAN_TIME
 from ...s01_identity.student.service import count_new_students, grades_of_real
 from ...s08_practice import activity
 from .definitions import DEFINITIONS, Figure
 from .models import DailyFigure
 
+logger = get_logger()
+
 GRADES = (11, 12)
 EVERYONE = "all"
 WEEK = timedelta(days=7)
+RETRIED = WEEK
+"""How long a day that failed is tried again, after later days were counted."""
 
 Counted = Mapping[uuid.UUID, int]
 """How many each student adds to a number."""
@@ -26,25 +31,23 @@ Counted = Mapping[uuid.UUID, int]
 async def count_due(sessions: async_sessionmaker[AsyncSession], now: datetime) -> int:
     """Count every day that is over and was not finished, and today as far as it went. Answers how many days.
 
-    Each day is a transaction of its own. A day missed while the worker was down is counted at the next run.
+    Each day is a transaction of its own, and one that fails keeps none of the others back: it is logged, its figures
+    stay not complete, and it is tried again for ``RETRIED``. A day missed while the worker was down is counted at the
+    next run.
     """
     today = now.astimezone(JORDAN_TIME).date()
     async with sessions() as db:
-        last = await db.scalar(
-            select(func.max(DailyFigure.day)).where(
-                DailyFigure.figure == Figure.ACCOUNTS_NEW,
-                DailyFigure.scope == EVERYONE,
-                DailyFigure.definition_version == DEFINITIONS[Figure.ACCOUNTS_NEW].version,
-                DailyFigure.complete,
-            )
-        )
-    day = last + timedelta(days=1) if last else today - timedelta(days=1)
+        due = await _days_due(db, today)
     counted = 0
-    while day <= today:
-        async with sessions() as db, db.begin():
-            await count_day(db, day, now, over=day < today)
-        day += timedelta(days=1)
-        counted += 1
+    for day in due:
+        try:
+            async with sessions() as db, db.begin():
+                await count_day(db, day, now, over=day < today)
+        except Exception:
+            # No id of a student goes with it: the engine hides what was sent to the database.
+            logger.exception(f"The figures of {day} were not counted")
+        else:
+            counted += 1
 
     if counted > 1:
         # Only after the days are counted: what is deleted can be counted no more.
@@ -52,6 +55,24 @@ async def count_due(sessions: async_sessionmaker[AsyncSession], now: datetime) -
             await activity.forget_old(db, today)
 
     return counted
+
+
+async def _days_due(db: AsyncSession, today: date) -> list[date]:
+    """Oldest first. The first day ever is yesterday: nothing was recorded before this was built."""
+    found = await db.execute(
+        select(DailyFigure.day, DailyFigure.complete).where(
+            DailyFigure.figure == Figure.ACCOUNTS_NEW,
+            DailyFigure.scope == EVERYONE,
+            DailyFigure.definition_version == DEFINITIONS[Figure.ACCOUNTS_NEW].version,
+        )
+    )
+    known = dict(found.tuples().all())
+    complete = {day for day, over in known.items() if over}
+    first = min(known, default=today - timedelta(days=1))
+    last = max(complete, default=first)
+    every = (first + timedelta(days=number) for number in range((today - first).days + 1))
+
+    return [day for day in every if day not in complete and (day >= last or day >= today - RETRIED)]
 
 
 async def count_day(db: AsyncSession, day: date, now: datetime, *, over: bool) -> None:
