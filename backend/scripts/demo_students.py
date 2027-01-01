@@ -69,13 +69,14 @@ class Demo:
     username: str
     name: str
     grade: int
+    track: str | None
     phone: str
     email: str
 
 
 STUDENTS = (
-    Demo("demo12", "طالب تجريبي 12", 12, "0790000012", "demo12@example.com"),
-    Demo("demo11", "طالب تجريبي 11", 11, "0790000011", "demo11@example.com"),
+    Demo("demo12", "طالب تجريبي 12", 12, "stem", "0790000012", "demo12@example.com"),
+    Demo("demo11", "طالب تجريبي 11", 11, None, "0790000011", "demo11@example.com"),
 )
 
 
@@ -120,7 +121,7 @@ async def _sign_up(one: Demo) -> None:
         await signup.finish(
             db,
             uuid.uuid4(),
-            SignupFinish(signup_token=token, name=one.name, grade=one.grade, adult=True),
+            SignupFinish(signup_token=token, name=one.name, grade=one.grade, track=one.track, adult=True),
         )
 
 

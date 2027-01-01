@@ -15,11 +15,13 @@ from ...common.events import record_event
 from ...common.operations import OperationResult, run_once
 from ..ledger import LEDGER
 from ..study.models import ActiveStudy
+from ..study_field.plan import GRADE_WITH_FIELDS
 from ..user.models import User
 from .constants import (
     ACTIVITY_PRECISION,
     DEVICE_REGISTERED,
     DEVICE_REMOVED,
+    FIELD_CHANGED,
     MAX_DEVICES,
     SESSIONS_ENDED,
     STUDENT_REGISTERED,
@@ -31,6 +33,7 @@ from .exceptions import (
     DeviceLimitReachedError,
     DeviceNotFoundError,
     DeviceUnknownError,
+    NoFieldInGradeError,
     PasswordIncorrectError,
     SessionNotFoundError,
     StudentNotFoundError,
@@ -43,6 +46,7 @@ from .schemas import (
     DeviceRemoval,
     DeviceRemove,
     DeviceRemoved,
+    FieldChoice,
     SessionEnding,
     SessionList,
     SessionRead,
@@ -154,6 +158,37 @@ async def read_registered(db: AsyncSession, student_id: uuid.UUID) -> StudentRea
         raise StudentNotFoundError(f"no student {student_id}")
 
     return student
+
+
+async def choose_field(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: FieldChoice) -> OperationResult:
+    """Set the student's field. Choosing the one they have changes nothing and is no event.
+
+    Raises:
+        NoFieldInGradeError: The student is not in grade 12.
+    """
+
+    async def work() -> FieldChoice:
+        student = (await db.scalars(select(Student).where(Student.id == student_id).with_for_update())).one()
+        if student.grade != GRADE_WITH_FIELDS:
+            raise NoFieldInGradeError(f"student {student_id} is in grade {student.grade}")
+        if student.track != asked.track:
+            student.track = asked.track
+            student.version += 1
+            await db.flush()
+            await record_event(db, LEDGER, FIELD_CHANGED, record_id=student_id, record_version=student.version)
+
+        return asked
+
+    return await run_once(
+        db,
+        LEDGER,
+        actor=f"student:{student_id}",
+        operation_id=operation_id,
+        action="student.field",
+        body=asked,
+        status_code=200,
+        work=work,
+    )
 
 
 async def is_student_account(db: AsyncSession, account_id: int) -> bool:

@@ -14,6 +14,11 @@ class StudentNotFoundError(ResourceNotFoundError):
     code = "student_not_found"
 
 
+class NoFieldInGradeError(ResourceExistsError):
+    public_detail = "Only a student of grade 12 has a field."
+    code = "no_field_in_grade"
+
+
 class DeviceLimitReachedError(ResourceExistsError):
     public_detail = f"{MAX_DEVICES} devices are already registered for this account. Remove one to register this one."
     code = "device_limit_reached"

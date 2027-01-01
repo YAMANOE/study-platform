@@ -1022,12 +1022,12 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
 | Readers | The student reads their own. Other modules ask S01 whether a student exists and which grade they are in. The phone is also counted, never shown, to limit how many accounts confirm one number. |
-| Writers | The end of the student's sign-up. Afterwards only a confirmation changes the row: a code to the phone or to the email, or the link of a changed email. |
+| Writers | The end of the student's sign-up. Afterwards a confirmation changes the row (a code to the phone or to the email, or the link of a changed email), and the student changes the track. |
 | Source | Typed by the student at sign-up, the family's phone with them. That the student is 18 is their word. The watermark code is random. |
 | Relations | `s01_identity.user` |
 | Original or copy | original (أصلية) |
 | Version | `version` |
-| When corrected | No route corrects it today, but for the email. |
+| When corrected | The student corrects the track, and the email. No route corrects the rest today. |
 | Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
 | If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
 | If it is down | blocks the task (يمنع المهمة) |

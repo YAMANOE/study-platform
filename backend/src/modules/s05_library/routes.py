@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from functools import partial
 from pathlib import Path as FilePath
 from typing import Annotated, Any
@@ -9,7 +10,7 @@ from fastapi.responses import FileResponse
 from ...infrastructure.config.settings import settings
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.pagination import MAX_INTEGER_ID
-from ..s01_identity.student.routes import get_current_student
+from ..s01_identity.student.routes import CurrentStudentDep, get_current_student
 from ..s01_identity.study.access import StudyUse, require_study_device
 from ..s04_entitlements.access import ENDED_LONG_AGO, require_feature
 from ..s09_exams.access import RunningExamDep, no_exam_running
@@ -18,6 +19,7 @@ from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
 from .schemas import (
     BookContents,
     BookList,
+    BookRead,
     CoverList,
     CoverRead,
     ExplanationRead,
@@ -25,6 +27,7 @@ from .schemas import (
     LessonParts,
     PageRead,
     PreparedPageList,
+    SubjectList,
 )
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
@@ -68,14 +71,27 @@ async def _trial_lesson(book_id: BookIdDep, first_page: PageDep, db: AsyncSessio
 FULL_PAGE = require_feature("book.full_page", trial_lesson=_trial_page)
 
 
+async def _add_covers(request: Request, books: Iterable[BookRead]) -> None:
+    urls = await covers.cover_urls(request)
+    for book in books:
+        book.cover_url = urls.get(book.id)
+
+
 # The lists stay open to every student: a student without a plan finds the trial lesson in them (D238).
 @router.get("/books", summary="List the books")
 async def list_books(request: Request, db: AsyncSessionDep) -> BookList:
     """The books with at least one prepared page."""
     listed = await service.list_books(db)
-    urls = await covers.cover_urls(request)
-    for book in listed.books:
-        book.cover_url = urls.get(book.id)
+    await _add_covers(request, listed.books)
+
+    return listed
+
+
+@router.get("/subjects", summary="List my subjects")
+async def list_subjects(caller: CurrentStudentDep, request: Request, db: AsyncSessionDep) -> SubjectList:
+    """«موادي»: the subjects of the student's field, those without a prepared book too."""
+    listed = await service.list_subjects(db, caller.student.grade, caller.student.track)
+    await _add_covers(request, (book for subject in listed.subjects for book in subject.books))
 
     return listed
 

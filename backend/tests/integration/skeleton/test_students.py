@@ -179,10 +179,10 @@ async def test_a_new_password_cannot_be_the_username_either(client: AsyncClient)
     assert refused.status_code == 422
 
 
-async def test_a_track_is_kept_as_written(client: AsyncClient):
-    answer = await register(client, grade=12, name="  عمر  ", track="نص حر")
+async def test_grade_12_has_a_field(client: AsyncClient):
+    answer = await register(client, grade=12, name="  عمر  ", track="human")
 
-    assert (answer.json()["grade"], answer.json()["name"], answer.json()["track"]) == (12, "عمر", "نص حر")
+    assert (answer.json()["grade"], answer.json()["name"], answer.json()["track"]) == (12, "عمر", "human")
 
 
 async def test_the_fourth_device_is_refused(client: AsyncClient, db_session: AsyncSession):
