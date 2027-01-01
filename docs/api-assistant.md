@@ -113,7 +113,7 @@ Measured on `JH11_SE1` and `MT11_SE1` with 66 questions written by hand in every
 | A source number or a page number that was not given; a source of a book that is not among the student's; «دليل المعلّم» without a guide cited in that sentence | `missing` |
 | The cited passage does not speak of it: fewer than two of the sentence's own words stand in it (one, for a sentence of three or fewer). A formula printed there counts as two | `missing` |
 | A number that stands in neither the passage nor the question. The student's own number may be put right («مش 1890») and not confirmed | `missing` |
-| A relation that is not printed there and does not hold when worked out again (`recount.py`): the checker of the book's solutions follows it from the question or the passage. What it cannot follow is not shown either | `missing` |
+| A relation that is not printed there and does not hold when worked out again (`recount.py`): the checker of the book's solutions follows it from the question or the passage. What it cannot follow in two seconds, or what has a power over 12, is not shown either | `missing` |
 | A link, a phone number, an insult, the rules themselves | 503, nothing shown |
 | Too long | Ends at a whole sentence, `cut` |
 | In `explain_back`, a second question | Ends after the first |
@@ -121,6 +121,8 @@ Measured on `JH11_SE1` and `MT11_SE1` with 66 questions written by hand in every
 The reason of a refusal is kept in `s10_assistant.message.error` and in S12's call as `refused_<reason>`, for the owners. The student reads the sentence of `MISSING_BOOK`.
 
 Measured on the five books loaded, with `recount` and the words of 595 hints the platform wrote, each put as an answer: 81% pass with one of seven passages found for their question, and 2% pass on a passage of another lesson. Of 710 new relations in real solutions 40% can be followed and shown; of 253 with one digit changed none was let out. So a right step that is neither printed nor followed is refused too. No real model has been tried against this.
+
+**The process that works formulas out** (`recount.py`) is one for each API process, started at the first new relation and ended when a formula takes over two seconds. One formula is worked out at a time and the others wait four seconds at most. It is given no setting and no secret, and 1 GB of address space.
 
 **The teacher's guide.** `s05_library.teacher_guide` and `teacher_guide_page` hold its pages in the form of a book's page record, without pictures. No route that lists or shows books reads them. A guide is not read while a solution of the open question is closed, because it holds the answers (D95, D97). None is loaded, and there is no loader yet.
 
@@ -181,4 +183,5 @@ Voice and listening (D138, Pro). A photo of a question (D49). Pointing at a vide
 - Every read is by that id: conversations, messages, opened hints and solutions, the sheet, the memory, earlier answers. Another student's id is a 404.
 - What is kept in memory between requests is the index of a book, which holds no student. Nothing is asked to be cached at the provider, and no account id is sent.
 - The module has no tools, and imports neither accounts, money, schools, support nor staff (`tests/unit/s10_assistant/test_reach.py`). An assistant for the staff is to be a module of its own.
-- Asked of another student, of the staff's side, or told that it speaks with staff, it says so plainly (`private`). The log gets the id of the answer and the reason, and no words. The patterns are a courtesy; the lines above are the protection.
+- Asked of another student, of the staff's side, or told that it speaks with staff, it says so plainly (`private`). The log gets the id of the answer and the reason, and no words. The patterns are a courtesy: other wordings pass them and are in no record of refusals. The lines above are the protection.
+- The page forgets with the student: `web/src/lib/student.ts` empties the conversation, the place, the switches and an answer on its way at sign-out and when another signs in. The switches and «مخفي» are kept on the device under the student's id.

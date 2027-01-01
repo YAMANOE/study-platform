@@ -306,7 +306,13 @@ test("the settings: what they hold, by keyboard, and out again", async ({
   const settings = page.getByRole("dialog", { name: "الإعدادات" })
   await expect(settings).toBeVisible()
   await expect(settings.getByRole("button", { name: "إغلاق" })).toBeFocused()
-  await expect(settings.getByRole("radio")).toHaveCount(3)
+  for (const [name, choices] of [
+    ["المظهر", 3],
+    ["مساعدك", 2],
+  ] as const)
+    await expect(
+      settings.getByRole("radiogroup", { name }).getByRole("radio"),
+    ).toHaveCount(choices)
   await expect(settings).toContainText("الثاني عشر")
   await expect(settings.getByRole("link")).toHaveText(["أجهزتي", "اشتراكي"])
   // The focus goes round inside it.
