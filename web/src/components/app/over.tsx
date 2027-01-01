@@ -12,6 +12,8 @@ const REACHED =
  */
 export function Over({
   label,
+  about,
+  role,
   className,
   leaveMs = 0,
   onClose,
@@ -19,6 +21,9 @@ export function Over({
 }: {
   /** The id of its heading. */
   label: string
+  /** The id of what explains it, where it asks for a yes. */
+  about?: string
+  role?: "alertdialog"
   className?: string
   /** How long it takes to leave. */
   leaveMs?: number
@@ -59,7 +64,9 @@ export function Over({
   return (
     <dialog
       ref={node}
+      role={role}
       aria-labelledby={label}
+      aria-describedby={about}
       className={cn("fr-over", className)}
       onCancel={(event) => {
         event.preventDefault()

@@ -5,11 +5,10 @@ import {
   useRouter,
 } from "@tanstack/react-router"
 
-import { AppSheet } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
+import { Page, PageTop } from "@/components/app/page"
 import { HelpClosed } from "@/components/exam/help-closed"
 import { LockNote } from "@/components/locked"
-import { Title } from "@/components/plan/parts"
 import { ApiError } from "@/lib/api"
 import { examIn } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
@@ -38,30 +37,26 @@ export function ProgressRefused({
   const exam = examIn(error)
   const gone = error instanceof ApiError && error.code === "mistake_not_found"
   return (
-    <>
-      <Title back={back}>{title}</Title>
-      <AppSheet className="app-sheet-plain">
-        <div className="grid max-w-140 justify-items-start gap-3">
-          {lock && <LockNote lock={lock} />}
-          {exam && <HelpClosed exam={exam} />}
-          {!lock && !exam && (
-            <p role="alert">
-              {gone
-                ? "هذه البطاقة غير موجودة في دفترك."
-                : apiErrorMessage(error)}
-            </p>
-          )}
-          {!lock && !exam && !gone && (
-            <button
-              type="button"
-              onClick={() => router.invalidate()}
-              className="app-key"
-            >
-              حاول مرة ثانية
-            </button>
-          )}
-        </div>
-      </AppSheet>
-    </>
+    <Page>
+      <PageTop back={back} title={title} />
+      <div className="pg-notes justify-items-start">
+        {lock && <LockNote lock={lock} />}
+        {exam && <HelpClosed exam={exam} />}
+        {!lock && !exam && (
+          <p role="alert">
+            {gone ? "هذه البطاقة غير موجودة في دفترك." : apiErrorMessage(error)}
+          </p>
+        )}
+        {!lock && !exam && !gone && (
+          <button
+            type="button"
+            onClick={() => router.invalidate()}
+            className="app-key"
+          >
+            حاول مرة ثانية
+          </button>
+        )}
+      </div>
+    </Page>
   )
 }

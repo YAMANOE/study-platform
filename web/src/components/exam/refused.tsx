@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { type ErrorComponentProps, Link } from "@tanstack/react-router"
 import { useEffect } from "react"
 
-import { AppSheet } from "@/components/app/frame"
+import { Page } from "@/components/app/page"
 import { HelpClosed } from "@/components/exam/help-closed"
 import { Locked } from "@/components/locked"
 import { Button } from "@/components/ui/button"
@@ -18,13 +18,13 @@ export function ExamError({ error }: Pick<ErrorComponentProps, "error">) {
   const lock = lockOf(error)
   usePageTitle("امتحاناتي")
   return (
-    <AppSheet className="app-sheet-plain xm-notes">
+    <Page className="xm-refused">
       {lock ? (
         <Locked lock={lock} title="الامتحانات مقفلة" />
       ) : (
         <Refused error={error} />
       )}
-    </AppSheet>
+    </Page>
   )
 }
 

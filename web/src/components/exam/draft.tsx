@@ -1,5 +1,7 @@
 import { useState, useSyncExternalStore } from "react"
 
+import { Icon } from "@/components/app/icon"
+import { Card } from "@/components/app/page"
 import { Sign } from "@/components/exam/icon"
 import type { ExamKeeper } from "@/lib/exam"
 // By its file: the tests put a double in the place of MathLab as a whole.
@@ -27,7 +29,7 @@ export function Draft({
   const strokes = keeper.drafts.get(question) ?? []
   const points = strokes.reduce((sum, one) => sum + one.points.length, 0)
   return (
-    <div className="xm-draft">
+    <Card className="xm-draft">
       <button
         type="button"
         className="app-act"
@@ -36,6 +38,7 @@ export function Draft({
       >
         <Sign name="draft" />
         مسوّدة السؤال
+        <Icon name={shown ? "up" : "down"} className="xm-end" />
       </button>
       {shown && (
         <>
@@ -64,6 +67,6 @@ export function Draft({
           </div>
         </>
       )}
-    </div>
+    </Card>
   )
 }

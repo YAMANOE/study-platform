@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 
+import { Card } from "@/components/app/page"
+import { useSmall } from "@/components/app/small"
 import { ExamText } from "@/components/exam/question"
 import { Mark } from "@/components/plan/parts"
 import type { IdeaRecord, SubjectRecord } from "@/lib/api"
@@ -9,9 +11,8 @@ import { spoken, subjectStyle } from "@/lib/library"
 import { ideasText, shortTally } from "@/lib/progress"
 
 const WEEKS = 5
-/** The tallest bar, and the most that one idea adds to it. */
-const TALLEST = 120
-const TALLEST_IDEA = 16
+/** One idea alone is no tall column: a chart has room for at least so many. */
+const ROOM = 8
 
 type Met = {
   subject: SubjectRecord
@@ -26,7 +27,15 @@ const weekOf = (iso: string) => dayKey(weekStart(new Date(iso)))
  * Ideas solved alone, week after week. An idea counts once, from its first
  * right answer, so the total only grows and is never a reproach.
  */
-export function Weeks({ subjects }: { subjects: SubjectRecord[] }) {
+export function Weeks({
+  subjects,
+  beside,
+}: {
+  subjects: SubjectRecord[]
+  /** What stands beside the chart, and on a phone after its ideas. */
+  beside: React.ReactNode
+}) {
+  const small = useSmall()
   const thisWeek = weekStart(new Date())
   const [open, setOpen] = useState(dayKey(thisWeek))
   const met: Met[] = subjects.flatMap((subject) =>
@@ -45,8 +54,11 @@ export function Weeks({ subjects }: { subjects: SubjectRecord[] }) {
       before: met.filter(({ solved }) => solved && solved < key).length,
     }
   })
-  const most = Math.max(...weeks.map(({ fresh, before }) => fresh + before), 1)
-  const unit = Math.min(TALLEST / most, TALLEST_IDEA)
+  const most = Math.max(
+    ...weeks.map(({ fresh, before }) => fresh + before),
+    ROOM,
+  )
+  const high = (count: number) => ({ height: `${(count / most) * 100}%` })
   const shown = weeks.find(({ key }) => key === open) ?? weeks[WEEKS - 1]
   const tried = met.filter(
     ({ idea, solved }) =>
@@ -55,15 +67,24 @@ export function Weeks({ subjects }: { subjects: SubjectRecord[] }) {
   )
   const solved = met.filter((one) => one.solved === shown.key)
 
-  return (
-    <section aria-labelledby="alone" className="app-part">
-      <h2 id="alone" className="pl-t20">
-        أفكار حلّيتها وحدك
-      </h2>
+  const chart = (
+    <Card aria-labelledby="alone">
+      <h2 id="alone">أفكار حلّيتها وحدك</h2>
       <p className="app-soft">كل عمود أسبوع. اضغطه لترى أفكاره.</p>
+      <p aria-hidden="true" className="hm-legend">
+        <span>
+          <i className="hm-right" />
+          جديدة في أسبوعها
+        </span>
+        <span>
+          <i className="hm-helped" />
+          من قبل
+        </span>
+      </p>
+      {/* Time runs from left to right, as on the charts of «لوحتي». */}
       <fieldset
         aria-label="أفكار حلّيتها وحدك، أسبوعًا بعد أسبوع"
-        className="pl-bars"
+        className="hm-stretches pl-weeks-chart"
       >
         {weeks.map(({ start, key, fresh, before }) => (
           <button
@@ -73,43 +94,49 @@ export function Weeks({ subjects }: { subjects: SubjectRecord[] }) {
             aria-pressed={key === shown.key}
             aria-label={`أسبوع ${shortDate(start)}: ${ideasText(fresh + before)}، منها ${ideasText(fresh)} جديدة`}
             onClick={() => setOpen(key)}
-            className="pl-bar"
           >
-            <b>{fresh + before}</b>
-            {fresh > 0 && (
-              <i className="pl-new" style={{ height: fresh * unit }} />
-            )}
-            {before > 0 && (
-              <i className="pl-before" style={{ height: before * unit }} />
-            )}
-            <span>{shortDate(start)}</span>
+            <span>
+              <b>{fresh + before}</b>
+              {fresh > 0 && <i className="hm-right" style={high(fresh)} />}
+              {before > 0 && <i className="hm-helped" style={high(before)} />}
+            </span>
+            <em>{shortDate(start)}</em>
           </button>
         ))}
       </fieldset>
-      <p aria-hidden="true" className="pl-legend">
-        <span>
-          <i className="pl-new" />
-          جديدة في أسبوعها
-        </span>
-        <span>
-          <i className="pl-before" />
-          من قبل
-        </span>
-      </p>
-      <div aria-live="polite" className="mt-6">
-        <h3 className="app-strong">{weekRange(shown.start)}</h3>
-        {solved.length + tried.length === 0 ? (
-          <p data-empty-week className="app-soft">
-            لا إجابات في هذا الأسبوع.
-          </p>
-        ) : (
-          <div className="pl-columns">
-            <Ideas name="جديدة، حلّيتها وحدك" met={solved} week={shown.key} />
-            <Ideas name="جرّبتها أيضًا" met={tried} week={shown.key} />
-          </div>
-        )}
+    </Card>
+  )
+  const ideas = (
+    <Card aria-live="polite">
+      <h3 className="app-strong">{weekRange(shown.start)}</h3>
+      {solved.length + tried.length === 0 ? (
+        <p data-empty-week className="app-soft">
+          لا إجابات في هذا الأسبوع.
+        </p>
+      ) : (
+        <div className="pl-columns">
+          <Ideas name="جديدة، حلّيتها وحدك" met={solved} week={shown.key} />
+          <Ideas name="جرّبتها أيضًا" met={tried} week={shown.key} />
+        </div>
+      )}
+    </Card>
+  )
+  if (small)
+    return (
+      <>
+        {chart}
+        {ideas}
+        {beside}
+      </>
+    )
+  return (
+    <>
+      <div className="pg-two">
+        {chart}
+        {beside}
       </div>
-    </section>
+      {ideas}
+    </>
   )
 }
 

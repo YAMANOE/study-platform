@@ -91,6 +91,8 @@ async function helper(browser: Browser, context: BrowserContext) {
   return page
 }
 
+/** What leads a page: its top line, and in the running exam the blue card. */
+const lead = (page: Page) => page.locator(".pg-facts, .xm-lead")
 const question = (page: Page) => page.locator("[data-question]")
 const option = (page: Page, letter: string) =>
   question(page)
@@ -185,7 +187,7 @@ test("the rules come first, and reading them starts nothing", async ({
   await page.goto("/progress")
   await page.getByRole("link", { name: "امتحاناتي" }).click()
   await expect(page.locator("[data-exam]")).toHaveCount(3)
-  await expect(page.locator(".app-lead")).toContainText("أول امتحان لك")
+  await expect(lead(page)).toContainText("أول امتحان لك")
   await expect(page.getByText("كل امتحان تسلّمه تبقى نتيجته هنا.")).toBeVisible()
   // What is not built says so, and leads nowhere.
   await press(page, "محاكاة وزارية كاملة")
@@ -197,8 +199,8 @@ test("the rules come first, and reading them starts nothing", async ({
 
   // The tabs stay, and the assistant is not here any more (D20).
   await expect(page.locator("[data-assistant]")).toHaveCount(0)
-  await expect(page.locator(".app-lead")).toContainText("60 دقيقة")
-  await expect(page.locator(".app-lead")).toContainText("9 أسئلة، 9 علامات")
+  await expect(lead(page)).toContainText("60 دقيقة")
+  await expect(lead(page)).toContainText("9 أسئلة، 9 علامات")
   // Its lessons, by the names and the pages of the book.
   const lessons = page.locator(".xm-lessons").getByRole("link")
   await expect(lessons).toHaveCount(2)
@@ -294,11 +296,9 @@ test("the paper: a choice, its saved state, the marks and the numbers", async ({
   await expect(option(page, "ب")).toHaveAttribute("aria-pressed", "true")
 
   await review(page)
-  await expect(page.locator(".app-lead")).toContainText("أجبت عن 2 من 9")
-  await expect(page.locator(".app-lead")).toContainText("7 أسئلة بلا إجابة")
-  await expect(page.locator(".app-lead")).toContainText(
-    "معلّمة للمراجعة: سؤالان",
-  )
+  await expect(lead(page)).toContainText("أجبت عن 2 من 9")
+  await expect(lead(page)).toContainText("7 أسئلة بلا إجابة")
+  await expect(lead(page)).toContainText("معلّمة للمراجعة: سؤالان")
   await expect(number("السؤال 1، اختيارك أ، معلّم للمراجعة")).toBeVisible()
   await check(page, "summary")
   // One clear yes, and the first key in reach is the one that changes nothing.
@@ -307,6 +307,12 @@ test("the paper: a choice, its saved state, the marks and the numbers", async ({
     "تسلّم الآن و7 أسئلة بلا إجابة؟",
   )
   await expect(page.getByRole("button", { name: "ليس بعد" })).toBeFocused()
+  // Measured where it stands, and not on its way there.
+  await page
+    .getByRole("alertdialog")
+    .evaluate((node) =>
+      Promise.all(node.getAnimations().map(({ finished }) => finished)),
+    )
   await check(page, "summary-sure")
   await page.keyboard.press("Escape")
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
@@ -577,9 +583,7 @@ test("a second device goes on with the same attempt, without more time", async (
   await call(tablet, "POST", "students/me/devices", { name: "التابلت" })
   await tablet.goto("/exams/TEST-UNIT")
   // The page before it says where the exam is, and how much time is left.
-  await expect(tablet.locator(".app-lead")).toContainText(
-    "مفتوح على جهاز آخر منذ",
-  )
+  await expect(lead(tablet)).toContainText("مفتوح على جهاز آخر منذ")
   await check(tablet, "start-other-device")
   await tablet.getByRole("link", { name: "أكمل من هذا الجهاز" }).click()
 
@@ -1020,17 +1024,17 @@ test("one under way stands first in the list, with its time", async ({
   await start(page)
   await choose(page, "أ")
   await page.goto("/exams")
-  const lead = page.locator(".app-lead")
-  await expect(lead).toContainText("امتحان جارٍ، والوقت محسوب")
-  await expect(lead).toContainText("باقي 60 دقيقة")
-  await expect(lead).toContainText("أجبت عن 1 من 9")
+  const top = lead(page)
+  await expect(top).toContainText("امتحان جارٍ، والوقت محسوب")
+  await expect(top).toContainText("باقي 60 دقيقة")
+  await expect(top).toContainText("أجبت عن 1 من 9")
   await expect(page.locator("[data-exam=TEST-UNIT]")).toContainText("جارٍ الآن")
   await check(page, "list-running")
   await page.getByRole("link", { name: "أكمل الامتحان" }).click()
   await expect(question(page)).toBeVisible()
   await submit(page)
   await page.goto("/exams")
-  await expect(lead).toContainText("آخر امتحان سلّمته")
+  await expect(top).toContainText("آخر امتحان سلّمته")
   await page.getByLabel("المادة").selectOption("الرياضيات")
   await expect(page.locator(".xm-row[data-exam]")).toHaveCount(1)
   await check(page, "list-done")

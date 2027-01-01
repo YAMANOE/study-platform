@@ -10,10 +10,10 @@ import {
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useEffect, useId, useState } from "react"
 
-import { AppSheet, Lead } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
+import { Card, Page, PageTop } from "@/components/app/page"
 import { LockNote } from "@/components/locked"
-import { Plus, Title } from "@/components/plan/parts"
+import { Plus } from "@/components/plan/parts"
 import { Select } from "@/components/plan/select"
 import { Stepper } from "@/components/plan/time-pick"
 import { Refused, Told } from "@/components/plan/told"
@@ -77,29 +77,34 @@ function Arrange() {
   const setup = Route.useLoaderData()
   usePageTitle("أنشئ خطتي")
   return (
-    <>
-      <Title
-        back={
-          <Link to="/today" aria-label="ارجع إلى خطتي" className="app-square">
-            <Icon name="back" size={24} />
-          </Link>
-        }
-      >
-        أنشئ خطتي
-      </Title>
+    <Page>
       {setup ? <Times key={setup.version} /> : <Closed />}
       <Told />
-    </>
+    </Page>
   )
+}
+
+const TOP = {
+  back: (
+    <Link to="/today" aria-label="ارجع إلى خطتي" className="app-square">
+      <Icon name="back" size={24} />
+    </Link>
+  ),
+  title: "أنشئ خطتي",
 }
 
 function Closed() {
   const { error } = useQuery({ ...setupQuery, retry: false })
   const lock = lockOf(error)
   return (
-    <AppSheet className="app-sheet-plain">
-      {lock && <LockNote lock={lock} />}
-    </AppSheet>
+    <>
+      <PageTop {...TOP} />
+      {lock && (
+        <div className="pg-notes">
+          <LockNote lock={lock} />
+        </div>
+      )}
+    </>
   )
 }
 
@@ -193,40 +198,46 @@ function Times() {
   const stopped = !!wrong || waits || none || apply.busy
   const savable = !wrong && !save.busy
   return (
-    <AppSheet>
-      <section aria-label="الخطة" className="app-panel">
+    <>
+      <section aria-label="الخطة" className="pl-make">
         {lock ? (
           <>
-            <Lead
-              state="أسبوعك بيدك"
-              title="رتّب أوقاتك"
-              about="احفظ أوقاتك المحميّة وامتحاناتك،"
-              more="وأضف مهامك بيدك."
-            />
-            <SaveKey main ready={savable} onPress={save.run} />
-            <div className="app-part">
+            <PageTop
+              {...TOP}
+              lead="رتّب أوقاتك"
+              facts={[
+                "أسبوعك بيدك",
+                "احفظ أوقاتك المحميّة وامتحاناتك، وأضف مهامك بيدك.",
+              ]}
+            >
+              <SaveKey main ready={savable} onPress={save.run} />
+            </PageTop>
+            <div className="pg-notes">
               <LockNote lock={lock} />
             </div>
           </>
         ) : (
           <>
-            <Summary
-              {...{ preview, empty, wrong }}
-              limit={settings.daily_limit_minutes}
-            />
-            <button
-              type="button"
-              aria-disabled={stopped}
-              onClick={() => !stopped && apply.run()}
-              className="app-key app-key-main"
+            <PageTop
+              {...TOP}
+              {...summaryOf({
+                preview,
+                empty,
+                wrong,
+                limit: settings.daily_limit_minutes,
+              })}
             >
-              اعتمد الخطة
-            </button>
-            <p className="app-t14 app-soft mt-2">
-              لا يتغيّر شيء في خطتك قبل أن تعتمد.
-            </p>
-            {preview && !none && <Outlook preview={preview} />}
-            <div className="app-part">
+              <button
+                type="button"
+                aria-disabled={stopped}
+                onClick={() => !stopped && apply.run()}
+                className="app-key app-key-main"
+              >
+                اعتمد الخطة
+              </button>
+            </PageTop>
+            <div className="pg-slim">
+              <p>لا يتغيّر شيء في خطتك قبل أن تعتمد.</p>
               <SaveKey ready={savable} onPress={save.run} />
             </div>
           </>
@@ -234,8 +245,9 @@ function Times() {
         <Refused
           error={apply.error ?? save.error ?? (lock ? undefined : error)}
         />
+        {!lock && preview && !none && <Outlook preview={preview} />}
       </section>
-      <section aria-label="أوقاتك وموادك" className="app-canvas pl-setup">
+      <Card aria-label="أوقاتك وموادك" className="pl-setup">
         {!lock && <Free settings={settings} onChange={change} />}
         {!lock && <Limits settings={settings} onChange={change} />}
         {!lock && (
@@ -247,8 +259,8 @@ function Times() {
           <Compare settings={settled} onChange={change} />
         )}
         {preview && !none && !lock && <Sessions preview={preview} />}
-      </section>
-    </AppSheet>
+      </Card>
+    </>
   )
 }
 
@@ -266,7 +278,7 @@ function SaveKey({
       type="button"
       aria-disabled={!ready}
       onClick={() => ready && onPress()}
-      className={main ? "app-key app-key-main" : "app-key"}
+      className={main ? "app-key app-key-main" : "app-quiet"}
     >
       {main ? "احفظ أوقاتي" : "احفظ أوقاتي فقط"}
     </button>
@@ -278,7 +290,8 @@ const dayName = (day: string) => {
   return `${DAYS[at.getDay()]} ${at.getDate()} ${monthName(at)}`
 }
 
-function Summary({
+/** The line under the name: what the plan comes to, or what it still needs. */
+function summaryOf({
   preview,
   empty,
   wrong,
@@ -290,38 +303,34 @@ function Summary({
   limit: number
 }) {
   const count = preview?.sessions.length ?? 0
-  if (wrong || empty || count === 0)
-    return (
-      <Lead
-        state="معاينة"
-        title={wrong ? "راجع أوقاتك" : empty ? "متى تدرس؟" : "لا جلسة بعد"}
-        about={
-          wrong ??
-          (empty ? "حدّد وقت تفرّغك في يوم واحد" : "لا يتّسع هذا الوقت لجلسة.")
-        }
-        more={
-          wrong
-            ? ""
-            : empty
-              ? "على الأقل. الباقي لا نفترضه."
-              : "زد وقت تفرّغك أو حدّك اليومي."
-        }
-      />
-    )
-  return (
-    <Lead
-      state="معاينة"
-      title={sessionsCount(count)}
-      about={`حتى ${dayName(preview?.last_day ?? "")}`}
-      more={`${lengthOf(limit)} في اليوم على الأكثر`}
-    />
-  )
+  if (wrong) return { lead: "راجع أوقاتك", facts: ["معاينة", wrong] }
+  if (empty)
+    return {
+      lead: "متى تدرس؟",
+      facts: [
+        "معاينة",
+        "حدّد وقت تفرّغك في يوم واحد على الأقل. الباقي لا نفترضه.",
+      ],
+    }
+  if (count === 0)
+    return {
+      lead: "لا جلسة بعد",
+      facts: ["معاينة", "لا يتّسع هذا الوقت لجلسة. زد وقت تفرّغك أو حدّك اليومي."],
+    }
+  return {
+    lead: sessionsCount(count),
+    facts: [
+      "معاينة",
+      `حتى ${dayName(preview?.last_day ?? "")}`,
+      `${lengthOf(limit)} في اليوم على الأكثر`,
+    ],
+  }
 }
 
 /** What the plan reaches, subject by subject, and what it does not. */
 function Outlook({ preview }: { preview: PlanPreview }) {
   return (
-    <div data-outlook className="app-part pl-outlook">
+    <Card data-outlook className="pl-outlook">
       {preview.subjects.map((one) => (
         <div key={one.subject}>
           <p className="app-strong">
@@ -365,7 +374,7 @@ function Outlook({ preview }: { preview: PlanPreview }) {
             .join(" ")}
         </p>
       )}
-    </div>
+    </Card>
   )
 }
 

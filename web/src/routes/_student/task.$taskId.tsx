@@ -11,13 +11,13 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { z } from "zod"
 
-import { AppSheet, Lead } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
+import { Card, Page, PageTop } from "@/components/app/page"
 import { PageFigure, usePagePart } from "@/components/plan/page-figure"
-import { NotReady, Plus, Title } from "@/components/plan/parts"
+import { LeadCard, NotReadyKey, Plus } from "@/components/plan/parts"
 import { TaskForm } from "@/components/plan/task-form"
 import { Mover } from "@/components/plan/time-pick"
 import { Refused, Told } from "@/components/plan/told"
@@ -94,15 +94,15 @@ function BackToPlan({ day }: { day?: string | null }) {
 function Gone({ error }: ErrorComponentProps) {
   usePageTitle("تفاصيل المهمة")
   return (
-    <>
-      <Title back={<BackToPlan />}>تفاصيل المهمة</Title>
-      <AppSheet className="app-sheet-plain">
+    <Page>
+      <PageTop back={<BackToPlan />} title="تفاصيل المهمة" />
+      <Card>
         <p role="alert">{planErrorMessage(error)}</p>
         <Link to="/today" className="app-quiet">
           افتح خطتي
         </Link>
-      </AppSheet>
-    </>
+      </Card>
+    </Page>
   )
 }
 
@@ -121,33 +121,23 @@ function TaskPage() {
   const part = usePagePart(task.book_id, task.page, task.activity_id)
   usePageTitle(title)
   return (
-    <>
-      <Title back={<BackToPlan day={task.day} />}>{title}</Title>
-      <AppSheet
-        data-task-page={task.state}
+    <Page data-task-page={task.state} className="pl-task">
+      <PageTop back={<BackToPlan day={task.day} />} title={title} />
+      <section aria-label="المهمة" className="pl-task-head">
+        <Head task={task} now={now} name={part.name} />
+        <Actions task={task} now={now} />
+      </section>
+      <Card
+        aria-label="من كتابك"
         style={subjectStyle(task.subject) as React.CSSProperties}
       >
-        <section aria-label="المهمة" className="app-panel">
-          <Head task={task} now={now} name={part.name} />
-          <Actions task={task} now={now} />
-          {task.reason && (
-            <div className="app-part pl-reason">
-              <h2>
-                لماذا هذه المهمة؟ <Plus />
-              </h2>
-              <p>{WHY[task.reason]}</p>
-            </div>
-          )}
-        </section>
-        <section aria-label="من كتابك" className="app-canvas">
-          <PageFigure
-            part={part}
-            subject={task.subject}
-            kind={task.book_kind}
-            number={task.printed_page_number ?? task.page}
-          />
-        </section>
-      </AppSheet>
+        <PageFigure
+          part={part}
+          subject={task.subject}
+          kind={task.book_kind}
+          number={task.printed_page_number ?? task.page}
+        />
+      </Card>
       {edit && (
         <TaskForm
           task={task}
@@ -158,7 +148,7 @@ function TaskPage() {
         />
       )}
       <Told />
-    </>
+    </Page>
   )
 }
 
@@ -181,35 +171,36 @@ function Head({
   const until =
     start_minute === null ? "" : `حتى ${clock(start_minute + minutes)}، `
   return (
-    <>
-      <Lead
-        state={
-          state === "done"
-            ? "أنجزتها"
-            : missed
-              ? `فات موعدها ${timeWords(task, today)}`
-              : state === "started"
-                ? "بدأتها"
-                : moved_from
-                  ? `نُقلت من ${timeWords(moved_from, today)}`
-                  : task.day === null
-                    ? "محفوظة في خطتك"
-                    : isNow(task, now)
-                      ? "الآن"
-                      : "في موعدها"
-        }
-        title={missed ? NO_TIME : timeWords(task, today)}
-        about={
-          missed
-            ? "محفوظة حتى تختار لها وقتًا."
-            : task.day === null
-              ? "تبقى ظاهرة في خطتك."
-              : same && state !== "done"
-                ? "مكانك محفوظ كما تركته."
-                : `${until}${lengthOf(minutes)}`
-        }
-        more={[task.subject, taskPlace(task), name].filter(Boolean).join("، ")}
-      />
+    <LeadCard
+      slim
+      subject={task.subject}
+      state={
+        state === "done"
+          ? "أنجزتها"
+          : missed
+            ? `فات موعدها ${timeWords(task, today)}`
+            : state === "started"
+              ? "بدأتها"
+              : moved_from
+                ? `نُقلت من ${timeWords(moved_from, today)}`
+                : task.day === null
+                  ? "محفوظة في خطتك"
+                  : isNow(task, now)
+                    ? "الآن"
+                    : "في موعدها"
+      }
+      title={missed ? NO_TIME : timeWords(task, today)}
+      about={
+        missed
+          ? "محفوظة حتى تختار لها وقتًا."
+          : task.day === null
+            ? "تبقى ظاهرة في خطتك."
+            : same && state !== "done"
+              ? "مكانك محفوظ كما تركته."
+              : `${until}${lengthOf(minutes)}`
+      }
+      more={[task.subject, taskPlace(task), name].filter(Boolean).join("، ")}
+    >
       <Link
         {...taskLink(task)}
         onClick={() => begin(task)}
@@ -223,7 +214,7 @@ function Head({
               ? "كمّل مهمة اليوم"
               : "ابدأ مهمة اليوم"}
       </Link>
-    </>
+    </LeadCard>
   )
 }
 
@@ -255,88 +246,123 @@ function Actions({ task, now }: { task: PlanTask; now: Date }) {
   })
   const done = task.state === "done"
   return (
-    <div className="app-part pl-actions">
-      {!done && (
-        <button
-          type="button"
-          onClick={() => change(() => markPlanTask(task, true), "أنجزتها.")}
-          className="app-act"
-        >
-          <Icon name="tick" />
-          <span>أنجزت المهمة</span>
-        </button>
-      )}
-      {done && task.done_by === "student" && (
-        <button
-          type="button"
-          onClick={() =>
-            change(() => markPlanTask(task, false), "رجعت المهمة إلى خطتك.")
-          }
-          className="app-act"
-        >
-          <Icon name="back" />
-          <span>لم أنجزها بعد</span>
-        </button>
-      )}
-      {task.done_by === "evidence" && (
-        <p className="app-soft">سلّمت امتحان هذا الدرس.</p>
-      )}
-      {!done && (
-        <>
-          <NotReady icon="clock">عندي 10 دقايق</NotReady>
-          <button
-            type="button"
-            aria-expanded={moving}
-            onClick={() => setMoving(!moving)}
-            className="app-act"
-          >
-            <Icon name="move" />
-            <span>غيّر الموعد</span>
-          </button>
-          {moving && (
-            <Mover
-              {...{ task, now }}
-              onMove={async (to) => {
-                await move(task, to)
-                setMoving(false)
-              }}
-              onCancel={() => setMoving(false)}
-            />
-          )}
-          {task.start_minute !== null && task.state !== "missed" && (
+    <>
+      <div className="pl-task-line">
+        {!done && (
+          <div className="pl-task-keys">
+            <NotReadyKey icon="clock">عندي 10 دقايق</NotReadyKey>
             <button
               type="button"
-              aria-pressed={task.pinned}
-              onClick={() =>
-                change(
-                  () => changePlanTask(task, { pinned: !task.pinned }),
-                  task.pinned
-                    ? "الموعد مرن من جديد."
-                    : "لا يتغيّر الموعد إلا إذا غيّرته أنت.",
-                )
-              }
+              aria-expanded={moving}
+              onClick={() => setMoving(!moving)}
               className="app-act"
             >
-              <Icon name="pin" />
-              <span>{task.pinned ? "الموعد مثبّت" : "ثبّت الموعد"}</span>
+              <Icon name="move" />
+              <span>غيّر الموعد</span>
             </button>
-          )}
-          <Link
-            to="/task/$taskId"
-            params={{ taskId: task.id }}
-            search={{ edit: true }}
+            {task.start_minute !== null && task.state !== "missed" && (
+              <button
+                type="button"
+                aria-pressed={task.pinned}
+                onClick={() =>
+                  change(
+                    () => changePlanTask(task, { pinned: !task.pinned }),
+                    task.pinned
+                      ? "الموعد مرن من جديد."
+                      : "لا يتغيّر الموعد إلا إذا غيّرته أنت.",
+                  )
+                }
+                className="app-act"
+              >
+                <Icon name="pin" />
+                <span>{task.pinned ? "الموعد مثبّت" : "ثبّت الموعد"}</span>
+              </button>
+            )}
+          </div>
+        )}
+        {task.reason && <Why reason={task.reason} />}
+      </div>
+      {moving && !done && (
+        <Card className="pl-task-mover">
+          <Mover
+            {...{ task, now }}
+            onMove={async (to) => {
+              await move(task, to)
+              setMoving(false)
+            }}
+            onCancel={() => setMoving(false)}
+          />
+        </Card>
+      )}
+      <div className="pl-task-line">
+        {!done && (
+          <>
+            <button
+              type="button"
+              onClick={() => change(() => markPlanTask(task, true), "أنجزتها.")}
+              className="app-act"
+            >
+              <Icon name="tick" />
+              <span>أنجزت المهمة</span>
+            </button>
+            <Link
+              to="/task/$taskId"
+              params={{ taskId: task.id }}
+              search={{ edit: true }}
+              className="app-act"
+            >
+              <Icon name="pen" />
+              <span>عدّل المهمة</span>
+            </Link>
+          </>
+        )}
+        {done && task.done_by === "student" && (
+          <button
+            type="button"
+            onClick={() =>
+              change(() => markPlanTask(task, false), "رجعت المهمة إلى خطتك.")
+            }
             className="app-act"
           >
-            <Icon name="pen" />
-            <span>عدّل المهمة</span>
-          </Link>
-        </>
-      )}
-      <button type="button" onClick={remove} className="app-act">
-        <Icon name="remove" />
-        <span>احذف المهمة</span>
-      </button>
+            <Icon name="back" />
+            <span>لم أنجزها بعد</span>
+          </button>
+        )}
+        <button type="button" onClick={remove} className="app-act">
+          <Icon name="remove" />
+          <span>احذف المهمة</span>
+        </button>
+        {task.done_by === "evidence" && (
+          <p className="app-soft">سلّمت امتحان هذا الدرس.</p>
+        )}
+      </div>
       <Refused error={work.error ?? notRemoved} />
-    </div>
+    </>
+  )
+}
+
+/** The planner's own rule, opened when it is asked for. */
+function Why({ reason }: { reason: keyof typeof WHY }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="app-act"
+        >
+          <Icon name={open ? "up" : "down"} />
+          <span>لماذا هذه المهمة؟</span>
+          <Plus />
+        </button>
+      </h2>
+      <p id={id} hidden={!open} className="pl-task-why">
+        {WHY[reason]}
+      </p>
+    </>
   )
 }

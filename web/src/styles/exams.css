@@ -4,11 +4,6 @@
  * its four text sizes, radii 8 and 16. Its classes begin with `xm-`.
  */
 @layer components {
-  .xm-t20 {
-    font-size: 20px;
-    line-height: 28px;
-    font-weight: 600;
-  }
   .xm-end,
   .app-act .xm-end.app-icon {
     color: var(--soft);
@@ -26,18 +21,10 @@
   .xm-notes {
     display: grid;
     gap: 12px;
-    &:not(.app-sheet):not(:empty) {
-      margin-top: 12px;
-    }
   }
   .xm-tell {
     z-index: 20;
   }
-  .xm-page .app-canvas .app-part {
-    margin-top: 32px;
-    padding-top: 32px;
-  }
-
   /* the list */
   .xm-blocks {
     display: grid;
@@ -49,56 +36,69 @@
     display: grid;
     align-content: start;
     height: 100%;
-    min-height: 112px;
-    padding: 12px 16px;
-    border-inline-start: 4px solid var(--subject-edge);
-    border-radius: 8px;
+    padding: 14px 16px;
+    border-radius: 14px;
     background: var(--subject-tint);
     color: var(--subject-text);
-    &:hover {
-      outline: 1px solid var(--subject-edge);
+    transition: box-shadow var(--slow);
+    & > b {
+      font-size: 18px;
+      line-height: 28px;
+      font-weight: 700;
+    }
+    & .pl-dot {
+      margin-inline-end: 8px;
+      vertical-align: -1px;
+    }
+    &:not(.xm-block-now):hover {
+      box-shadow: var(--sh-high);
     }
   }
   .xm-block-now {
-    outline: 2px solid var(--blue);
+    box-shadow: inset 0 0 0 2px var(--blue);
   }
   .xm-block-end {
     margin-top: 8px;
     font-weight: 600;
   }
-  .xm-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    min-height: 48px;
-    margin-top: -8px;
+  .xm-make {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 28px;
+    margin-top: 2px;
+    & > .app-act {
+      min-height: 48px;
+    }
+    @media (max-width: 1120px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   .xm-select {
     position: relative;
-    width: 176px;
+    width: 160px;
     & > select {
       width: 100%;
-      height: 48px;
+      height: var(--key-h);
       padding: 0 12px 0 32px;
-      border: 1px solid var(--line);
+      border: 2px solid transparent;
       border-radius: 8px;
-      background: var(--face);
+      background: var(--key-second);
+      font-weight: 500;
       appearance: none;
       cursor: pointer;
       transition: background-color var(--fast);
       &:hover {
-        background: var(--sky);
+        background: var(--key-second-hover);
       }
       &[data-set="true"] {
-        border: 2px solid var(--blue);
+        border-color: var(--blue);
         background: var(--tint);
         font-weight: 600;
       }
     }
     & > .app-icon {
       position: absolute;
-      top: 16px;
+      top: calc(var(--key-h) / 2 - 8px);
       left: 12px;
       color: var(--link);
       pointer-events: none;
@@ -106,59 +106,52 @@
   }
   .xm-row {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 64px 112px 16px;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) 64px 108px 16px;
     align-items: center;
     gap: 0 8px;
-    min-height: 64px;
-    border-top: 1px solid var(--line);
+    min-height: 60px;
+    margin-inline: -10px;
+    padding-inline: 10px;
+    border-radius: 12px;
     transition: background-color var(--fast);
     &:is(a):hover {
       background: var(--sky);
     }
   }
   .xm-row-head {
-    min-height: 48px;
-    border: 0;
+    min-height: 36px;
     color: var(--soft);
     font-size: 14px;
     line-height: 20px;
   }
   .xm-row-name {
     display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-columns: 12px minmax(0, 1fr);
     align-items: center;
+    gap: 12px;
   }
-  .xm-disc,
   .xm-ring {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border: 2px solid var(--subject-edge);
-    border-radius: 8px;
-  }
-  .xm-disc {
-    background: var(--subject-edge);
+    border-radius: 9px;
   }
 
   /* before the exam */
-  .xm-elsewhere {
-    margin-bottom: 32px;
-    padding-bottom: 32px;
-    border-bottom: 1px solid var(--line);
-    & > p {
-      margin-top: 8px;
-    }
+  .xm-elsewhere > p {
+    margin-top: 6px;
   }
   .xm-lessons {
-    margin-top: 12px;
-    & > li {
-      border-top: 1px solid var(--line);
-    }
+    margin-top: 4px;
     & a {
       display: grid;
-      grid-template-columns: 24px minmax(0, 1fr) auto;
+      grid-template-columns: 20px minmax(0, 1fr) auto;
       align-items: center;
-      gap: 0;
-      min-height: 56px;
+      gap: 0 10px;
+      min-height: 48px;
+      margin-inline: -10px;
+      padding: 4px 10px;
+      border-radius: 12px;
       transition: background-color var(--fast);
       &:hover {
         background: var(--sky);
@@ -166,20 +159,18 @@
     }
   }
   .xm-facts {
-    margin-top: 16px;
+    margin-top: 4px;
     & > li {
-      padding-block: 16px;
-      border-top: 1px solid var(--line);
-      &:last-child {
-        border-bottom: 1px solid var(--line);
+      padding-block: 12px;
+      &:not(:first-child) {
+        border-top: 1px solid var(--line);
       }
     }
   }
   .xm-facts-wide > li {
     display: grid;
-    grid-template-columns: 176px minmax(0, 1fr);
+    grid-template-columns: 150px minmax(0, 1fr);
     gap: 0 16px;
-    padding-block: 12px;
   }
 
   /* the frame of a running exam */
@@ -189,8 +180,12 @@
   }
   .xm-root > .app-title {
     justify-content: space-between;
+    min-height: 68px;
+    padding-bottom: 4px;
     gap: 16px;
     & > h1 {
+      font-size: 28px;
+      line-height: 36px;
       outline: 0;
     }
   }
@@ -210,37 +205,91 @@
       font-weight: 600;
     }
   }
-  .xm-who {
+  .xm-who,
+  .xm-who > p {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 8px;
     font-weight: 600;
   }
 
-  /* the paper */
-  .xm-turns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .xm-numbers {
-    margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-    & > h2 {
-      min-height: 32px;
+  /* two columns: the time and its keys at the right, the paper at the left */
+  .xm-columns {
+    display: grid;
+    grid-template-columns: 304px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+    width: 100%;
+    max-width: 1216px;
+    margin-inline: auto;
+    padding: 0 var(--m) 32px;
+    .xm-root:has(> &) > :is(.app-top, .app-title) {
+      max-width: 1216px;
     }
+  }
+  .xm-alone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .xm-column {
+    min-width: 0;
+    /* A word that is always there to be heard takes no room of its own. */
+    & > :is(.pg-card, .xm-lead, .xm-over):not(:last-child),
+    & > [role="status"] > .xm-over {
+      margin-bottom: 20px;
+    }
+  }
+  .xm-lead {
+    padding: 20px 22px 22px;
+    border-radius: 18px;
+    background: var(--hero-new);
+    color: var(--hero-new-text);
+    & > p:first-child {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 600;
+    }
+    & > .xm-lead-name {
+      margin-block: 4px 6px;
+      font-size: 28px;
+      line-height: 38px;
+      font-weight: 700;
+    }
+    & > .app-keys {
+      margin-top: 16px;
+    }
+    & .app-key:not(.app-key-main, [aria-disabled="true"]) {
+      color: inherit;
+    }
+    & > .xm-lead-note {
+      margin-top: 12px;
+      font-size: 14px;
+      line-height: 20px;
+      &:not(:has(> span:not(:empty))):has(> span) {
+        margin: 0;
+      }
+    }
+  }
+  .xm-columns h2 + .xm-cells {
+    margin-top: 8px;
   }
   .xm-cells {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px;
+    gap: 6px;
+  }
+  .xm-strip {
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    margin-top: 8px;
+    @media (max-width: 1120px) {
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+    }
   }
   .xm-cell {
     position: relative;
-    height: 48px;
+    height: 44px;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 10px;
     background: var(--face);
     font-weight: 600;
     transition: background-color var(--fast);
@@ -283,10 +332,11 @@
     }
   }
   .xm-over {
-    margin-bottom: 24px;
-    padding: 16px;
-    border-radius: 8px;
-    background: var(--tint);
+    padding: 12px 20px;
+    border-radius: 14px;
+    background: var(--hero-new);
+    color: var(--hero-new-text);
+    font-weight: 500;
   }
   .xm-over-key {
     display: flex;
@@ -294,17 +344,21 @@
     justify-content: space-between;
     gap: 16px;
     min-height: 56px;
-    padding-block: 4px;
+    padding-block: 8px;
+    & > .app-quiet {
+      color: inherit;
+    }
   }
   .xm-question-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    min-height: 48px;
-    .app-canvas > article:first-of-type > &,
-    .xm-given-back & {
-      margin-top: -12px;
+    min-height: 40px;
+    & > h2 {
+      font-size: 18px;
+      line-height: 28px;
+      font-weight: 600;
     }
   }
   .xm-mark {
@@ -317,7 +371,7 @@
   }
   .xm-question {
     max-width: 640px;
-    margin-top: 12px;
+    margin-top: 10px;
     font-size: 20px;
     line-height: 32px;
   }
@@ -334,8 +388,8 @@
   .xm-choices {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    margin-top: 16px;
+    gap: 10px;
+    margin-top: 14px;
     .xm-how + & {
       margin-top: 8px;
     }
@@ -346,9 +400,9 @@
     align-items: center;
     gap: 0 12px;
     min-height: 56px;
-    padding: 4px 12px;
+    padding: 5px 13px;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 12px;
     background: var(--face);
     text-align: start;
     transition:
@@ -372,9 +426,11 @@
     &[aria-pressed="true"] {
       border-color: var(--blue);
       background: var(--tint);
+      box-shadow: inset 0 0 0 1px var(--blue);
     }
     &.xm-right {
-      border: 2px solid var(--good);
+      border-color: var(--good);
+      box-shadow: inset 0 0 0 1px var(--good);
     }
   }
   .xm-letter {
@@ -424,9 +480,11 @@
     }
   }
   .xm-draft {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
+    padding-block: 8px;
+    /* Its end is a word in a list; its key is as wide as the card. */
+    & > .app-act {
+      min-height: 48px;
+    }
   }
   .xm-draft-end {
     display: flex;
@@ -436,7 +494,7 @@
   }
   .xm-ink {
     border: 1px solid var(--control);
-    border-radius: 8px;
+    border-radius: 10px;
     background: var(--face);
     color: var(--link);
     cursor: crosshair;
@@ -452,6 +510,10 @@
       line-height: 24px;
     }
   }
+  /* On the sky, and no longer on white: as faint as before. */
+  .xm-column > .xm-code > span {
+    color: color-mix(in srgb, var(--soft) 34%, var(--sky));
+  }
   .xm-list {
     position: fixed;
     z-index: 9;
@@ -466,20 +528,16 @@
   }
 
   /* handing in, and the receipt */
-  .xm-before > section + section {
-    margin-top: 32px;
-    padding-top: 32px;
-    border-top: 1px solid var(--line);
-  }
   .xm-back-row {
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr) 16px;
     align-items: center;
     gap: 12px;
-    width: 100%;
-    min-height: 56px;
-    padding-block: 12px;
-    border-top: 1px solid var(--line);
+    width: calc(100% + 20px);
+    min-height: 52px;
+    margin-inline: -10px;
+    padding: 8px 10px;
+    border-radius: 12px;
     text-align: start;
     transition: background-color var(--fast);
     & [data-formula] {
@@ -536,32 +594,30 @@
       left: 8px;
     }
   }
-  .xm-confirm {
-    position: fixed;
-    z-index: 8;
-    bottom: calc(16px + env(safe-area-inset-bottom));
-    left: 50%;
-    display: grid;
-    gap: 12px;
-    width: min(560px, calc(100% - 32px));
-    padding: 16px;
-    border-radius: 16px;
-    background: var(--face);
-    box-shadow: var(--lift);
-    transform: translateX(-50%);
-    animation: xm-up 240ms var(--ease);
+  .xm-sure {
+    padding: 22px 24px;
+    & > h2 {
+      font-size: 18px;
+      line-height: 28px;
+      font-weight: 600;
+    }
+    & > p {
+      margin-top: 4px;
+    }
+    & > .app-keys {
+      margin-top: 18px;
+    }
   }
   .xm-receipt {
-    margin-top: 16px;
+    margin-top: 8px;
     & > div {
       display: grid;
       grid-template-columns: 176px minmax(0, 1fr);
       align-items: center;
       gap: 16px;
-      min-height: 56px;
-      border-top: 1px solid var(--line);
-      &:last-child {
-        border-bottom: 1px solid var(--line);
+      min-height: 52px;
+      &:not(:first-child) {
+        border-top: 1px solid var(--line);
       }
     }
     & dt {
@@ -591,6 +647,16 @@
   }
 
   /* the result */
+  .xm-score {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .xm-refused {
+    padding-top: 32px;
+  }
+  .pg-card > header > .xm-legend {
+    margin: 0;
+  }
   .xm-yes {
     color: var(--good);
   }
@@ -622,36 +688,63 @@
     align-items: center;
     justify-content: space-between;
     gap: 0 16px;
-    margin-top: 24px;
+    margin-top: 20px;
     padding: 12px 16px;
-    border-radius: 8px;
+    border-radius: 14px;
     background: var(--sky);
   }
-  .app-panel > .xm-after {
-    margin-top: 12px;
-    padding-top: 12px;
+  .xm-after {
+    padding-block: 10px;
     & > .app-act {
-      width: calc(100% + 16px);
+      min-height: 48px;
     }
   }
 
+  @media (max-width: 1120px) {
+    .xm-columns {
+      grid-template-columns: 288px minmax(0, 1fr);
+      gap: 16px;
+    }
+  }
   @media (max-width: 860px) {
-    .xm-page .app-panel,
-    .xm-paper .app-panel {
-      display: contents;
+    .xm-columns {
+      grid-template-columns: minmax(0, 1fr);
+      padding-bottom: calc(32px + env(safe-area-inset-bottom));
+      &[data-paper] {
+        gap: 0;
+        padding-bottom: calc(112px + env(safe-area-inset-bottom));
+      }
     }
-    .xm-page .xm-last,
-    .xm-page .app-panel > .xm-after {
-      order: 3;
-      margin-top: 24px;
-      padding-top: 24px;
+    .xm-column {
+      & > :is(.pg-card, .xm-lead, .xm-over):not(:last-child),
+      & > [role="status"] > .xm-over {
+        margin-bottom: 16px;
+      }
     }
-    .xm-page .app-canvas .app-part {
-      margin-top: 24px;
-      padding-top: 24px;
+    .xm-make {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .xm-start {
-      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    .xm-strip {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .xm-name > b {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: 14px;
+      line-height: 20px;
+      white-space: normal;
+    }
+    .xm-root > .app-title > h1 {
+      font-size: 24px;
+      line-height: 32px;
+    }
+    .xm-root > .app-top {
+      padding-inline-end: 8px;
+      gap: 8px;
+    }
+    .xm-who {
+      gap: 4px;
     }
     .xm-blocks,
     .xm-choices {
@@ -669,19 +762,10 @@
     .xm-facts-wide > li {
       grid-template-columns: minmax(0, 1fr);
     }
-    .xm-root > .app-sheet {
-      padding-bottom: calc(32px + env(safe-area-inset-bottom));
-    }
-    .xm-root > .xm-paper {
-      padding-bottom: calc(112px + env(safe-area-inset-bottom));
-    }
-    .xm-paper > .app-canvas {
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
     /* The two turns stay under the thumb. */
     .xm-turns {
+      display: flex;
+      gap: 8px;
       position: fixed;
       z-index: 7;
       inset: auto 0 0;
@@ -698,9 +782,6 @@
       gap: 0 16px;
       padding-block: 8px;
     }
-    .xm-over {
-      margin-bottom: 12px;
-    }
     .xm-how {
       margin-top: 16px;
     }
@@ -709,10 +790,6 @@
     }
     .xm-bubbles {
       grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
-    .xm-before > section + section {
-      margin-top: 24px;
-      padding-top: 24px;
     }
     .xm-receipt > div {
       grid-template-columns: 128px minmax(0, 1fr);
@@ -727,11 +804,5 @@
   from {
     opacity: 0;
     transform: translateY(16px);
-  }
-}
-@keyframes xm-up {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 16px);
   }
 }

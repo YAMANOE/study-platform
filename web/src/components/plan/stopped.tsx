@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
-import { Lead } from "@/components/app/frame"
+import { Card, PageTop } from "@/components/app/page"
+import { LeadCard } from "@/components/plan/parts"
 import type { Book, StoredPlace } from "@/lib/api"
 import {
   activitiesOf,
@@ -10,7 +11,6 @@ import {
   elementKey,
   Reading,
   spoken,
-  subjectStyle,
 } from "@/lib/library"
 
 /** The way back into the book, with what was open there open again (D54). */
@@ -52,7 +52,7 @@ export const placeTitle = (place: StoredPlace, book: Book) =>
 export const bookName = ({ title, kind }: Book) =>
   `${title}، ${BOOK_KIND[kind]}`
 
-/** The first four lines and the blue key: where the student stopped last. */
+/** Where the student stopped last, as what leads the plan. */
 export function StoppedLead({
   place,
   book,
@@ -62,22 +62,28 @@ export function StoppedLead({
 }) {
   const name = usePlaceName(place)
   return (
-    <>
-      <Lead
-        state="توقفت هنا"
-        title={placeTitle(place, book)}
-        about={bookName(book)}
-        colour={subjectStyle(book.title)["--subject-edge"]}
-        more={[pageOf(place), name].filter(Boolean).join("، ")}
-      />
+    <LeadCard
+      state="توقفت هنا"
+      title={placeTitle(place, book)}
+      about={bookName(book)}
+      more={[pageOf(place), name].filter(Boolean).join("، ")}
+      subject={book.title}
+    >
       <Link {...placeLink(place)} className="app-key app-key-main">
         كمّل من مكانك
       </Link>
-    </>
+      <Link
+        to="/left/$bookId"
+        params={{ bookId: book.id }}
+        className="app-quiet"
+      >
+        تفاصيل ما تركته
+      </Link>
+    </LeadCard>
   )
 }
 
-/** The place in another book, under the first. */
+/** The place in another book, beside what leads. */
 export function StoppedToo({
   place,
   book,
@@ -87,9 +93,9 @@ export function StoppedToo({
 }) {
   const name = usePlaceName(place)
   return (
-    <div data-second-place className="app-part">
+    <Card data-second-place className="pl-stopped">
       <p className="app-strong">{placeTitle(place, book)}</p>
-      <p className="app-soft mb-3">
+      <p className="app-soft">
         {[bookName(book), pageOf(place), name].filter(Boolean).join("، ")}
       </p>
       <Link
@@ -99,7 +105,34 @@ export function StoppedToo({
       >
         كمّل من مكانك
       </Link>
-    </div>
+    </Card>
+  )
+}
+
+/** The same place as the top line of a page that is not of the plan. */
+export function StoppedTop({
+  place,
+  book,
+  ...top
+}: {
+  place: StoredPlace
+  book: Book
+} & Pick<React.ComponentProps<typeof PageTop>, "title" | "back">) {
+  const name = usePlaceName(place)
+  return (
+    <PageTop
+      {...top}
+      lead={placeTitle(place, book)}
+      facts={[
+        "توقفت هنا",
+        bookName(book),
+        [pageOf(place), name].filter(Boolean).join("، "),
+      ]}
+    >
+      <Link {...placeLink(place)} className="app-key app-key-main">
+        كمّل من مكانك
+      </Link>
+    </PageTop>
   )
 }
 
@@ -110,17 +143,16 @@ export const placesIn = (places: StoredPlace[], books: Book[]) =>
     return book ? [{ place, book }] : []
   })
 
-/** The same place of the panel for a student who stopped nowhere yet. */
+/** For a student who stopped nowhere yet. */
 export const StartLead = () => (
-  <>
-    <Lead
-      state="ابدأ من كتابك"
-      title="اختر مادة"
-      about="افتح أي درس تريده."
-      more="نحفظ مكانك عندما تتوقف."
-    />
+  <LeadCard
+    state="ابدأ من كتابك"
+    title="اختر مادة"
+    about="افتح أي درس تريده."
+    more="نحفظ مكانك عندما تتوقف."
+  >
     <Link to="/subjects" className="app-key app-key-main">
       افتح موادي
     </Link>
-  </>
+  </LeadCard>
 )

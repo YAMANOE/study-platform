@@ -6,12 +6,12 @@ import {
 import { createFileRoute, Link, notFound } from "@tanstack/react-router"
 import { useId, useState } from "react"
 
-import { AppSheet, Lead } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
+import { Card, Page, PageTop } from "@/components/app/page"
 import { ExamText } from "@/components/exam/question"
-import { Mark, Title } from "@/components/plan/parts"
+import { Mark } from "@/components/plan/parts"
 import { Select } from "@/components/plan/select"
-import { placesIn, StoppedLead } from "@/components/plan/stopped"
+import { placesIn, StoppedTop } from "@/components/plan/stopped"
 import { ExamResults } from "@/components/progress/exam-results"
 import { Back, ProgressRefused } from "@/components/progress/refused"
 import type { Book, IdeaRecord, Lesson, SubjectRecord } from "@/lib/api"
@@ -128,49 +128,39 @@ function SubjectPage() {
   const [first] = books
   const colour = subjectStyle(title)
 
+  const top = { title, back: <Back to="/progress" label="تقدّمي" /> }
+
   return (
-    <>
-      <Title back={<Back to="/progress" label="تقدّمي" />}>{title}</Title>
-      <AppSheet className="pl-flow" style={colour as React.CSSProperties}>
-        <section aria-label="التالي" className="app-panel">
-          {stopped ? (
-            <div>
-              <StoppedLead {...stopped} />
-            </div>
-          ) : (
-            <div>
-              <Lead
-                state="لم تبدأ هذه المادة بعد"
-                title="ابدأ من أي درس"
-                about={title}
-                colour={colour["--subject-edge"]}
-                more="اختر درسك من الفهرس."
-              />
-              <Link
-                to="/book/$bookId"
-                params={{ bookId: first.id }}
-                className="app-key app-key-main"
-              >
-                افتح الفهرس
-              </Link>
-            </div>
-          )}
-          <ExamResults subjects={record ? [record] : []} />
-        </section>
-        <div className="app-canvas">
-          {units.length > 0 && (
-            <Units
-              units={units}
-              record={record}
-              here={stopped?.place}
-              // Another subject begins from its own place.
-              key={`${grade} ${title}`}
-            />
-          )}
-          <Elsewhere record={record} />
-        </div>
-      </AppSheet>
-    </>
+    <Page style={colour as React.CSSProperties}>
+      {stopped ? (
+        <StoppedTop {...stopped} {...top} />
+      ) : (
+        <PageTop
+          {...top}
+          lead="ابدأ من أي درس"
+          facts={["لم تبدأ هذه المادة بعد", "اختر درسك من الفهرس."]}
+        >
+          <Link
+            to="/book/$bookId"
+            params={{ bookId: first.id }}
+            className="app-key app-key-main"
+          >
+            افتح الفهرس
+          </Link>
+        </PageTop>
+      )}
+      {units.length > 0 && (
+        <Units
+          units={units}
+          record={record}
+          here={stopped?.place}
+          // Another subject begins from its own place.
+          key={`${grade} ${title}`}
+        />
+      )}
+      <Elsewhere record={record} />
+      <ExamResults subjects={record ? [record] : []} />
+    </Page>
   )
 }
 
@@ -216,90 +206,96 @@ function Units({
       .map(({ idea }) => idea),
   ).size
   return (
-    <div style={{ "--k": unit.columns.length } as React.CSSProperties}>
-      {units.length > 1 && (
-        <div className="pl-filters">
-          <Select
-            label="الوحدة"
-            value={unit.key}
-            onChange={(key) => {
-              const next = units.find((one) => one.key === key)
-              const at = next?.columns.find(has) ?? next?.columns[0]
-              setChosen({ unit: key, lesson: at?.lesson.first_page })
-            }}
-            options={units.map(({ key, name }) => [key, name])}
-          />
-        </div>
-      )}
-      <fieldset aria-label="دروس الوحدة" className="pl-strip pl-lessons">
-        {unit.columns.map(({ lesson }) => (
-          <button
-            key={lesson.first_page}
-            type="button"
-            data-lesson={lesson.first_page}
-            aria-pressed={lesson === column.lesson}
-            aria-label={[
-              lesson.lesson_number && `الدرس ${lesson.lesson_number}`,
-              spoken(lessonTitle(lesson)),
-            ]
-              .filter(Boolean)
-              .join("، ")}
-            onClick={() =>
-              setChosen({ unit: unit.key, lesson: lesson.first_page })
-            }
-            className="pl-day"
-          >
-            <span>{spoken(lessonTitle(lesson))}</span>
-            <b>{lesson.lesson_number ?? "•"}</b>
-          </button>
-        ))}
-      </fieldset>
-      <section aria-labelledby="proved">
-        <div className="pl-lane-head">
-          <h2 id="proved" className="app-strong">
-            من حلّك
-          </h2>
-          <p data-alone>
-            {solved > 0
-              ? `${ideasText(solved)} وحدك`
-              : record && answered(record)
-                ? "لا أفكار حلّيتها وحدك في هذه الوحدة بعد"
-                : "يظهر من أول امتحان تسلّمه"}
-          </p>
-        </div>
-        <div aria-hidden="true" className="pl-lane">
-          {unit.columns.map((one) => (
-            <div
-              key={one.lesson.first_page}
-              data-on={one.lesson === column.lesson}
+    <>
+      <Card
+        aria-label="أين وصلت في الوحدة"
+        className="pl-map"
+        style={{ "--k": unit.columns.length } as React.CSSProperties}
+      >
+        {units.length > 1 && (
+          <div className="pl-filters">
+            <Select
+              label="الوحدة"
+              value={unit.key}
+              onChange={(key) => {
+                const next = units.find((one) => one.key === key)
+                const at = next?.columns.find(has) ?? next?.columns[0]
+                setChosen({ unit: key, lesson: at?.lesson.first_page })
+              }}
+              options={units.map(({ key, name }) => [key, name])}
+            />
+          </div>
+        )}
+        <fieldset aria-label="دروس الوحدة" className="pl-strip pl-lessons">
+          {unit.columns.map(({ lesson }) => (
+            <button
+              key={lesson.first_page}
+              type="button"
+              data-lesson={lesson.first_page}
+              aria-pressed={lesson === column.lesson}
+              aria-label={[
+                lesson.lesson_number && `الدرس ${lesson.lesson_number}`,
+                spoken(lessonTitle(lesson)),
+              ]
+                .filter(Boolean)
+                .join("، ")}
+              onClick={() =>
+                setChosen({ unit: unit.key, lesson: lesson.first_page })
+              }
+              className="pl-day"
             >
-              {ideasOf(one).map((idea) => (
-                <Mark key={idea.idea} done={markOf(idea)} />
-              ))}
-            </div>
+              <span>{spoken(lessonTitle(lesson))}</span>
+              <b>{lesson.lesson_number ?? "•"}</b>
+            </button>
           ))}
-        </div>
-        <p aria-hidden="true" className="pl-legend">
-          <span>
-            <Mark done="tick" />
-            وحدك
-          </span>
-          <span>
-            <Mark />
-            جرّبتها
-          </span>
-          <span>
-            <Mark done="none" />
-            لسّه ما جرّبتها
-          </span>
-        </p>
-      </section>
+        </fieldset>
+        <section aria-labelledby="proved">
+          <div className="pl-lane-head">
+            <h2 id="proved" className="app-strong">
+              من حلّك
+            </h2>
+            <p data-alone>
+              {solved > 0
+                ? `${ideasText(solved)} وحدك`
+                : record && answered(record)
+                  ? "لا أفكار حلّيتها وحدك في هذه الوحدة بعد"
+                  : "يظهر من أول امتحان تسلّمه"}
+            </p>
+          </div>
+          <div aria-hidden="true" className="pl-lane">
+            {unit.columns.map((one) => (
+              <div
+                key={one.lesson.first_page}
+                data-on={one.lesson === column.lesson}
+              >
+                {ideasOf(one).map((idea) => (
+                  <Mark key={idea.idea} done={markOf(idea)} />
+                ))}
+              </div>
+            ))}
+          </div>
+          <p aria-hidden="true" className="pl-legend">
+            <span>
+              <Mark done="tick" />
+              وحدك
+            </span>
+            <span>
+              <Mark />
+              جرّبتها
+            </span>
+            <span>
+              <Mark done="none" />
+              لسّه ما جرّبتها
+            </span>
+          </p>
+        </section>
+      </Card>
       <LessonDetail
         key={column.lesson.first_page}
         column={column}
         ideas={ideasOf(column)}
       />
-    </div>
+    </>
   )
 }
 
@@ -322,14 +318,9 @@ function LessonDetail({
     sum("solutions") > 0 && `أسئلة فتحت حلّها: ${sum("solutions")}`,
   ].filter(Boolean)
   return (
-    <section
-      aria-labelledby="lesson"
-      aria-live="polite"
-      data-lesson-detail
-      className="app-part"
-    >
-      <div className="pl-lesson-head">
-        <h2 id="lesson" className="pl-t20">
+    <Card aria-labelledby="lesson" aria-live="polite" data-lesson-detail>
+      <header>
+        <h2 id="lesson">
           {lesson.lesson_number && `${lesson.lesson_number}. `}
           {spoken(lessonTitle(lesson))}
         </h2>
@@ -343,7 +334,7 @@ function LessonDetail({
             افتح الدرس في الكتاب
           </Link>
         )}
-      </div>
+      </header>
       <p className="app-soft mb-2">
         {answered(tally)
           ? `${tallyText(tally).replaceAll(" · ", "، ")}.`
@@ -351,7 +342,7 @@ function LessonDetail({
         {opened.length > 0 && ` ${opened.join("، ")}.`}
       </p>
       <Ideas ideas={ideas} />
-    </section>
+    </Card>
   )
 }
 
@@ -362,8 +353,8 @@ function Elsewhere({ record }: { record?: SubjectRecord }) {
   const rest = record.ideas.filter(({ idea }) => !placed.has(idea))
   if (rest.length + record.without_idea === 0) return null
   return (
-    <section aria-labelledby="rest" className="app-part">
-      <h2 id="rest" className="pl-t20 mb-2">
+    <Card aria-labelledby="rest">
+      <h2 id="rest" className="mb-2">
         من امتحانات لا تخصّ درسًا واحدًا
       </h2>
       {rest.length > 0 && (
@@ -379,7 +370,7 @@ function Elsewhere({ record }: { record?: SubjectRecord }) {
           أسئلة لم تُحدَّد فكرتها: {record.without_idea}
         </p>
       )}
-    </section>
+    </Card>
   )
 }
 

@@ -211,19 +211,29 @@
     }
   }
 
-  /* the lists beside it */
+  /* the card of the hours, and under it the lists of a week */
+  .pl-hours {
+    padding-block: 14px;
+  }
   .pl-lists {
-    margin-top: 12px;
-    padding-top: 12px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+    align-items: start;
     & .pl-line {
       touch-action: pan-y;
       user-select: none;
       -webkit-user-select: none;
     }
   }
-  .pl-list-head {
-    line-height: 48px;
-    font-weight: 600;
+  .pl-beside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    min-width: 0;
+  }
+  .pl-more {
+    padding-block: 8px;
   }
   .pl-fold {
     display: flex;
@@ -233,9 +243,6 @@
       flex: 1;
       min-width: 0;
     }
-  }
-  .pl-waiting {
-    margin-top: 24px;
   }
   .pl-exams {
     display: flex;
@@ -250,21 +257,150 @@
   .pl-nothing {
     padding-block: 12px;
   }
-  .pl-reason {
-    margin-top: 12px;
-    & > h2 {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 4px;
-      font-weight: 600;
+
+  /* ---- the row on top of a day and of a week: the same, at the same places ---- */
+  .pl-band {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 20px;
+    & > :only-child {
+      grid-column: 1 / -1;
     }
   }
-  .pl-actions {
-    margin-top: 12px;
-    padding-top: 12px;
+  .pl-lead {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+    min-height: 136px;
+    padding: 16px 20px;
+    overflow: hidden;
+    border-radius: 18px;
+    background: var(--subject-tint);
+    color: var(--subject-text);
+    & > .hm-art {
+      opacity: 0.2;
+      -webkit-mask-image: linear-gradient(
+        90deg,
+        transparent 26%,
+        #000000 40%,
+        transparent 72%
+      );
+      mask-image: linear-gradient(
+        90deg,
+        transparent 26%,
+        #000000 40%,
+        transparent 72%
+      );
+    }
+  }
+  .pl-lead-new {
+    --subject-edge: var(--link);
+    background: var(--hero-new);
+    color: var(--hero-new-text);
+  }
+  .pl-lead-words {
+    position: relative;
+    min-width: 0;
+    & > :first-child {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 600;
+    }
+    & > .pl-lead-name {
+      font-size: 24px;
+      line-height: 36px;
+      font-weight: 700;
+    }
+  }
+  .pl-lead-keys {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    & > .app-key {
+      width: 100%;
+    }
+    & > .app-quiet {
+      justify-content: center;
+      margin: 0;
+      color: inherit;
+    }
+  }
+  .pl-stopped {
+    padding-block: 16px;
+    & > .app-key {
+      margin-top: 12px;
+    }
+  }
+  /* one slim band over a page of the book */
+  .pl-lead-slim {
+    gap: 24px;
+    min-height: 0;
+    padding-block: 14px;
+    & > .pl-lead-words {
+      display: grid;
+      grid-template-rows: auto auto;
+      grid-template-columns: auto auto;
+      grid-auto-flow: column;
+      justify-content: start;
+      align-items: center;
+      gap: 0 40px;
+    }
+  }
+
+  /* one task: under the band its quiet keys, and the page over the width */
+  .pl-task {
+    gap: 12px;
+    & > .pg-top {
+      margin-bottom: -12px;
+    }
+  }
+  .pl-task-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    & > .pl-lead {
+      margin-bottom: 8px;
+    }
+  }
+  .pl-task-line,
+  .pl-task-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 28px;
+    &:empty {
+      display: none;
+    }
     & [aria-pressed="true"] .app-icon {
       fill: var(--link);
+    }
+  }
+  .pl-task-why {
+    flex-basis: 100%;
+    padding-block: 4px 8px;
+  }
+  .pl-task-mover {
+    margin-block: 4px;
+    & > .pl-mover {
+      padding: 0;
+      @media (min-width: 861px) {
+        grid-template-columns: minmax(0, 720px) 184px;
+        justify-content: start;
+        gap: 12px 28px;
+        & > .pl-days {
+          grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+        }
+        /* The hour stands beside the days. */
+        & > :not(.pl-days, .pl-stepper) {
+          grid-column: 1 / -1;
+        }
+      }
     }
   }
 
@@ -468,6 +604,14 @@
   }
 
   /* «أنشئ خطتي» */
+  .pl-make {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    & > .pg-top {
+      margin-bottom: -12px;
+    }
+  }
   .pl-setup {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -555,7 +699,8 @@
   }
   .pl-outlook {
     display: grid;
-    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px 32px;
   }
   .pl-weigh {
     display: grid;
@@ -587,20 +732,65 @@
   }
 
   @media (min-width: 861px) and (max-width: 1100px) {
-    .app-canvas:has(> .pl-wide) {
+    .pl-hours:has(> .pl-wide) {
       overflow-x: auto;
     }
     .pl-wide {
-      min-width: 784px;
+      min-width: 700px;
+    }
+    .pl-band,
+    .pl-lists,
+    .pl-beside {
+      gap: 16px;
     }
   }
   @media (max-width: 860px) {
-    /* the panel gives its parts to the sheet, so that the last one goes under the hours */
-    .app-panel:has(> .pl-after) {
-      display: contents;
+    .pl-band,
+    .pl-lists,
+    .pl-beside {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
     }
-    .pl-after {
-      order: 3;
+    .pl-lead {
+      display: block;
+      min-height: 0;
+      padding: 16px;
+      & > .hm-art {
+        -webkit-mask-image: linear-gradient(
+          90deg,
+          #000000 20%,
+          transparent 62%
+        );
+        mask-image: linear-gradient(90deg, #000000 20%, transparent 62%);
+      }
+    }
+    .pl-lead-keys {
+      flex-flow: row wrap;
+      gap: 8px 16px;
+      margin-top: 16px;
+      & > .app-key {
+        width: fit-content;
+      }
+    }
+    .pl-lead-slim {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 16px;
+      & > .pl-lead-words {
+        display: block;
+      }
+      & > .pl-lead-keys {
+        margin-top: 6px;
+      }
+    }
+    .pl-task-keys {
+      justify-content: space-between;
+      gap: 0;
+      width: 100%;
+    }
+    .pl-task-line {
+      gap: 0 8px;
     }
     .pl-answer {
       bottom: calc(72px + env(safe-area-inset-bottom));
@@ -610,7 +800,7 @@
     .pl-told {
       bottom: calc(80px + env(safe-area-inset-bottom));
     }
-    .app-sheet:has(.pl-answer) {
+    .pg-page:has(.pl-answer) {
       padding-bottom: 440px;
     }
     .pl-form {
@@ -647,6 +837,12 @@
     }
     .pl-row-hours {
       width: 100%;
+      & select {
+        padding: 0 6px 0 24px;
+      }
+      & .pl-select > .app-icon {
+        left: 6px;
+      }
     }
     .pl-row-subject,
     .pl-row-kept,

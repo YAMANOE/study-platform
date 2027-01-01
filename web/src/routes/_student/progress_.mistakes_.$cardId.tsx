@@ -6,11 +6,10 @@ import {
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router"
 import { useId, useState } from "react"
 
-import { AppSheet, Lead } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
+import { Card, Page, PageTop } from "@/components/app/page"
 import { Watermark } from "@/components/book/watermark"
 import { ExamFigure, ExamText } from "@/components/exam/question"
-import { Title } from "@/components/plan/parts"
 import { Back, ProgressRefused } from "@/components/progress/refused"
 import { Restore } from "@/components/progress/restore"
 import {
@@ -52,8 +51,8 @@ function MistakePage() {
   const colour = subjectStyle(card.subject)
   usePageTitle(`${name}، دفتر أخطائي`)
   return (
-    <>
-      <Title
+    <Page style={colour as React.CSSProperties}>
+      <PageTop
         back={
           <button
             type="button"
@@ -69,132 +68,145 @@ function MistakePage() {
             <Icon name="back" size={24} />
           </button>
         }
+        title={name}
+        lead={card.state === "reviewed" ? "راجعتها" : "للمراجعة"}
+        facts={[
+          timesText(card.occurrences.length),
+          [
+            card.subject,
+            spoken(card.lesson ? unitTitle(card.lesson) : card.scope),
+          ]
+            .filter(Boolean)
+            .join("، "),
+          shortDay(last.submitted_at),
+        ]}
       >
-        {name}
-      </Title>
-      <AppSheet style={colour as React.CSSProperties}>
-        <Side card={card} />
-        <div className="app-canvas">
-          <article className="pl-page">
-            <div className="pl-page-head">
-              <span>
-                {card.subject}، {last.exam_title}
-              </span>
-              <span className="whitespace-nowrap">
-                السؤال {last.question_number}
-              </span>
-            </div>
-            <div className="relative">
-              <Asked question={card.question} />
-              {me?.watermark_code && <Watermark code={me.watermark_code} />}
-            </div>
-          </article>
-          {card.review_status === "unreviewed" && (
-            <p role="note" className="app-t14 app-soft mt-2">
-              لم يراجع معلّم هذا المحتوى بعد.
-            </p>
-          )}
+        {card.lesson ? (
+          <Link
+            to="/book/$bookId/$page"
+            params={{
+              bookId: card.lesson.book_id,
+              page: String(card.lesson.first_page),
+            }}
+            className="app-key app-key-main"
+          >
+            افتح الدرس في الكتاب
+          </Link>
+        ) : (
+          <Link
+            to="/result/$attemptId"
+            params={{ attemptId: last.attempt_id }}
+            className="app-key app-key-main"
+          >
+            افتح نتيجة الامتحان
+          </Link>
+        )}
+      </PageTop>
+      <Times card={card} />
+      <Card>
+        <article className="pl-page">
+          <div className="pl-page-head">
+            <span>
+              {card.subject}، {last.exam_title}
+            </span>
+            <span className="whitespace-nowrap">
+              السؤال {last.question_number}
+            </span>
+          </div>
           <div className="relative">
-            <Compared question={card.question} />
+            <Asked question={card.question} />
             {me?.watermark_code && <Watermark code={me.watermark_code} />}
           </div>
-          <Note key={card.id} card={card} />
+        </article>
+        {card.review_status === "unreviewed" && (
+          <p role="note" className="app-t14 app-soft mt-2">
+            لم يراجع معلّم هذا المحتوى بعد.
+          </p>
+        )}
+        <div className="relative">
+          <Compared question={card.question} />
+          {me?.watermark_code && <Watermark code={me.watermark_code} />}
         </div>
-      </AppSheet>
-    </>
+      </Card>
+      <Standing card={card} />
+      <div className="pl-ends">
+        <Card aria-labelledby="how" className="relative">
+          <h2 id="how">كيف تحلّها</h2>
+          <ol className="pl-steps">
+            {card.question.solution.map((step) => (
+              <li key={step}>
+                <ExamText text={step} />
+              </li>
+            ))}
+          </ol>
+          {me?.watermark_code && <Watermark code={me.watermark_code} />}
+        </Card>
+        <Note key={card.id} card={card} />
+      </div>
+    </Page>
   )
 }
 
-/** Where the card stands, and each time the mistake happened. */
-function Side({ card }: { card: OpenMistake }) {
-  const id = useId()
-  const [last] = card.occurrences
-  const reviewed = card.state === "reviewed"
+/** Each time the mistake happened, in a row over the question. */
+function Times({ card: { occurrences } }: { card: OpenMistake }) {
   return (
-    <section aria-label="التالي" className="app-panel">
-      <Lead
-        state={reviewed ? "راجعتها" : "للمراجعة"}
-        title={shortDay(last.submitted_at)}
-        about={[
-          card.subject,
-          spoken(card.lesson ? unitTitle(card.lesson) : card.scope),
-        ]
-          .filter(Boolean)
-          .join("، ")}
-        colour={subjectStyle(card.subject)["--subject-edge"]}
-        more={timesText(card.occurrences.length)}
-      />
-      {card.lesson ? (
-        <Link
-          to="/book/$bookId/$page"
-          params={{
-            bookId: card.lesson.book_id,
-            page: String(card.lesson.first_page),
-          }}
-          className="app-key app-key-main"
-        >
-          افتح الدرس في الكتاب
-        </Link>
-      ) : (
-        <Link
-          to="/result/$attemptId"
-          params={{ attemptId: last.attempt_id }}
-          className="app-key app-key-main"
-        >
-          افتح نتيجة الامتحان
-        </Link>
-      )}
+    <section aria-labelledby="times">
+      <h2 id="times" className="app-strong mb-2">
+        {occurrences.length > 1 ? "كل مرة على حدة" : "محاولتك"}
+      </h2>
+      <ul className="pl-times">
+        {occurrences.map((one) => (
+          <li key={`${one.attempt_id} ${one.question_id}`}>
+            <Link
+              to="/result/$attemptId"
+              params={{ attemptId: one.attempt_id }}
+              aria-label={`افتح نتيجة الامتحان، ${shortDay(one.submitted_at)}`}
+              className="pl-time"
+            >
+              <b>{shortDay(one.submitted_at)}</b>
+              <span>
+                {one.exam_title}، السؤال {one.question_number}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** What moves the card, and the practice that is not built yet. */
+function Standing({ card }: { card: OpenMistake }) {
+  const id = useId()
+  return (
+    <div data-standing={card.state} className="pg-slim">
       <button
         type="button"
         aria-disabled="true"
         aria-describedby={id}
-        className="app-key mt-3"
+        className="app-key"
       >
         تدرّب عليها
       </button>
-      <p id={id} data-not-ready className="app-t14 app-soft mt-2">
+      <p id={id} data-not-ready>
         سؤال جديد على الفكرة نفسها. غير جاهز بعد.
       </p>
-      <div data-standing={card.state} className="app-part">
-        {reviewed ? (
-          <>
-            <p>
-              حللت سؤالًا جديدًا وحدك
-              {card.reviewed_at && `، ${shortDay(card.reviewed_at)}`}.
-            </p>
-            <Restore card={card} />
-          </>
-        ) : (
-          <p className="app-soft">
-            {card.idea
-              ? "تنتقل إلى «راجعتها» عندما تحلّ وحدك سؤالًا جديدًا على الفكرة نفسها. قراءة الحل وحدها لا تنقلها."
-              : "لم تُحدَّد فكرة هذا السؤال بعد، فتبقى بطاقته هنا."}
+      {card.state === "reviewed" ? (
+        <>
+          <p>
+            حللت سؤالًا جديدًا وحدك
+            {card.reviewed_at && `، ${shortDay(card.reviewed_at)}`}.
           </p>
-        )}
-      </div>
-      <div className="app-part">
-        <h2 className="app-strong mb-1">
-          {card.occurrences.length > 1 ? "كل مرة على حدة" : "محاولتك"}
-        </h2>
-        <ul>
-          {card.occurrences.map((one) => (
-            <li key={`${one.attempt_id} ${one.question_id}`}>
-              <Link
-                to="/result/$attemptId"
-                params={{ attemptId: one.attempt_id }}
-                aria-label={`افتح نتيجة الامتحان، ${shortDay(one.submitted_at)}`}
-                className="pl-time"
-              >
-                <span className="app-strong">{shortDay(one.submitted_at)}</span>
-                <span>
-                  {one.exam_title}، السؤال {one.question_number}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+          <Restore card={card} />
+        </>
+      ) : (
+        <p>
+          {card.idea
+            ? "تنتقل إلى «راجعتها» عندما تحلّ وحدك سؤالًا جديدًا على الفكرة نفسها. قراءة الحل وحدها لا تنقلها."
+            : "لم تُحدَّد فكرة هذا السؤال بعد، فتبقى بطاقته هنا."}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -255,18 +267,6 @@ function Compared({ question }: { question: ReviewedQuestion }) {
           <ExamText text={question.why_wrong} />
         </div>
       )}
-      <section aria-labelledby="how" className="mt-6">
-        <h2 id="how" className="app-strong">
-          كيف تحلّها
-        </h2>
-        <ol className="pl-steps">
-          {question.solution.map((step) => (
-            <li key={step}>
-              <ExamText text={step} />
-            </li>
-          ))}
-        </ol>
-      </section>
     </>
   )
 }
@@ -290,10 +290,10 @@ function Note({ card }: { card: OpenMistake }) {
   })
   const changed = text.trim() !== (card.note ?? "")
   return (
-    <div className="mt-6">
-      <label htmlFor={id} className="app-strong">
-        ملاحظتك
-      </label>
+    <Card>
+      <h2>
+        <label htmlFor={id}>ملاحظتك</label>
+      </h2>
       <textarea
         id={id}
         value={text}
@@ -325,6 +325,6 @@ function Note({ card }: { card: OpenMistake }) {
           {apiErrorMessage(error)}
         </p>
       )}
-    </div>
+    </Card>
   )
 }
