@@ -180,6 +180,8 @@
   }
   .xm-root > .app-title {
     justify-content: space-between;
+    min-height: 68px;
+    padding-bottom: 4px;
     gap: 16px;
     & > h1 {
       font-size: 28px;

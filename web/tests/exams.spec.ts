@@ -307,6 +307,12 @@ test("the paper: a choice, its saved state, the marks and the numbers", async ({
     "تسلّم الآن و7 أسئلة بلا إجابة؟",
   )
   await expect(page.getByRole("button", { name: "ليس بعد" })).toBeFocused()
+  // Measured where it stands, and not on its way there.
+  await page
+    .getByRole("alertdialog")
+    .evaluate((node) =>
+      Promise.all(node.getAnimations().map(({ finished }) => finished)),
+    )
   await check(page, "summary-sure")
   await page.keyboard.press("Escape")
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
