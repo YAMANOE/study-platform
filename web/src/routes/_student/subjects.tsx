@@ -4,16 +4,13 @@ import { useLayoutEffect } from "react"
 
 import { Cover } from "@/components/home/cover"
 import "@/components/subjects/shelf.css"
+import type { SubjectRead } from "@/lib/api"
+import { studyFieldsQuery, useFieldName } from "@/lib/fields"
 import { coversQuery } from "@/lib/home"
-import {
-  BOOK_KIND,
-  booksQuery,
-  type Subject,
-  subjectStyle,
-} from "@/lib/library"
-import { land, loadShelf, shelvesOf, takeOff } from "@/lib/shelf"
+import { BOOK_KIND, subjectStyle } from "@/lib/library"
+import { land, shelvesOf, takeOff } from "@/lib/shelf"
 import { meQuery } from "@/lib/student"
-import { classLine } from "@/lib/subjects"
+import { classLine, subjectsQuery } from "@/lib/subjects"
 import { usePageTitle } from "@/lib/use-page-title"
 import { cn } from "@/lib/utils"
 
@@ -21,35 +18,37 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_student/subjects")({
   loader: async ({ context: { queryClient } }) => {
     await Promise.all([
-      loadShelf(queryClient),
+      queryClient.ensureQueryData(subjectsQuery),
       // Without the list of covers the names are enough.
       queryClient.prefetchQuery(coversQuery),
+      queryClient.prefetchQuery(studyFieldsQuery),
     ])
   },
   component: SubjectsPage,
 })
 
 function SubjectsPage() {
-  const { data: books } = useSuspenseQuery(booksQuery)
+  const { data: subjects } = useSuspenseQuery(subjectsQuery)
   const { data: covers = [] } = useQuery(coversQuery)
   const { data: me } = useQuery(meQuery)
+  const field = useFieldName(me?.track ?? null)
   usePageTitle("موادي")
   useLayoutEffect(land, [])
   if (!me) return null
-  const { ready, coming } = shelvesOf(books, me.grade, covers)
+  const { ready, coming } = shelvesOf(subjects, me.grade, covers)
   return (
     <>
       <header className="app-title hm-title sh-title">
         <div>
           <h1 tabIndex={-1}>موادي</h1>
-          <p>{classLine(me.grade, me.track)}</p>
+          <p>{classLine(me.grade, field)}</p>
         </div>
       </header>
       <main className="sh-page">
         {ready.length > 0 && (
           <ul className="sh-shelf">
             {ready.map((subject) => (
-              <Pair key={subject.title} subject={subject} />
+              <Pair key={subject.title} grade={me.grade} subject={subject} />
             ))}
           </ul>
         )}
@@ -72,7 +71,13 @@ function SubjectsPage() {
 }
 
 /** The student's book, and what goes with it behind it. */
-function Pair({ subject: { title, grade, books } }: { subject: Subject }) {
+function Pair({
+  grade,
+  subject: { title, books },
+}: {
+  grade: number
+  subject: SubjectRead
+}) {
   const [front, behind] = books
   return (
     <li data-subject={title} style={subjectStyle(title) as React.CSSProperties}>
