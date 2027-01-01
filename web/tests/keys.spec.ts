@@ -114,25 +114,24 @@ test("the plan has one blue thing: the day and the view are only marked", async 
       expect(await meets(one, 21)).toEqual([true, true])
 })
 
-test("a chip above a question is small to the eye and 44 to the thumb", async ({
+test("a chip on a page is small to the eye and 44 to the thumb", async ({
   page,
 }) => {
   await enter(page)
   await page.goto("/book/TEST_SE1/3")
   await drawn(page)
-  const chips = page.locator("[data-open]")
+  const chips = page.locator("[data-leaf] .rd-key")
+  expect(await chips.count()).toBe(8)
   for (const chip of await chips.all()) {
-    expect((await boxOf(chip)).height).toBe(28)
+    expect((await boxOf(chip)).height).toBe(small(page) ? 32 : 24)
     if (small(page)) expect(await meets(chip, 21)).toEqual([true, true])
   }
-  if (!small(page)) return
-  await page.getByRole("button", { name: "كبّر السؤال 2" }).click()
+  await page.locator("[data-zoom]").click()
   await expect(leaf(page)).toHaveAttribute("data-leaf", "larger")
-  await page.waitForTimeout(300)
-  const keys = page.locator("[data-open], [data-rest] button")
-  expect(await keys.count()).toBeGreaterThan(3)
-  for (const key of await keys.all()) {
-    expect((await boxOf(key)).height).toBe(32)
-    expect(await meets(key, 21)).toEqual([true, true])
+  await drawn(page)
+  await page.waitForTimeout(400)
+  for (const chip of await chips.all()) {
+    expect((await boxOf(chip)).height).toBe(small(page) ? 32 : 28)
+    if (small(page)) expect(await meets(chip, 21)).toEqual([true, true])
   }
 })

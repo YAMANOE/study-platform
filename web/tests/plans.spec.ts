@@ -50,7 +50,7 @@ async function check(page: Page, name: string) {
     ...(await smallTargets(
       page,
       "a, button, input, summary",
-      "[data-leaf=wide], [data-leaf=whole]",
+      ".rd-leaf:not(.rd-phone), [data-leaf=whole]",
     )),
   )
   expect(problems).toEqual([])
@@ -78,7 +78,9 @@ test("without consent or a plan the trial lesson works to its end", async ({
     // «لوحتي» and «موادي» need the consent themselves. They are not the lesson.
     if (
       response.status() === 403 &&
-      !/progress\/(home|books)$/.test(response.url())
+      !/progress\/(home|books)$/.test(response.url()) &&
+      // The page after the lesson is asked for quietly, as he comes near it.
+      !response.url().endsWith("/pages/6")
     )
       refused.push(response.url())
   })
@@ -98,7 +100,10 @@ test("without consent or a plan the trial lesson works to its end", async ({
   const told = page.waitForResponse("**/practice/solutions/opened")
   await press(page, "إظهار الحل")
   expect((await told).status()).toBe(200)
-  await page.locator('[data-pair$="/pr1.q2"] [data-open=sheet]').click()
+  await page.keyboard.press("Escape")
+  await page
+    .locator('[data-shown] [data-pair$="/pr1.q2"] [data-open=sheet]')
+    .click()
   await press(page, "إدخال رياضي")
   await page.keyboard.type("5")
   await page.keyboard.press("Enter")
@@ -482,13 +487,14 @@ test("a plan that ends on an open page locks what is new and saves what is there
   await expect(note).toHaveText("كتابتك محفوظة")
   await leave(page)
 
-  await page.locator("[data-open=video]").first().click()
+  await page.locator("[data-shown] [data-open=video]").first().click()
   await expect(
     screen(page).getByRole("heading", { name: "هذا الشرح مقفل" }),
   ).toBeVisible()
   await expect(locked(page)).toContainText(NEEDS_PLAN)
   await check(page, "locked-video")
-  await locked(page).getByRole("link", { name: "افتح باقتي" }).click()
+  // A page of the book under it can say the same.
+  await screen(page).getByRole("link", { name: "افتح باقتي" }).click()
   await expect(page).toHaveURL("/plan")
   await expect(screen(page)).toHaveCount(0)
 })
@@ -504,8 +510,10 @@ test("when consent is withdrawn on an open sheet, it is not saved and not lost",
   await press(page, "إدخال رياضي")
   await page.keyboard.type("5")
   await page.keyboard.press("Enter")
-  await expect(locked(page)).toContainText(NEEDS_CONSENT)
-  await expect(locked(page)).toContainText(
+  await expect(screen(page).locator("[data-locked]")).toContainText(
+    NEEDS_CONSENT,
+  )
+  await expect(screen(page).locator("[data-locked]")).toContainText(
     "كل اللي كتبته باقي هون على الورقة، بس آخر تعديل ما انحفظ.",
   )
   await expect(
@@ -519,7 +527,7 @@ test("when consent is withdrawn on an open sheet, it is not saved and not lost",
   await expect(screen(page).locator("[data-save-note]")).toHaveText(
     "كتابتك محفوظة",
   )
-  await expect(locked(page)).toHaveCount(0)
+  await expect(screen(page).locator("[data-locked]")).toHaveCount(0)
 })
 
 test("a page read before the lock is locked once its image is refused", async ({

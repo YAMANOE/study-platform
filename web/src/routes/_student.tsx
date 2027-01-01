@@ -55,6 +55,9 @@ const PLAN = [
   "/_student/arrange",
 ]
 
+/** The open book has the whole screen, unless there is none to open. */
+const READER = "/_student/book/$bookId/$page"
+
 /** Which of the four places a screen belongs to. Those of the account, to none. */
 function placeOf(route = ""): Place | undefined {
   if (route === "/_student/") return "/"
@@ -69,7 +72,8 @@ function StudentShell() {
   const queryClient = useQueryClient()
   const { data: me } = useQuery(meQuery)
   const locked = displaced.use()
-  const route = useMatches().at(-1)?.routeId
+  const last = useMatches().at(-1)
+  const route = last?.routeId
   const exam = useExamPlace()
   useInside()
 
@@ -87,7 +91,12 @@ function StudentShell() {
       />
     )
   return (
-    <AppFrame me={me} current={placeOf(route)} assistant={!exam?.start}>
+    <AppFrame
+      me={me}
+      current={placeOf(route)}
+      assistant={!exam?.start}
+      bare={route === READER && last?.status !== "error"}
+    >
       <Outlet />
     </AppFrame>
   )

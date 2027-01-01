@@ -1,4 +1,4 @@
-import { useLeaf } from "@/components/book/leaf-context"
+import { usePanel } from "@/components/book/leaf-context"
 import { PageRegion, PrintedRegion } from "@/components/book/page-image"
 import { Unsettled } from "@/components/book/printed"
 import { RichText } from "@/components/rich-text"
@@ -14,7 +14,7 @@ export function FigurePanel({
   spot: string
   figureId: string
 }) {
-  const { reading, onOpen } = useLeaf()
+  const { reading, onOpen } = usePanel()
   const figure = reading.get(figureId)
   if (!figure) return null
   const { element, page } = figure

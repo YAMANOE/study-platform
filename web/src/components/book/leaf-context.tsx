@@ -47,6 +47,14 @@ export type Shared = LeafProps & {
 export const LeafContext = createContext<Shared | null>(null)
 export const useLeaf = () => useContext(LeafContext) as Shared
 
+/** What opens for a question or a figure, on the page or in a box beside it. */
+export type PanelShared = Pick<
+  Shared,
+  "reading" | "asked" | "exam" | "ask" | "tried" | "onOpen"
+>
+export const PanelContext = createContext<PanelShared | null>(null)
+export const usePanel = () => useContext(PanelContext) as PanelShared
+
 /** The page's width in the units its slices are drawn in. */
 export const WIDTH = 1000
 

@@ -429,7 +429,9 @@ test("MathLab from the page is a clean sheet", async ({ page }) => {
 
   // On the page after, the same example is the same sheet.
   await page.goto("/book/TEST_SE1/2")
-  await mathLab(page, "مثال 2").click()
+  await page
+    .getByRole("button", { name: "حلّ لحالك على MathLab، مثال 2" })
+    .click()
   expect((await given(page)).activityId).toBe("TEST_SE1/p001/ex2")
   await leave(page)
   // The drawing of a question comes with it.

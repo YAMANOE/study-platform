@@ -52,17 +52,35 @@ export function BookElsewhere({ stop }: { stop: StudyStop }) {
 }
 
 /** The index is open to everyone, so a locked lesson can still be named. */
-function LockedLesson({ lock }: { lock: Lock }) {
-  const { bookId = "", page, first } = useParams({ strict: false })
+function useLockedTitle(bookId: string, page: number) {
   const { data: lessons = [] } = useQuery(lessonsQuery(bookId))
   const { data: parts = [] } = useQuery(otherPartsQuery(bookId))
-  const lesson = lessonAt(lessons, Number(page ?? first))
-  const part = lessonAt(parts, Number(page))
-  const title = lesson
+  const lesson = lessonAt(lessons, page)
+  const part = lessonAt(parts, page)
+  return lesson
     ? `درس «${lessonTitle(lesson)}» مقفل`
     : part
       ? `«${partTitle(part)}» مقفل`
       : "هذه الصفحة مقفلة"
+}
+
+/** In the place of one page of the open book, which keeps its own name. */
+export function LockedPage({
+  lock,
+  bookId,
+  page,
+}: {
+  lock: Lock
+  bookId: string
+  page: number
+}) {
+  const title = useLockedTitle(bookId, page)
+  return <Locked lock={lock} title={title} bookId={bookId} level={3} />
+}
+
+function LockedLesson({ lock }: { lock: Lock }) {
+  const { bookId = "", page, first } = useParams({ strict: false })
+  const title = useLockedTitle(bookId, Number(page ?? first))
   usePageTitle(title)
   return (
     <div className="flex flex-col gap-3 pt-4 lg:pt-0">

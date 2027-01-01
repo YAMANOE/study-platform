@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 
-import { useLeaf } from "@/components/book/leaf-context"
+import { usePanel } from "@/components/book/leaf-context"
 import { PrintedRegion } from "@/components/book/page-image"
 import { HelpClosed } from "@/components/exam/help-closed"
 import { LockNote } from "@/components/locked"
@@ -30,7 +30,7 @@ export function QuestionPanel({
   /** Says whose it is, where others stand beside the question. */
   named?: boolean
 }) {
-  const { reading, exam: running, asked, ask, tried } = useLeaf()
+  const { reading, exam: running, asked, ask, tried } = usePanel()
   const { id } = unit
   const queryClient = useQueryClient()
   const queryKey = ["hints", id]

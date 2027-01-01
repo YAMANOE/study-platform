@@ -293,7 +293,7 @@ test("what is printed stays as printed, with our marks on it", async ({
     "rgb(217, 250, 228)",
   )
   await page.goto("/book/TEST_SE1/3")
-  await expect(page.locator(".bk-leaf").first()).toHaveCSS(
+  await expect(page.locator(".rd-leaf").first()).toHaveCSS(
     "background-color",
     "rgb(255, 255, 255)",
   )

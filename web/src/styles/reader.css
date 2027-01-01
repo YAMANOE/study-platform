@@ -1,0 +1,1167 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * The open book (board J96, D267): one thin line of ours, and the book. What
+ * lies on a page keeps the light colours, for paper is always white (dark.css).
+ * While a sheet is turned only `transform` and `opacity` change, so nothing is
+ * laid out or drawn again. Its classes begin with `rd-`.
+ */
+@layer components {
+  .rd-root {
+    --rd-bar: calc(48px + env(safe-area-inset-top));
+    --rd-foot: 0px;
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .rd-small {
+    --rd-foot: calc(60px + env(safe-area-inset-bottom));
+  }
+
+  /* ---- the line at the top ---- */
+  .rd-top {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 16px;
+    align-items: center;
+    height: var(--rd-bar);
+    padding: env(safe-area-inset-top) 12px 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--face);
+    & .app-square {
+      color: var(--soft);
+    }
+  }
+  .rd-title {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    & > h1 {
+      min-width: 0;
+      padding-block: 4px;
+      overflow: hidden;
+      outline: 0;
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  .rd-middle,
+  .rd-tools {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .rd-tools {
+    gap: 4px;
+    justify-content: flex-end;
+  }
+  /* A quiet key with its picture: no colour of its own until it is needed. */
+  .rd-tool {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    height: 36px;
+    padding-inline: 12px;
+    border-radius: var(--key-r);
+    color: var(--link);
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--tint);
+    }
+    &:active {
+      background: var(--edge);
+    }
+    &:is([aria-pressed="true"], [aria-expanded="true"]) {
+      background: var(--tint);
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -4px 0;
+    }
+  }
+  .rd-field {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--soft);
+    white-space: nowrap;
+    & > label {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    /* 32 to the eye, in a clear edge that is pressed too. */
+    & input {
+      width: 60px;
+      height: 40px;
+      margin-inline: -4px;
+      border: 4px solid transparent;
+      border-radius: 12px;
+      outline-offset: -3px;
+      background: var(--sky) padding-box;
+      box-shadow: inset 0 0 0 1px var(--control);
+      color: var(--ink);
+      font-weight: 600;
+      text-align: center;
+      direction: ltr;
+      &:hover {
+        box-shadow: inset 0 0 0 1px var(--link);
+      }
+    }
+  }
+
+  /* ---- the book ---- */
+  .rd-stage {
+    position: relative;
+    display: flow-root;
+    padding-top: 6px;
+    padding-bottom: 16px;
+  }
+  .rd-spread {
+    --cut: 0px;
+    --tall: 0px;
+    --slot: 0px;
+    position: relative;
+    isolation: isolate;
+    margin-inline: auto;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    &[data-spread="two"] {
+      margin-inline: 44px auto;
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 3px;
+      box-shadow:
+        0 0 0 1px var(--edge),
+        0 12px 32px rgb(12 74 156 / 0.12);
+      pointer-events: none;
+    }
+    /* the spine */
+    &[data-spread="two"]::after {
+      content: "";
+      position: absolute;
+      z-index: 6;
+      inset-block: 0;
+      left: calc(50% - 16px);
+      width: 32px;
+      background: linear-gradient(
+        90deg,
+        rgb(12 74 156 / 0),
+        rgb(12 74 156 / 0.1) 50%,
+        rgb(12 74 156 / 0)
+      );
+      pointer-events: none;
+    }
+    &[data-turning]::after {
+      z-index: 2;
+    }
+    /* one page without another beside it: no spine, and no paper there */
+    &[data-alone]:not([data-turning])::after {
+      display: none;
+    }
+    &[data-alone="left"]:not([data-turning])::before {
+      right: 50%;
+    }
+    &[data-alone="right"]:not([data-turning])::before {
+      left: 50%;
+    }
+    &[data-held],
+    &[data-held] * {
+      cursor: grabbing;
+    }
+    &[data-edge] .rd-leaf {
+      cursor: grab;
+    }
+  }
+  :root[data-theme="dark"] .rd-spread::before {
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  @media (min-width: 1400px) {
+    .rd-spread[data-spread="two"] {
+      margin-inline: auto;
+    }
+  }
+  /* Larger, the left stays free for what opens. */
+  @media (min-width: 1240px) {
+    .rd-root.rd-larger .rd-spread {
+      margin-inline: 56px auto;
+    }
+  }
+
+  .rd-sheets {
+    position: relative;
+    display: grid;
+    min-height: var(--least);
+    direction: ltr;
+  }
+  /* The pages that wait lie under the open ones, drawn already, and no larger. */
+  .rd-sheet {
+    position: absolute;
+    z-index: 0;
+    top: 0;
+    left: var(--left);
+    height: 100%;
+    overflow: clip;
+    &[data-shown] {
+      position: relative;
+      z-index: 1;
+      grid-area: 1 / 1;
+      height: auto;
+      overflow: visible;
+    }
+  }
+  .rd-sheet[data-bare]:not([data-turn]) {
+    visibility: hidden;
+  }
+  .rd-in {
+    position: relative;
+    direction: rtl;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  .rd-blank-sheet {
+    display: none;
+  }
+  .rd-back {
+    height: var(--tall);
+    background: #fbfcfe;
+  }
+
+  /* ---- the sheet in the hand ---- */
+  .rd-spread[data-turning] {
+    & > .rd-sheets {
+      min-height: var(--tall);
+    }
+    & .rd-sheet {
+      pointer-events: none;
+    }
+    & .rd-sheet[data-turn] {
+      overflow: visible;
+    }
+    & .rd-sheet[data-turn="under"] {
+      z-index: 2;
+      left: var(--slot);
+    }
+    & .rd-sheet:is([data-turn="lift"], [data-turn="back"]) {
+      left: 0;
+      & > .rd-cut {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: var(--cut);
+        height: var(--cut);
+        overflow: hidden;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+    }
+    & .rd-sheet[data-turn="lift"] {
+      z-index: 4;
+    }
+    & .rd-sheet[data-turn="back"] {
+      z-index: 5;
+      display: block;
+      & > .rd-cut > .rd-in {
+        box-shadow: 0 2px 28px rgb(12 36 80 / 0.3);
+      }
+      & .rd-light {
+        display: block;
+      }
+    }
+    & .rd-shadow {
+      display: block;
+    }
+  }
+  .rd-light,
+  .rd-shadow {
+    position: absolute;
+    top: 0;
+    display: none;
+    overflow: hidden;
+    pointer-events: none;
+    & > i {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: var(--cut);
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+  }
+  .rd-light {
+    inset: 0;
+    & > i {
+      width: 42%;
+      background: linear-gradient(
+        90deg,
+        rgb(12 36 80 / 0.34),
+        rgb(12 36 80 / 0.1) 14%,
+        rgb(255 255 255 / 0.65) 30%,
+        rgb(255 255 255 / 0) 55%,
+        rgb(12 36 80 / 0.05) 85%,
+        rgb(12 36 80 / 0)
+      );
+    }
+  }
+  .rd-shadow {
+    z-index: 3;
+    left: var(--slot);
+    height: var(--tall);
+    & > i {
+      width: 120px;
+      background: linear-gradient(
+        90deg,
+        rgb(12 36 80 / 0.28),
+        rgb(12 36 80 / 0.09) 38%,
+        rgb(12 36 80 / 0)
+      );
+    }
+  }
+
+  /* ---- a page ---- */
+  .rd-leaf {
+    position: relative;
+    background: #ffffff;
+    color: var(--ink);
+    cursor: zoom-in;
+    container: leaf / inline-size;
+    &:is(.rd-near, .rd-root.rd-larger *) {
+      cursor: zoom-out;
+    }
+  }
+  .rd-picture {
+    display: block;
+    max-width: none;
+  }
+  .rd-source {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  .rd-slice {
+    position: absolute;
+    display: block;
+    pointer-events: none;
+  }
+  .rd-blank {
+    display: grid;
+    gap: 12px;
+    place-content: center;
+    justify-items: center;
+    height: 100%;
+    padding: 24px;
+    cursor: default;
+    text-align: center;
+  }
+  .rd-closed {
+    position: absolute;
+    z-index: 4;
+    inset: 12px 12px auto;
+    cursor: default;
+  }
+  /* marked on the print: blue laid under black */
+  .rd-zone {
+    position: absolute;
+    border-radius: 6px;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+    &:is([data-on], [data-pointed]) {
+      background: #dcebfd;
+    }
+  }
+  .rd-line {
+    --c: #a9cbf3;
+    position: absolute;
+    z-index: 1;
+    margin-left: -1px;
+    border-radius: 2px;
+    background: var(--c);
+    pointer-events: none;
+    &[data-on] {
+      --c: #146ee2;
+    }
+  }
+  /* it goes on over the edge of the page */
+  .rd-line-from:not(.rd-line-to) {
+    --way: 180deg;
+  }
+  .rd-line-to:not(.rd-line-from) {
+    --way: 0deg;
+  }
+  .rd-line:is(.rd-line-from, .rd-line-to):not(.rd-line-from.rd-line-to) {
+    background: linear-gradient(
+      var(--way),
+      transparent 0 3px,
+      var(--c) 3px 6px,
+      transparent 6px 9px,
+      var(--c) 9px 12px,
+      transparent 12px 15px,
+      var(--c) 15px
+    );
+  }
+  .rd-spine {
+    position: absolute;
+    z-index: 7;
+    left: 50%;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 2px;
+    background: #146ee2;
+    pointer-events: none;
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 2px;
+      border-radius: 2px;
+      background: inherit;
+    }
+    &::before {
+      top: 0;
+      left: 0;
+    }
+    &::after {
+      right: 0;
+      bottom: 0;
+    }
+    [data-turning] > & {
+      visibility: hidden;
+    }
+  }
+  .rd-figure {
+    position: absolute;
+    border-radius: 6px;
+    mix-blend-mode: multiply;
+    transition: background-color var(--fast);
+    &:hover,
+    &[aria-expanded="true"] {
+      background: rgb(20 110 226 / 0.1);
+    }
+  }
+  /* the steps of an example studied alone */
+  .rd-cover {
+    position: absolute;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    border-radius: 4px;
+    background: rgb(234 244 254 / 0.55);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    cursor: default;
+    transition: opacity 320ms var(--ease);
+    & > span {
+      visibility: hidden;
+      display: grid;
+      place-items: center;
+      height: 28px;
+      padding-inline: 10px;
+      border-radius: 8px;
+      background: #ffffff;
+      box-shadow: 0 0 0 1px #a9cbf3;
+      color: var(--link);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+    }
+    &[data-next] {
+      cursor: pointer;
+      & > span {
+        visibility: visible;
+      }
+      &:hover > span {
+        background: var(--tint);
+      }
+    }
+    &[data-off] {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  /* ---- the keys on a page: the chips of family 1, where the page has no print ---- */
+  .rd-key {
+    flex: none;
+    height: 24px;
+    padding-inline: 8px;
+    &::after {
+      display: none;
+    }
+    &[aria-expanded="true"] {
+      background: var(--key-main);
+      color: var(--key-main-text);
+      & > .app-icon {
+        color: inherit;
+      }
+    }
+  }
+  .rd-icon {
+    width: 26px;
+    padding: 0;
+  }
+  .rd-keys {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    transform: translateY(-50%);
+    cursor: default;
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    &[dir="ltr"] bdi {
+      direction: rtl;
+    }
+    &:is([data-starts], [data-ends]) .rd-key {
+      height: 26px;
+    }
+    & b {
+      font-weight: 600;
+    }
+  }
+  .rd-as-icons {
+    gap: 2px;
+  }
+  .rd-as-column {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rd-as-square {
+    display: grid;
+    grid-template-columns: repeat(2, 26px);
+    gap: 2px;
+    & > b {
+      grid-column: 1 / -1;
+    }
+  }
+  .rd-as-two,
+  .rd-as-three {
+    flex-direction: column;
+    gap: 2px;
+    align-items: flex-start;
+  }
+  .rd-as-three > .rd-group:last-child {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rd-group {
+    display: flex;
+    gap: 4px;
+  }
+  .rd-large {
+    & .rd-key {
+      height: 28px;
+      padding-inline: 10px;
+    }
+    & .rd-icon {
+      width: 28px;
+      padding: 0;
+    }
+    & .rd-as-short .rd-key {
+      padding-inline: 7px;
+    }
+    & .rd-as-square {
+      grid-template-columns: repeat(2, 28px);
+    }
+    & .rd-keys:is([data-starts], [data-ends]) .rd-key {
+      height: 28px;
+    }
+  }
+  .rd-link {
+    position: relative;
+    height: 24px;
+    padding-inline: 4px;
+    border-radius: 6px;
+    color: var(--link);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    white-space: nowrap;
+    &:hover {
+      background: var(--tint);
+    }
+  }
+  .rd-stay {
+    flex: none;
+    padding-inline: 8px;
+    border-radius: 6px;
+    background: #d9fae4;
+    color: #044421;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .rd-legend {
+    position: fixed;
+    z-index: 3;
+    top: 72px;
+    left: 0;
+    display: grid;
+    gap: 16px;
+    justify-items: center;
+    width: 88px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    & > span {
+      display: grid;
+      gap: 2px;
+      justify-items: center;
+    }
+    & .app-icon {
+      color: var(--link);
+    }
+  }
+  /* the two keys at the sides */
+  .rd-step {
+    position: fixed;
+    z-index: 3;
+    top: calc(50% + 24px);
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 72px;
+    margin-top: -36px;
+    border-radius: 8px;
+    color: var(--soft);
+    transition:
+      background-color var(--fast),
+      color var(--fast);
+    &[data-step="next"] {
+      left: 4px;
+    }
+    &[data-step="previous"] {
+      right: 4px;
+    }
+    &:hover {
+      background: var(--face);
+      color: var(--link);
+    }
+    &:active {
+      background: var(--tint);
+    }
+    &[aria-disabled="true"] {
+      visibility: hidden;
+    }
+  }
+
+  /* ---- what opens beside a question ---- */
+  .rd-box {
+    position: absolute;
+    z-index: 5;
+    width: 304px;
+    max-width: calc(100% - 24px);
+    overflow: auto;
+    border-radius: 14px;
+    background: var(--face);
+    box-shadow:
+      0 0 0 1px var(--edge),
+      0 12px 32px rgb(12 42 90 / 0.2);
+    animation: rd-rise 200ms var(--ease);
+    &:not([data-placed]) {
+      opacity: 0;
+    }
+  }
+  .rd-box-in {
+    display: grid;
+    gap: 8px;
+    padding: 8px 16px 16px;
+    & > * {
+      min-width: 0;
+    }
+  }
+  .rd-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    & > h2 {
+      min-width: 0;
+      outline: 0;
+      font-weight: 600;
+    }
+    & > .app-square {
+      margin-inline-end: -10px;
+      color: var(--soft);
+    }
+  }
+  /* It takes the focus to be read out, and is no key. */
+  .rd-root .rd-box-head > h2:focus-visible {
+    outline: none;
+  }
+  .rd-box {
+    & .bk-panel {
+      background: none;
+    }
+    & .bk-slip {
+      gap: 12px;
+      padding: 0;
+    }
+    & .bk-solution {
+      background: var(--sky);
+      /* Until it is asked for, a little of it says that it is there. */
+      &:has(> [inert]) {
+        max-height: 96px;
+        overflow: hidden;
+      }
+    }
+  }
+
+  /* ---- the pages of the book ---- */
+  .rd-drawer {
+    position: fixed;
+    z-index: 7;
+    inset-block: var(--rd-bar) 0;
+    inset-inline-start: 0;
+    width: 432px;
+    max-width: 100%;
+    padding: 12px 16px 24px;
+    overflow-y: auto;
+    border-inline-end: 1px solid var(--line);
+    background: var(--face);
+    box-shadow: 0 12px 32px rgb(12 42 90 / 0.2);
+    animation: rd-in 240ms var(--ease);
+  }
+  .rd-drawer-head {
+    position: sticky;
+    top: -12px;
+    z-index: 1;
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    margin: -12px -16px 8px;
+    padding: 12px 16px 8px;
+    background: var(--face);
+  }
+  .rd-pick {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    height: var(--key-h);
+    padding-inline: 8px;
+    border-radius: 8px;
+    font-weight: 600;
+    & > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & > .app-icon {
+      color: var(--soft);
+      transition: transform 200ms;
+    }
+    &[aria-expanded="true"] > .app-icon {
+      transform: rotate(180deg);
+    }
+    &:hover {
+      background: var(--tint);
+    }
+  }
+  .rd-thumbs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px 0;
+  }
+  .rd-thumb {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding-inline: 4px;
+    border-radius: 4px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    text-align: center;
+    &[data-side="right"] {
+      padding-inline-end: 0;
+    }
+    &[data-side="left"] {
+      padding-inline-start: 0;
+    }
+    & > span {
+      display: block;
+      aspect-ratio: 3 / 4;
+      margin-bottom: 4px;
+      overflow: hidden;
+      outline: 1px solid var(--edge);
+      outline-offset: -1px;
+      background: #ffffff;
+    }
+    & img {
+      position: relative;
+      z-index: -1;
+      width: 100%;
+      height: 100%;
+    }
+    & > em {
+      position: absolute;
+      inset: 6px 0 auto;
+      width: max-content;
+      margin-inline: auto;
+      padding-inline: 6px;
+      border-radius: 6px;
+      background: #146ee2;
+      color: #ffffff;
+      font-style: normal;
+      font-weight: 500;
+    }
+    &:hover:not([aria-disabled]) > span {
+      outline: 2px solid var(--link);
+    }
+    &[aria-current] {
+      color: var(--link);
+      font-weight: 600;
+      & > span {
+        outline: 2px solid #146ee2;
+      }
+    }
+    &[aria-disabled] {
+      cursor: default;
+      & > span {
+        background: var(--sky);
+      }
+    }
+  }
+  .rd-thumb > span {
+    isolation: isolate;
+  }
+  .rd-lessons {
+    display: grid;
+    gap: 2px;
+    & p {
+      padding: 12px 8px 4px;
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+    & button {
+      display: flex;
+      gap: 12px;
+      justify-content: space-between;
+      width: 100%;
+      min-height: var(--key-h);
+      padding: 8px;
+      border-radius: 8px;
+      text-align: start;
+      &:hover,
+      &[aria-current] {
+        background: var(--tint);
+      }
+      & > span:last-child {
+        color: var(--soft);
+      }
+    }
+  }
+  .rd-drawer-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    align-items: center;
+    margin-top: 16px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    & > p {
+      width: 100%;
+    }
+    & > .app-quiet {
+      margin-inline: -8px;
+    }
+  }
+
+  /* ---- a word at the foot ---- */
+  .rd-pill {
+    position: fixed;
+    z-index: 8;
+    bottom: 24px;
+    left: 50%;
+    width: max-content;
+    max-width: calc(100% - 184px);
+    padding: 8px 16px;
+    transform: translateX(-50%);
+    border-radius: 10px;
+    background: #1f1e24;
+    color: #ffffff;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .rd-undo {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    & > button {
+      min-width: 44px;
+      height: 36px;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+  .rd-pull {
+    bottom: 20px;
+    left: 96px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    height: 36px;
+    padding: 0 12px;
+    transform: none;
+    max-width: none;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* ---- a phone: one page, and the line at the foot for the thumb ---- */
+  .rd-small {
+    & .rd-top {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 4px;
+      padding-inline: 4px;
+    }
+    & .rd-title {
+      gap: 0;
+    }
+    & .rd-tools {
+      gap: 0;
+    }
+    & .rd-stage {
+      flex: 1;
+      padding: 0 0 calc(var(--rd-foot) + 72px);
+    }
+    & .rd-spread::before {
+      box-shadow: 0 1px 0 var(--line);
+    }
+    & .rd-legend {
+      position: static;
+      display: flex;
+      gap: 24px;
+      justify-content: center;
+      width: auto;
+      padding: 6px 16px;
+      background: var(--face);
+      & > span {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+    }
+    & .rd-box {
+      right: 12px;
+      left: 12px;
+      width: auto;
+      max-width: none;
+    }
+    & .rd-pill:not(.rd-pull) {
+      bottom: calc(var(--rd-foot) + 12px);
+      max-width: calc(100% - 24px);
+    }
+    & .rd-pull {
+      right: 12px;
+      bottom: calc(var(--rd-foot) + 12px);
+      left: auto;
+      &:is(:root:has(.rd-float > *) *) {
+        bottom: calc(var(--rd-foot) + 64px);
+      }
+    }
+    & .rd-drawer {
+      z-index: 5;
+      inset: auto 0 var(--rd-foot);
+      width: 100%;
+      max-height: min(560px, calc(100dvh - 140px));
+      border: 0;
+      border-top: 1px solid var(--line);
+      border-radius: 16px 16px 0 0;
+      animation-name: rd-up;
+    }
+    & .rd-thumbs {
+      gap: 12px 0;
+    }
+  }
+  .rd-small.rd-larger .rd-scroll {
+    overflow-x: auto;
+    direction: ltr;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    & > .rd-spread {
+      margin: 0;
+      touch-action: auto;
+    }
+  }
+  .rd-foot {
+    position: fixed;
+    z-index: 6;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: 44px 44px minmax(0, 1fr) 44px 44px;
+    align-items: center;
+    height: var(--rd-foot);
+    padding: 0 8px env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    background: var(--face);
+    & > .app-square {
+      color: var(--soft);
+    }
+    & .rd-field {
+      justify-content: center;
+    }
+    & input {
+      height: 44px;
+      font-size: 16px;
+    }
+    & > .app-tell {
+      bottom: calc(var(--rd-foot) + 12px);
+    }
+  }
+  .rd-foot .app-square[aria-disabled="true"],
+  .rd-top .app-square[aria-disabled="true"] {
+    opacity: 0.4;
+  }
+  .rd-float {
+    position: fixed;
+    z-index: 4;
+    right: 12px;
+    bottom: calc(var(--rd-foot) + 12px);
+    display: flex;
+    gap: 8px;
+    & > .rd-tool {
+      height: 44px;
+      background: var(--face);
+      box-shadow:
+        0 0 0 1px var(--edge),
+        0 4px 12px rgb(12 42 90 / 0.12);
+    }
+  }
+  /* an opening of the page, and its lines: every key is 44 for the thumb */
+  .rd-opening {
+    position: absolute;
+    z-index: 2;
+  }
+  .rd-row {
+    position: absolute;
+    inset-inline: 0;
+    cursor: default;
+  }
+  .rd-across,
+  .rd-cell {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+  }
+  .rd-across {
+    gap: 6px;
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    & > b {
+      font-weight: 600;
+    }
+    .rd-near & {
+      gap: 8px;
+    }
+  }
+  .rd-across-ltr {
+    direction: ltr;
+    & bdi {
+      direction: rtl;
+    }
+  }
+  .rd-across-end {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-evenly;
+    gap: 0;
+    & > .rd-group {
+      gap: 8px;
+    }
+  }
+  .rd-cell {
+    gap: 2px;
+    direction: ltr;
+    & bdi {
+      direction: rtl;
+    }
+  }
+  .rd-phone {
+    & .rd-key {
+      min-width: 44px;
+      height: 32px;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -6px 0;
+        display: block;
+        height: auto;
+        margin: 0;
+      }
+    }
+    & .rd-cell .rd-key {
+      width: 44px;
+      padding: 0;
+    }
+    & .rd-link {
+      height: 44px;
+    }
+    & .rd-cover > span {
+      height: 32px;
+    }
+  }
+  @media (max-width: 380px) {
+    .rd-across {
+      gap: 4px;
+      & .rd-key {
+        padding-inline: 7px;
+      }
+    }
+  }
+
+  @keyframes rd-rise {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes rd-in {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes rd-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rd-root *,
+    .rd-root *::before,
+    .rd-root *::after {
+      animation: none;
+      transition: none;
+    }
+  }
+}

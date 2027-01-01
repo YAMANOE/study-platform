@@ -883,76 +883,7 @@
     }
   }
 
-  /* the pages of the lesson */
-  .bk-pages {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 4px;
-    margin-top: 4px;
-    max-height: 332px;
-    overflow-y: auto;
-    padding: 4px;
-    margin-inline: -4px;
-  }
-  .bk-page {
-    display: block;
-    border-radius: 8px;
-    font-size: 14px;
-    line-height: 20px;
-    text-align: center;
-    & > span {
-      display: block;
-      aspect-ratio: 3 / 4;
-      overflow: hidden;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--face);
-      transition: border-color var(--fast);
-    }
-    & img {
-      width: 100%;
-      height: 100%;
-    }
-    &:hover > span {
-      border-color: var(--blue);
-    }
-    &:active > span {
-      border-color: var(--deep);
-    }
-    &[aria-current="page"] {
-      color: var(--link);
-      font-weight: 700;
-      & > span {
-        outline: 2px solid var(--blue);
-      }
-    }
-    &:not(a) {
-      color: var(--soft);
-    }
-  }
-  .bk-turned {
-    animation: bk-turn 240ms var(--ease);
-  }
-
-  /* a phone: the page comes first, under one thin line of ours, as wide as the screen */
-  .bk-bar {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: calc(56px + env(safe-area-inset-top));
-    margin: -16px -16px 0;
-    padding: env(safe-area-inset-top) 16px 0;
-    background: var(--face);
-    & > p {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-      white-space: nowrap;
-    }
-  }
+  /* a phone */
   .bk-legend {
     display: flex;
     align-items: center;
@@ -1356,12 +1287,6 @@
 @keyframes app-turn {
   to {
     transform: rotate(1turn);
-  }
-}
-@keyframes bk-turn {
-  from {
-    opacity: 0;
-    transform: translateX(var(--from, 16px));
   }
 }
 @keyframes bk-grow {

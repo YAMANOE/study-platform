@@ -4,14 +4,14 @@
 import { randomUUID } from "node:crypto"
 import { type Browser, expect, type Page, test } from "@playwright/test"
 
-import { drawn } from "./leaf"
+import { drawn, leaf, small } from "./leaf"
 import { makeAccount, subscribe } from "./student"
 
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
 
 const BOOK = "**/library/books/TEST_SE1/pages"
 const WIDTHS = [828, 1241]
-const image = (page: Page) => page.locator("[data-page-image]")
+const image = (page: Page) => page.locator("[data-leaf] [data-page-image]")
 
 async function signUp(page: Page) {
   await makeAccount(page, `i_${randomUUID().replaceAll("-", "").slice(0, 12)}`)
@@ -41,43 +41,6 @@ async function withWidths(page: Page) {
 /** The page's picture has come, at the width it is asked for now. */
 const shown = (page: Page) => drawn(page)
 
-/** The buttons and the page's height, as parts of the screen. */
-const places = (page: Page) =>
-  page.evaluate(() =>
-    ["[data-leaf]", ".bk-row", "[data-open]"].flatMap((query) =>
-      [...document.querySelectorAll(query)].map((one) => {
-        const { x, y, width, height } = one.getBoundingClientRect()
-        return [x, y, width, height].map(Math.round)
-      }),
-    ),
-  )
-
-for (const [width, scale, first, larger] of [
-  [390, 2, "828", "1241"],
-  [390, 3, "1241", "1241"],
-  [1280, 1, "828", undefined],
-] as const)
-  test(`${width} px at ${scale} pixels each asks for one image of the right width`, async ({
-    browser,
-  }) => {
-    const page = await open(browser, width, scale)
-    const asked = await withWidths(page)
-    await page.goto("/book/TEST_SE1/1")
-    await shown(page)
-    expect(asked).toEqual([first])
-
-    if (larger) {
-      await page.getByRole("button", { name: "مكبّرة" }).click()
-      await expect.poll(() => new Set(asked)).toEqual(new Set([first, larger]))
-      await shown(page)
-      // Back again: what is there already is enough.
-      await page.getByRole("button", { name: "كاملة" }).click()
-      await shown(page)
-      expect(asked).toEqual([...new Set([first, larger])])
-    }
-    await page.context().close()
-  })
-
 async function open(browser: Browser, width: number, scale: number) {
   const context = await browser.newContext({
     viewport: { width, height: 844 },
@@ -89,42 +52,45 @@ async function open(browser: Browser, width: number, scale: number) {
   return page
 }
 
-test("nothing moves when the image arrives, and the old one stays until the larger is here", async ({
+const held = async (page: Page, width: number) => {
+  let release = () => {}
+  const gate = new Promise<void>((done) => {
+    release = done
+  })
+  await page.route(`${BOOK}/*/image?width=${width}`, async (route) => {
+    await gate
+    await route.fallback()
+  })
+  return release
+}
+
+// How many pictures a page asks for, and how wide, is in reader.spec.ts.
+test("the page comes with its keys at once, and the softer print stays until the larger is here", async ({
   browser,
 }) => {
   const page = await open(browser, 390, 2)
   await withWidths(page)
-  let release = () => {}
-  const held = async (width: number) => {
-    const gate = new Promise<void>((done) => {
-      release = done
-    })
-    await page.route(`${BOOK}/*/image?width=${width}`, async (route) => {
-      await gate
-      await route.fallback()
-    })
-  }
-  await held(828)
+  const soft = await held(page, 828)
   await page.goto("/book/TEST_SE1/1")
-  await expect(page.locator("[data-open]").first()).toBeAttached()
-  await page.evaluate(() => document.fonts.ready)
-  const before = await places(page)
-  release()
+  await expect(leaf(page)).toBeVisible()
+  await page.waitForTimeout(300)
+  // Nothing is pressed on a page that is not there yet.
+  await expect(page.locator("[data-leaf] .rd-key")).toHaveCount(0)
+  soft()
   await shown(page)
-  expect(await places(page)).toEqual(before)
-  expect(before.length).toBeGreaterThan(3)
+  await expect(page.locator("[data-leaf] .rd-key").first()).toBeVisible()
 
-  await held(1241)
+  const before = await image(page).getAttribute("src")
+  const sharp = await held(page, 1241)
   const larger = page.waitForRequest("**/image?width=1241")
-  await page.getByRole("button", { name: "مكبّرة" }).click()
+  await page.locator("[data-zoom]").click()
   await larger
   // On the screen in the meantime: the print there was, only softer.
-  await expect(image(page)).toHaveAttribute("href", /width=828$/)
-  const waiting = await places(page)
-  release()
-  await expect(image(page)).toHaveAttribute("href", /width=1241$/)
+  await expect(image(page)).toHaveAttribute("src", before ?? "")
+  await expect(page.locator("[data-leaf] .rd-key").first()).toBeVisible()
+  sharp()
+  await expect(image(page)).not.toHaveAttribute("src", before ?? "")
   await shown(page)
-  expect(await places(page)).toEqual(waiting)
   await page.context().close()
 })
 
@@ -137,7 +103,7 @@ const placesSaved = (page: Page) => {
   return saved
 }
 const turn = async (page: Page, to: number) => {
-  await page.getByRole("link", { name: "الصفحة التالية" }).first().click()
+  await page.getByRole("button", { name: "الصفحة التالية" }).click()
   await expect(page).toHaveURL(`/book/TEST_SE1/${to}`)
 }
 
@@ -150,16 +116,17 @@ test("a page turned past is not saved as the place, and one stayed on is", async
   await page.goto("/book/TEST_SE1/1")
   await shown(page)
   await turn(page, 2)
-  await turn(page, 3)
+  const last = small(page) ? 3 : 4
+  await turn(page, last)
   expect(saved).toEqual([])
-  await page.clock.runFor(1600)
-  await expect.poll(() => saved).toEqual([3])
+  await page.clock.runFor(3000)
+  await expect.poll(() => saved).toEqual([last])
 
   // Leaving the book at once says where: the next screen shows it.
-  await page.getByRole("link", { name: "الصفحة السابقة" }).first().click()
-  await expect(page).toHaveURL("/book/TEST_SE1/2")
-  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
-  await expect.poll(() => saved).toEqual([3, 2])
+  await page.getByRole("button", { name: "الصفحة السابقة" }).click()
+  await expect(page).toHaveURL(`/book/TEST_SE1/${last - 1}`)
+  await page.getByRole("link", { name: "رجوع إلى فهرس كتاب الطالب" }).click()
+  await expect.poll(() => saved).toEqual([last, last - 1])
 })
 
 test("closing the tab, or turning to another app, saves the page on the screen", async ({
@@ -189,17 +156,18 @@ test("a page refused for turning too fast opens by itself when the server says",
 }) => {
   await signUp(page)
   await page.clock.install()
-  await page.goto("/book/TEST_SE1/1")
-  await shown(page)
   let asked = 0
-  // The page after was read along with this one, so the one after that.
+  // It can be asked for ahead, as soon as the pages before it have come.
   await page.route(`${BOOK}/3`, (route) => {
     asked += 1
     return asked === 1 ? route.fulfill(tooMany(20)) : route.fallback()
   })
+  await page.goto("/book/TEST_SE1/1")
+  await shown(page)
   await turn(page, 2)
   await expect.poll(() => asked).toBe(1)
-  await page.getByRole("link", { name: "الصفحة التالية" }).first().click()
+  // On a computer it is the page beside this one, and on a phone the next.
+  if (small(page)) await turn(page, 3)
   await page.clock.runFor(1100)
   await expect(page.getByText("جارٍ التحميل…")).toBeVisible()
   await expect(page.locator("[data-too-fast]")).toHaveCount(0)
@@ -211,7 +179,7 @@ test("a page refused for turning too fast opens by itself when the server says",
   expect(asked).toBe(1)
 
   await page.clock.runFor(17_000)
-  await expect(page).toHaveURL("/book/TEST_SE1/3")
+  await expect(page).toHaveURL(`/book/TEST_SE1/${small(page) ? 3 : 2}`)
   await shown(page)
   await expect(page.locator("[data-too-fast]")).toHaveCount(0)
   await expect(page.getByText(/لم تُفتح الصفحة|لم تصل/)).toHaveCount(0)

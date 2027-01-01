@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect, type Page, test } from "@playwright/test"
 import { expectPlayer } from "./explain"
 
-import { drawn, layer } from "./leaf"
+import { drawn, layer, small } from "./leaf"
 import { makeAccount, subscribe } from "./student"
 
 // What whole books bring that one lesson does not: maps, tables, options that
@@ -39,12 +39,12 @@ async function picture(page: Page, name: string) {
 test("a crowded map: its parts by name, no two alike, each shown on it", async ({
   page,
 }) => {
-  await openAs(page, "/book/TEST_H11/3?view=larger")
+  await openAs(page, "/book/TEST_H11/3")
   const button = page.getByRole("button", {
     name: "أجزاء الرسمة، خريطة تجريبية",
   })
   // The one figure whose parts have names. The plain drawings answer no press.
-  await expect(page.locator("[data-spot]")).toHaveCount(1)
+  await expect(page.locator("[data-shown] [data-spot]")).toHaveCount(1)
   expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   await button.click()
   await expect(button).toHaveAttribute("aria-expanded", "true")
@@ -71,8 +71,11 @@ test("a crowded map: its parts by name, no two alike, each shown on it", async (
   expect(await sideways(page)).toBeLessThanOrEqual(0)
 
   await page.goto("/book/TEST_H11/3?open=f1")
-  await button.click()
+  await drawn(page)
+  await expect(panel(page)).toBeVisible()
+  await page.keyboard.press("Escape")
   await expect(panel(page)).toHaveCount(0)
+  await expect(button).toBeFocused()
 })
 
 test("a question without a video shows its table as a table, a wide one in its own box", async ({
@@ -131,16 +134,35 @@ test("the board shows the table and the figure a step points at", async ({
   await picture(page, "board")
 })
 
-test("a test in two columns: each one opens on its own, beside its questions", async ({
+test("a test in two columns: the keys stand with their own questions", async ({
   page,
 }) => {
   await openAs(page, "/book/TEST_H11/4")
   await expect(title(page)).toHaveText("اختبار الوحدة")
-  await expect(page.locator("[data-split]")).toHaveCount(1)
-  const { ids, onPrint, overlapping } = await layer(page, "TEST_H11", 4)
-  // The right column is read first, from its top.
-  expect(ids.slice(0, 3)).toEqual(["pr1.q1", "pr1.q2", "pr1.q3"])
-  expect({ onPrint, overlapping }).toEqual({ onPrint: [], overlapping: 0 })
+  const { pairs, onPrint, overlapping } = await layer(page, 4)
+  if (!small(page))
+    // The right column is read first, from its top.
+    expect(pairs.slice(0, 3)).toEqual(["pr1.q1", "pr1.q2", "pr1.q3"])
+  expect({ onPrint, overlapping }).toEqual({ onPrint: [], overlapping: [] })
+  const sides = await page
+    .locator("[data-shown] [data-page='4'] [data-pair]")
+    .evaluateAll((all) =>
+      all.map((one) => {
+        const key = one.firstElementChild?.getBoundingClientRect()
+        const page = one.closest("[data-page]")?.getBoundingClientRect()
+        if (!key || !page) return ""
+        const right = (key.x - page.x) / page.width > 0.5
+        return `${(one as HTMLElement).dataset.pair?.split(".").at(-1)} ${right ? "right" : "left"}`
+      }),
+    )
+  expect(sides.filter((one) => /q[1-6] /.test(one)).sort()).toEqual([
+    "q1 right",
+    "q2 right",
+    "q3 right",
+    "q4 left",
+    "q5 left",
+    "q6 left",
+  ])
   // Maths in the heading a question stands under is said plainly.
   await expect(
     page.getByRole("button", { name: "MathLab، الصورة: x^2+1=0، السؤال 7" }),
@@ -153,29 +175,36 @@ test("pages in no lesson have a name, and an appendix is only to be read", async
 }) => {
   await openAs(page, "/book/TEST_H11/5")
   await expect(title(page)).toHaveText("ملحقات")
-  await expect(page.locator("[data-page-image]")).toBeAttached()
-  await expect(page.locator("[data-spot], [data-open]")).toHaveCount(0)
+  await drawn(page)
   await expect(
-    page.getByRole("navigation", { name: "صفحات هذا الجزء" }),
-  ).toBeVisible()
+    page.locator("[data-leaf] [data-spot], [data-leaf] [data-open]"),
+  ).toHaveCount(0)
   await page.goto("/book/TEST_H11/2")
   await expect(title(page)).toHaveText("الوحدة 1 · وحدة الخرائط")
 })
 
-test("the side of a box goes on through the openings", async ({ page }) => {
+test("a phone: the side of a box goes on through the openings", async ({
+  page,
+}) => {
+  test.skip(!small(page), "a computer shows the page as it is")
   await openAs(page, "/book/TEST_H11/2")
   await drawn(page)
   // What is stretched is one blank row of the page, across all of it.
-  const papers = await page.locator(".bk-paper").evaluateAll((all) =>
-    (all as SVGSVGElement[]).map(({ viewBox: { baseVal } }) => ({
-      from: baseVal.x,
-      width: baseVal.width,
-      row: baseVal.y / 1400,
-    })),
-  )
+  const papers = await page
+    .locator("[data-leaf] svg.rd-slice")
+    .evaluateAll((all) =>
+      (all as SVGSVGElement[])
+        .map(({ viewBox: { baseVal } }) => baseVal)
+        .filter(({ height }) => height < 1)
+        .map(({ x, y, width }) => ({
+          from: x,
+          width: width / innerWidth,
+          row: y / (innerWidth * 1.4),
+        })),
+    )
   expect(papers).toHaveLength(2)
   for (const { from, width, row } of papers) {
-    expect([from, width]).toEqual([0, 1000])
+    expect([from, width]).toEqual([0, 1])
     // Beside the box and over neither of the two lines.
     expect(row).toBeGreaterThan(0.4)
     expect(row > 0.56 && row < 0.58).toBe(false)
