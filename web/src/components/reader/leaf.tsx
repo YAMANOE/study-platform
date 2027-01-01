@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { Fragment, memo, useEffect, useId, useRef, useState } from "react"
 
-import { BookError } from "@/components/book/book-error"
+import { LockedPage } from "@/components/book/book-error"
 import type { Asked } from "@/components/book/leaf-context"
-import { usePageImage } from "@/components/book/page-image"
+import { imageAt, usePageImage } from "@/components/book/page-image"
 import { TooFast } from "@/components/book/too-fast"
 import { PageMark } from "@/components/book/watermark"
 import { HelpClosed } from "@/components/exam/help-closed"
@@ -29,7 +29,12 @@ import {
   phonePage,
 } from "@/lib/phone-page"
 import { lockOf } from "@/lib/plan"
-import type { Example, ReaderPage, Unit } from "@/lib/reader-page"
+import {
+  type Example,
+  isWithin,
+  type ReaderPage,
+  type Unit,
+} from "@/lib/reader-page"
 import { cn } from "@/lib/utils"
 import { apiErrorMessage } from "@/lib/validation"
 
@@ -61,7 +66,10 @@ export type LeafProps = {
   /** What is open, or was pointed at: marked on the print. */
   marked: string
   asked?: { id: string; what: Asked }
+  /** Where he stopped last time. */
   stay?: string
+  /** Said there until he presses something. */
+  staying: boolean
   covers: Covers
   /** The example whose line runs in the spine, over both pages. */
   joined?: string
@@ -88,7 +96,11 @@ export const Leaf = memo(function Leaf(props: LeafProps) {
     open ? data : undefined,
     model,
     image,
-    form === "phone" ? "phone" : form === "large" && width >= 850 ? "large" : "open",
+    form === "phone"
+      ? "phone"
+      : form === "large" && width >= 850
+        ? "large"
+        : "open",
     props.stay,
     shown,
   )
@@ -126,14 +138,18 @@ export const Leaf = memo(function Leaf(props: LeafProps) {
       }
       data-settled={settled || undefined}
       className={cn("rd-leaf app-paper", `rd-${form}`, props.near && "rd-near")}
+      onPointerOver={pointAt}
+      onPointerLeave={pointAt}
+      onFocus={pointAt}
+      onBlur={pointAt}
       style={{ width, height: opened ? opened.height : tall }}
     >
       {!prepared ? (
         <p className="rd-blank">صفحة {number} غير مجهّزة بعد.</p>
       ) : !open ? (
         <div className="rd-blank">
-          {lock || stopOf(error) ? (
-            shown && <BookError error={error} />
+          {lock ? (
+            <LockedPage lock={lock} bookId={bookId} page={sheet} />
           ) : error ? (
             <div role="alert" className="grid justify-items-center gap-2">
               <p>{apiErrorMessage(error)}</p>
@@ -199,6 +215,19 @@ export const Leaf = memo(function Leaf(props: LeafProps) {
   )
 })
 
+/** The keys under the mouse, or the focus, show which question is theirs. */
+function pointAt({ type, target, currentTarget }: React.SyntheticEvent) {
+  const own =
+    type === "pointerleave" || type === "blur"
+      ? undefined
+      : (target as Element).closest<HTMLElement>("[data-question]")
+  for (const zone of currentTarget.querySelectorAll<HTMLElement>("[data-zone]"))
+    zone.toggleAttribute(
+      "data-pointed",
+      zone.dataset.zone === own?.dataset.question,
+    )
+}
+
 const percent = (share: number) => `${+(100 * share).toFixed(3)}%`
 const near = (left: number, top: number, width: number, height: number) => ({
   left,
@@ -206,6 +235,46 @@ const near = (left: number, top: number, width: number, height: number) => ({
   width,
   height,
 })
+
+/**
+ * On a phone many pieces show one picture, and a browser may ask the server
+ * again for some of them. So it is fetched here once, and all take it from there.
+ */
+function useOnce(
+  address: string,
+  pieces: boolean,
+  /** Asked again each time this changes. */
+  attempt: number,
+  onFailed: () => void,
+) {
+  const [kept, setKept] = useState<{ url: string }>()
+  const failed = useRef(onFailed)
+  failed.current = onFailed
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another attempt is another request.
+  useEffect(() => {
+    if (!pieces) return
+    let left = false
+    fetch(address, { credentials: "include" })
+      .then(async (answer) => {
+        if (!answer.ok) throw new Error(String(answer.status))
+        const url = URL.createObjectURL(await answer.blob())
+        if (left) URL.revokeObjectURL(url)
+        else setKept({ url })
+      })
+      .catch(() => !left && failed.current())
+    return () => {
+      left = true
+    }
+  }, [address, pieces, attempt])
+  useEffect(
+    () => () => {
+      if (kept) URL.revokeObjectURL(kept.url)
+    },
+    [kept],
+  )
+  // The softer print stays until the sharper one is here.
+  return pieces ? kept?.url : address
+}
 
 /** The picture once. A phone shows it in pieces, each a view of the one. */
 function Picture({
@@ -228,7 +297,10 @@ function Picture({
   onFailed: () => void
 }) {
   const id = useId()
-  const src = usePageImage(page, width)
+  const [widest, setWidest] = useState(width)
+  if (width > widest) setWidest(width)
+  const whole = usePageImage(page, phone ? 0 : width)
+  const address = phone ? imageAt(page, Math.max(width, widest)) : whole
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
   const [refused, setRefused] = useState(false)
@@ -240,7 +312,7 @@ function Picture({
 
   const imageFailed = async () => {
     const { current } = kept
-    const wait = await imageWait(src)
+    const wait = await imageWait(address)
     if (wait === undefined || (wait === 0 && current.again)) {
       setFailed(true)
       // The page may have been closed to the student since it was read.
@@ -256,6 +328,7 @@ function Picture({
     }, wait * 1000)
   }
 
+  const src = useOnce(address, phone, attempt, () => imageFailed())
   if (failed)
     return (
       <div role="alert" className="rd-blank">
@@ -336,18 +409,20 @@ function Picture({
               <use href={`#${id}`} />
             </svg>
           ))}
-          {opened.openings.map(({ side, row, left, top, width: own, height: h }) => (
-            <svg
-              key={`${side.left} ${top}`}
-              aria-hidden="true"
-              className="rd-slice"
-              viewBox={`${side.left * width} ${row * height} ${(side.right - side.left) * width} 0.4`}
-              preserveAspectRatio="none"
-              style={near(left, top, own, h + 0.5)}
-            >
-              <use href={`#${id}`} />
-            </svg>
-          ))}
+          {opened.openings.map(
+            ({ side, row, left, top, width: own, height: h }) => (
+              <svg
+                key={`${side.left} ${top}`}
+                aria-hidden="true"
+                className="rd-slice"
+                viewBox={`${side.left * width} ${row * height} ${(side.right - side.left) * width} 0.4`}
+                preserveAspectRatio="none"
+                style={near(left, top, own, h + 0.5)}
+              >
+                <use href={`#${id}`} />
+              </svg>
+            ),
+          )}
         </>
       )}
     </>
@@ -537,7 +612,10 @@ function WideKeys({
         {children}
       </div>
     )
-  const named = (text: string) => ({ role: "group", "aria-label": spoken(text) })
+  const named = (text: string) => ({
+    role: "group",
+    "aria-label": spoken(text),
+  })
   const ofExample = (example: Example) => {
     const { id, label, root, units } = example
     return (
@@ -559,18 +637,15 @@ function WideKeys({
           />,
           { "data-starts": id, ...named(`بداية ${label}`) },
         )}
-        {units.map((unit) => {
-          const spot = places.units[unit.id]
-          return (
-            <Fragment key={unit.id}>
-              {group(
-                spot,
-                <Doors unit={unit} look="icons" actions={actions} />,
-                named(unit.name),
-              )}
-            </Fragment>
-          )
-        })}
+        {units.map((unit) => (
+          <Fragment key={unit.id}>
+            {group(
+              places.units[unit.id]?.[0],
+              <Doors unit={unit} look="icons" actions={actions} />,
+              named(unit.name),
+            )}
+          </Fragment>
+        ))}
         {group(places.goesOn[id], <GoesOn {...{ example, actions }} />)}
         {places.end[id]?.map((spot, part, { length }) => (
           <Fragment key={`${spot.x} ${spot.y}`}>
@@ -599,20 +674,27 @@ function WideKeys({
           const example = model.examples.find(({ id }) => id === unit.example)
           return example && ofExample(example)
         }
-        const spot = places.units[unit.id]
-        return (
-          <Fragment key={unit.id}>
+        return places.units[unit.id]?.map((spot, part, { length }) => (
+          <Fragment key={`${unit.id} ${part}`}>
             {group(
               spot,
               <>
-                {spot?.named && <b>{unit.number}</b>}
-                <Doors unit={unit} look={lookOf(spot?.form ?? "icons")} actions={actions} />
-                <Help
-                  unit={unit}
-                  look={lookOf(spot?.form ?? "icons")}
-                  actions={actions}
-                  asked={askedOf(props, unit)}
-                />
+                {spot.named && <b>{unit.number}</b>}
+                {part === 0 && (
+                  <Doors
+                    unit={unit}
+                    look={lookOf(spot.form)}
+                    actions={actions}
+                  />
+                )}
+                {part === length - 1 && (
+                  <Help
+                    unit={unit}
+                    look={lookOf(spot.form)}
+                    actions={actions}
+                    asked={askedOf(props, unit)}
+                  />
+                )}
               </>,
               {
                 "data-question": unit.id,
@@ -621,9 +703,9 @@ function WideKeys({
               },
             )}
           </Fragment>
-        )
+        ))
       })}
-      {group(places.stay, <Stay />)}
+      {props.staying && group(places.stay, <Stay />)}
     </>
   )
 }
@@ -644,13 +726,14 @@ function PhoneKeys({ opened, ...props }: LeafProps & { opened: PhonePage }) {
         style={{ left, top, width }}
       >
         {lines.map(({ line, top: at, height }, index) => (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: the lines of an opening stay in their order.
-            key={index}
-            className="rd-row"
-            style={{ top: at - top, height }}
-          >
-            <PhoneLine {...props} line={line} from={from} to={to} across={width} />
+          <div key={index} className="rd-row" style={{ top: at - top, height }}>
+            <PhoneLine
+              {...props}
+              line={line}
+              from={from}
+              to={to}
+              across={width}
+            />
           </div>
         ))}
       </div>
@@ -665,7 +748,9 @@ function PhoneLine({
   across,
   ...props
 }: LeafProps & { line: Line; from: number; to: number; across: number }) {
-  const { actions, covers, stay, near } = props
+  const { actions, covers, staying, near } = props
+  const stopped = (unit: Unit) =>
+    staying && !!props.stay && isWithin(unit.id, props.stay)
   const edge = { left: from, right: near ? undefined : across - to }
   const own = (
     children: React.ReactNode,
@@ -681,7 +766,7 @@ function PhoneLine({
       return own(
         <>
           <Doors unit={line.example.units[0]} look="words" actions={actions} />
-          {stay === line.example.units[0].id && <Stay />}
+          {stopped(line.example.units[0]) && <Stay />}
         </>,
         { "data-starts": line.example.id },
       )
@@ -736,7 +821,7 @@ function PhoneLine({
               asked={askedOf(props, unit)}
             />
           )}
-          {stay === unit.id && !unit.solved && <Stay />}
+          {stopped(unit) && !unit.solved && <Stay />}
         </>,
         { "data-question": unit.id },
         !unit.rtl && !named && !unit.example ? "rd-across-ltr" : "",
@@ -748,4 +833,3 @@ function PhoneLine({
 /** What to call one of several that share an opening. */
 const numberOf = ({ number }: Unit) =>
   number ? `${/^\d/.test(number) ? "السؤال" : "الفرع"} ${number}` : ""
-

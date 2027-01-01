@@ -185,30 +185,30 @@ export function Leaf(props: LeafProps) {
   return (
     <LeafContext value={shared}>
       <PanelContext value={shared}>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape closes what is open; pressing the question again does the same. */}
-      <div
-        ref={node}
-        data-leaf={small ? (larger ? "larger" : "whole") : "wide"}
-        className={cn("bk-leaf", !small && "bk-wide")}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || open.length === 0) return
-          event.stopPropagation()
-          const [first] = open
-          hold(first)
-          onOpen([])
-          hitOf(first)?.focus({ preventScroll: true })
-        }}
-      >
-        <Source alt={alt} />
-        {!small ? (
-          <Flow rows={layout.rows} side={WHOLE} from={0} to={1} />
-        ) : larger ? (
-          <Parts />
-        ) : (
-          <WholePage />
-        )}
-        {props.watermark && <PageMark code={props.watermark} />}
-      </div>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape closes what is open; pressing the question again does the same. */}
+        <div
+          ref={node}
+          data-leaf={small ? (larger ? "larger" : "whole") : "wide"}
+          className={cn("bk-leaf", !small && "bk-wide")}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || open.length === 0) return
+            event.stopPropagation()
+            const [first] = open
+            hold(first)
+            onOpen([])
+            hitOf(first)?.focus({ preventScroll: true })
+          }}
+        >
+          <Source alt={alt} />
+          {!small ? (
+            <Flow rows={layout.rows} side={WHOLE} from={0} to={1} />
+          ) : larger ? (
+            <Parts />
+          ) : (
+            <WholePage />
+          )}
+          {props.watermark && <PageMark code={props.watermark} />}
+        </div>
       </PanelContext>
     </LeafContext>
   )

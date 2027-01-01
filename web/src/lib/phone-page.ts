@@ -80,7 +80,15 @@ export function phonePage(
     const slice = (until: number) => {
       if (until - at <= 0.0003) return
       const height = (until - at) * tall
-      slices.push({ side, from: at, to: until, left, top, width: across, height })
+      slices.push({
+        side,
+        from: at,
+        to: until,
+        left,
+        top,
+        width: across,
+        height,
+      })
       at = until
       top += height
     }
@@ -161,23 +169,24 @@ export function phonePage(
     return top
   }
 
-  const cutsOf = (
-    row: LayoutRow,
-    side: Side,
-    across: number,
-  ): Cut[] => {
+  const cutsOf = (row: LayoutRow, side: Side, across: number): Cut[] => {
     const units = row.units.flatMap((id) => byId.get(id) ?? [])
     const cuts: Cut[] = []
     const blank = ([from, to]: BlankRows) => to - from
     const middle = ([from, to]: BlankRows) => (from + to) / 2
     const above = { y: middle(row.above), blank: blank(row.above), order: 1 }
     const below = { y: middle(row.below), blank: blank(row.below), order: 0 }
-    const narrow = across < 330
+    // The side of a frame goes on through the opening, and no key lies on it.
+    const frame = row.frame ? row.frame - 0.014 : undefined
+    const room = frame ? (frame - 0.06) * width : across
 
     for (const example of page.examples) {
       const own = units.filter((unit) => unit.example === example.id)
       if (own.length === 0) continue
-      const right = Math.max(0.68, ...example.units.map(({ box }) => box[2]))
+      const right = Math.min(
+        frame ?? 1,
+        Math.max(0.68, ...example.units.map(({ box }) => box[2])),
+      )
       const first = own.includes(example.units[0])
       const last = own.includes(example.units[example.units.length - 1])
       const line = (line: Line, place: typeof above, count = 1) =>
@@ -187,23 +196,23 @@ export function phonePage(
         const paper = over[example.id]
         line(
           { kind: "start", example },
-          paper
-            ? { y: middle(paper), blank: blank(paper), order: 1 }
-            : above,
+          paper ? { y: middle(paper), blank: blank(paper), order: 1 } : above,
         )
       }
       const others = own.filter(
-        (unit) =>
-          !unit.tail && (unit !== example.units[0] || !!example.from),
+        (unit) => !unit.tail && (unit !== example.units[0] || !!example.from),
       )
       if (others.length === 1 && row.units.length === 1)
-        line({ kind: "all", unit: others[0], named: false, short: false }, above)
+        line(
+          { kind: "all", unit: others[0], named: false, short: false },
+          above,
+        )
       else if (others.length > 0)
         line(
           {
             kind: "row",
             what: "doors",
-            cells: cellsOf(units, side, across).filter(({ unit }) =>
+            cells: cellsOf(units, side, across, frame).filter(({ unit }) =>
               others.includes(unit),
             ),
           },
@@ -211,7 +220,7 @@ export function phonePage(
         )
       if (last && example.to) line({ kind: "goesOn", example }, below)
       else if (last) {
-        const lines = across < 280 ? 3 : 2
+        const lines = Math.min(across, room) < 275 ? 3 : 2
         line({ kind: "end", example, lines }, below, lines)
       }
     }
@@ -221,18 +230,21 @@ export function phonePage(
     const several = questions.length > 1
     const far = questions[0].box[1] - row.above[1] > 0.045
     const place = far ? below : above
-    const room = across / questions.length
-    if (far || row.stacked || !several || room < 92) {
+    const each =
+      (frame ? (frame - side.left) * width : across) / questions.length
+    if (far || row.stacked || !several || each < 91) {
       questions.forEach((unit) => {
-        if (!narrow || !unit.solved)
+        // In words as far as they fit in a line, and else on two.
+        if (!unit.solved || room >= (several ? 325 : 255))
           cuts.push({
             ...place,
             count: 1,
+            right: frame,
             line: {
               kind: "all",
               unit,
               named: several,
-              short: unit.solved && (several || across < 340),
+              short: unit.solved && (several || room < 335),
             },
           })
         else
@@ -240,12 +252,13 @@ export function phonePage(
             cuts.push({
               ...place,
               count: 1,
+              right: frame,
               line: { kind, unit, named: several && kind === "doors" },
             })
       })
       return cuts
     }
-    const cells = cellsOf(questions, side, across)
+    const cells = cellsOf(questions, side, across, frame)
     cuts.push({
       ...above,
       count: 1,
@@ -265,7 +278,12 @@ export function phonePage(
 }
 
 /** Two keys of 44 want their room: neighbours move aside for each other. */
-function cellsOf(units: Unit[], side: Side, across: number) {
+function cellsOf(
+  units: Unit[],
+  side: Side,
+  across: number,
+  frame = side.right,
+) {
   const wide = side.right - side.left
   const edge = (x: number) => ((x - side.left) / wide) * across
   const starts = units.map(({ box }, index) =>
@@ -273,10 +291,11 @@ function cellsOf(units: Unit[], side: Side, across: number) {
       ? edge((units[index - 1].box[2] + box[0]) / 2)
       : Math.max(4, edge(box[0] - 0.03)),
   )
-  const room = Math.min(94, across / units.length - 2)
+  const last = Math.min(across - 3, edge(frame))
+  const room = Math.min(94, last / units.length - 1)
   for (let index = 1; index < starts.length; index += 1)
     starts[index] = Math.max(starts[index], starts[index - 1] + room)
-  let end = across - 3
+  let end = last
   for (let index = starts.length - 1; index >= 0; index -= 1) {
     starts[index] = Math.max(2, Math.min(starts[index], end - room))
     end = starts[index]
@@ -284,7 +303,7 @@ function cellsOf(units: Unit[], side: Side, across: number) {
   return units.map((unit, index) => ({
     unit,
     left: starts[index],
-    width: (starts[index + 1] ?? across - 3) - starts[index],
+    width: (starts[index + 1] ?? last) - starts[index],
   }))
 }
 

@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef } from "react"
 
 import { Icon } from "@/components/app/icon"
-import {
-  PanelContext,
-  type PanelShared,
-} from "@/components/book/leaf-context"
 import { FigurePanel } from "@/components/book/figure-panel"
+import { PanelContext, type PanelShared } from "@/components/book/leaf-context"
 import { QuestionPanel } from "@/components/book/question-panel"
-import { type Activity, FIGURE_PARTS, type Reading, spoken } from "@/lib/library"
+import {
+  type Activity,
+  FIGURE_PARTS,
+  type Reading,
+  spoken,
+} from "@/lib/library"
 import { revealed } from "@/lib/practice"
 import type { Unit } from "@/lib/reader-page"
 
@@ -58,12 +60,18 @@ export function Box({
   useEffect(() => {
     const box = node.current
     if (!box || !id) return
-    const put = () => seat(box, id, small)
+    let timer = 0
+    // Opened by its address, it waits for the page that it belongs to.
+    const put = () => {
+      clearTimeout(timer)
+      if (!seat(box, id, small)) timer = window.setTimeout(put, 50)
+    }
     put()
     const observer = new ResizeObserver(put)
     for (const one of box.children) observer.observe(one)
     window.addEventListener("resize", put)
     return () => {
+      clearTimeout(timer)
       observer.disconnect()
       window.removeEventListener("resize", put)
     }
@@ -140,7 +148,7 @@ export function Box({
   )
 }
 
-/** The screen shows both the print it belongs to and the box. */
+/** The screen shows both the print it belongs to and the box. False while the print is not there. */
 function seat(box: HTMLElement, id: string, small: boolean) {
   const stage = box.offsetParent
   const own = `="${CSS.escape(id)}"`
@@ -159,7 +167,7 @@ function seat(box: HTMLElement, id: string, small: boolean) {
     ...find(`[data-zone${own}]`),
     ...find(`[data-rest${own}] > button, [data-spot${own}]`),
   ]
-  if (!stage || around.length === 0) return
+  if (!stage || around.length === 0) return false
   const from = stage.getBoundingClientRect()
   const left = Math.min(...around.map((one) => one.left))
   const top = Math.min(...around.map((one) => one.top))
@@ -190,7 +198,10 @@ function seat(box: HTMLElement, id: string, small: boolean) {
     const under = Math.max(12, Math.min(wide - width - 12, left - 4))
     // The key of the assistant stands at the left of the foot.
     const mark = (at: number) => (at < 84 ? 84 : 0)
-    const leaf = page.find((one) => one.querySelector(`[data-zone${own}], [data-spot${own}]`)) ?? page[0]
+    const leaf =
+      page.find((one) =>
+        one.querySelector(`[data-zone${own}], [data-spot${own}]`),
+      ) ?? page[0]
     /** Beside one large page there can be room for it. */
     const free = leaf.getBoundingClientRect().left - width - 16
     if (page.length === 1 && free >= 8) {
@@ -205,9 +216,7 @@ function seat(box: HTMLElement, id: string, small: boolean) {
       // Over the page beside it, so that its own stays in sight.
       const edge = leaf.getBoundingClientRect()
       const facing =
-        edge.left > from.width * 0.4
-          ? edge.left - width - 12
-          : edge.right + 12
+        edge.left > from.width * 0.4 ? edge.left - width - 12 : edge.right + 12
       x = page.length > 1 ? facing : under
       y = Math.max(upper, Math.min(lower - mark(x) - tall, top - 12))
     }
@@ -220,4 +229,6 @@ function seat(box: HTMLElement, id: string, small: boolean) {
   box.style.maxHeight = most ? `${most}px` : ""
   box.style.left = small ? "" : `${x - from.left}px`
   box.style.top = `${y - from.top}px`
+  box.dataset.placed = ""
+  return true
 }

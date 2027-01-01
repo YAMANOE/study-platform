@@ -53,6 +53,10 @@ export type ReaderPage = {
   text: [number, number]
 }
 
+/** A part of an example stands for the whole of it too. */
+export const isWithin = (id: string, whole: string) =>
+  id === whole || id.startsWith(`${whole}.`)
+
 /** `BOOK/p009/ex1` is on sheet 9. */
 export const sheetOf = (id: string) =>
   Number(id.match(/\/p(\d+)\//)?.[1] ?? Number.NaN)
@@ -220,4 +224,3 @@ function groupsOf(reading: Reading, units: Unit[]) {
   }
   return [...byParent.values()].filter((group) => group.length > 1)
 }
-

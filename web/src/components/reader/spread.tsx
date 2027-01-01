@@ -33,6 +33,8 @@ export type Turner = {
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
+const toTop = () => window.scrollTo({ top: 0, behavior: "instant" })
+
 /** A turn by itself. One let go by the hand takes what is left of 560. */
 const TURN_MS = 720
 const FALL_MS = 560
@@ -281,8 +283,7 @@ export function Spread({
     if (!lift || !back) return false
     const height = Math.max(
       ...[lift, under].map(
-        (one) =>
-          one?.querySelector<HTMLElement>(".rd-leaf")?.offsetHeight ?? 0,
+        (one) => one?.querySelector<HTMLElement>(".rd-leaf")?.offsetHeight ?? 0,
       ),
     )
     const own: Turn = {
@@ -290,10 +291,7 @@ export function Spread({
       height,
       slot: single || way > 0 ? 0 : width,
       forward: single || way > 0,
-      taken: [
-        single || way > 0 ? 0 : width,
-        Math.max(0, Math.min(height, y)),
-      ],
+      taken: [single || way > 0 ? 0 : width, Math.max(0, Math.min(height, y))],
       to,
       way,
       laid: single && way < 0,
@@ -319,14 +317,7 @@ export function Spread({
     lift.dataset.turn = "lift"
     back.dataset.turn = "back"
     if (under) under.dataset.turn = "under"
-    lay(
-      own.laid
-        ? 2 * width
-        : own.forward
-          ? 1
-          : width - 1,
-      own.taken[1],
-    )
+    lay(own.laid ? 2 * width : own.forward ? 1 : width - 1, own.taken[1])
     return true
   }
 
@@ -363,8 +354,6 @@ export function Spread({
     cancelAnimationFrame(own.frame)
     own.frame = requestAnimationFrame(tick)
   }
-
-  const toTop = () => window.scrollTo({ top: 0, behavior: "instant" })
 
   /** The book turns to a page by itself. */
   const go = async (to: View) => {
@@ -443,7 +432,6 @@ export function Spread({
     go(wanted?.page === page ? wanted : { right: rightOf(page), page })
   }
   const first = useRef(true)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the address names another page.
   useLayoutEffect(() => {
     if (first.current) {
       first.current = false
@@ -502,7 +490,7 @@ export function Spread({
       inside: number
       /** With less motion the page only changes when he lets go. */
       still?: View
-      last?: { x: number; time: number }
+      last: { x: number; time: number }
       speed: number
     }
     let hand: Hand | undefined
@@ -518,6 +506,7 @@ export function Spread({
         y: event.clientY,
         live: false,
         inside: 0,
+        last: { x: event.clientX, time: event.timeStamp },
         speed: 0,
       }
       if (peeking && own && own.over === undefined) {
@@ -550,7 +539,13 @@ export function Spread({
       const y = own.y - box.top
       const tall = root.offsetHeight
       const corner =
-        own.inside < 100 ? (y > tall * 0.66 ? tall : y < tall * 0.25 ? 0 : y) : y
+        own.inside < 100
+          ? y > tall * 0.66
+            ? tall
+            : y < tall * 0.25
+              ? 0
+              : y
+          : y
       if (!act.current.take(to, way, corner)) return false
       root.dataset.held = ""
       paper("lift")
@@ -573,11 +568,10 @@ export function Spread({
         }
       }
       const { last } = hand
-      if (last)
-        hand.speed =
-          0.6 * hand.speed +
-          (0.4 * (event.clientX - last.x)) /
-            Math.max(1, event.timeStamp - last.time)
+      hand.speed =
+        0.4 * hand.speed +
+        (0.6 * (event.clientX - last.x)) /
+          Math.max(1, event.timeStamp - last.time)
       hand.last = { x: event.clientX, time: event.timeStamp }
       pulled.current = true
       const { current: own } = turn
@@ -614,7 +608,7 @@ export function Spread({
       const { current: sheet } = turn
       if (!sheet || sheet.over !== undefined) return
       const far = sheet.way > 0 ? dx : -dx
-      const fresh = own.last && event.timeStamp - own.last.time < 90
+      const fresh = event.timeStamp - own.last.time < 90
       const speed = fresh ? sheet.way * own.speed : 0
       // Past the spine it goes over. One page alone needs a third of its width.
       const past = sheet.single
@@ -717,7 +711,12 @@ export function Spread({
       data-open-pages={shown.join()}
       data-alone={alone}
       className={className}
-      style={{ width: two ? 2 * width : width }}
+      style={
+        {
+          "--least": `${height}px`,
+          width: two ? 2 * width : width,
+        } as React.CSSProperties
+      }
       onClick={(event) => {
         const target = event.target as Element
         if (target.closest("button, a, .rd-keys, .rd-row")) return
@@ -726,7 +725,7 @@ export function Spread({
       }}
     >
       {/* As tall as the pages that are open; the rest is cut off at it. */}
-      <div className="rd-sheets" style={{ minHeight: height }}>
+      <div className="rd-sheets">
         {mounted.map((one) => {
           const open = shown.includes(one)
           return (
@@ -780,7 +779,11 @@ function Paper({
   "data-bare"?: boolean
 }) {
   return (
-    <div {...props} className={`rd-sheet ${className}`} style={{ left, width }}>
+    <div
+      {...props}
+      className={`rd-sheet ${className}`}
+      style={{ "--left": `${left}px`, width } as React.CSSProperties}
+    >
       <div className="rd-cut">
         <div className="rd-in" style={{ width }}>
           {children}

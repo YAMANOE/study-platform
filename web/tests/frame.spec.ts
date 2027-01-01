@@ -56,11 +56,16 @@ test("the plan, the subjects and the book mark their places", async ({
     "/subjects",
     `/subjects/12/${MATHS}`,
     "/book/TEST_SE1",
-    "/book/TEST_SE1/1",
     END,
     `${END}/summary`,
   ])
     await stands(page, path, SUBJECTS)
+  // The open book has the whole screen, and the assistant all the same (J96).
+  await page.goto("/book/TEST_SE1/1")
+  await expect(page.locator("[data-spread]")).toBeVisible()
+  expect(await frameOf(page)).toEqual({ tabs: 0, marked: [], bar: true })
+  // Where there is no page to open, the places are there again.
+  await stands(page, "/book/TEST_SE1/9", SUBJECTS)
   // Those of the account belong to none of the four.
   for (const path of ["/devices", "/plan", "/plan/consent", "/recovery-code"])
     await stands(page, path)

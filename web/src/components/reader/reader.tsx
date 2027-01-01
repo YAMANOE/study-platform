@@ -15,8 +15,8 @@ import { type ICONS, Icon } from "@/components/app/icon"
 import { useSmall } from "@/components/app/small"
 import { BookElsewhere } from "@/components/book/book-error"
 import { FullScreen } from "@/components/book/full-screen"
-import { figureOf } from "@/components/book/leaf-flow"
 import type { Asked } from "@/components/book/leaf-context"
+import { figureOf } from "@/components/book/leaf-flow"
 import { Box } from "@/components/reader/box"
 import { Drawer, partsOfBook } from "@/components/reader/drawer"
 import { type Actions, Legend } from "@/components/reader/keys"
@@ -125,7 +125,11 @@ export function Reader({
 
   const book = books.find(({ id }) => id === bookId)
   const kind = book ? BOOK_KIND[book.kind] : ""
-  const count = Math.max(book?.page_count ?? 0, prepared.at(-1)?.page ?? 0, page)
+  const count = Math.max(
+    book?.page_count ?? 0,
+    prepared.at(-1)?.page ?? 0,
+    page,
+  )
   const ready = useMemo(
     () => new Map(prepared.map((one) => [one.page, printedNumber(one)])),
     [prepared],
@@ -174,18 +178,18 @@ export function Reader({
     model?.units.find((one) => one.id.startsWith(`${id}.`))
 
   const [saved] = useState(() => places.find((one) => one.book_id === bookId))
-  const [stay, setStay] = useState(() =>
+  const [stopped] = useState(() =>
     saved?.page === page ? (saved.activity_id ?? undefined) : undefined,
   )
-  const stayId = stay && unitOf(stay)?.id
+  const [staying, setStaying] = useState(!!stopped)
+  const stopId = stopped && sheetOf(stopped) === page && unitOf(stopped)?.id
+  const stayId = staying && stopId ? stopId : undefined
   const [here, setHere] = useState<{ page: number; id: string }>()
   const active = video ?? mathlab
   const last = active
     ? idOf(active)
     : (opened[0] ?? (here?.page === page ? here.id : undefined) ?? stayId)
-  const at = last
-    ? activities.find(({ id }) => id === last)
-    : undefined
+  const at = last ? activities.find(({ id }) => id === last) : undefined
   const placeId = at ? at.id : null
   // D54, D121: where the book opens next time, with what is open on the page.
   useEffect(() => {
@@ -216,7 +220,7 @@ export function Reader({
   const enter = (id: string, what: "video" | "mathlab") => {
     entered.current = true
     setHome(sheetOf(id))
-    setStay(undefined)
+    setStaying(false)
     move({ page: sheetOf(id), search: { [what]: elementKey(id) } })
   }
   // MathLab and the explanation take each other's place: one step back closes both.
@@ -226,7 +230,8 @@ export function Reader({
   }
   const leave = () => {
     if (entered.current) router.history.back()
-    else move({ search: { video: undefined, mathlab: undefined }, replace: true })
+    else
+      move({ search: { video: undefined, mathlab: undefined }, replace: true })
   }
   const activity = active
     ? activities.find(({ id }) => id === idOf(active))
@@ -303,7 +308,7 @@ export function Reader({
   }
   const openAt = (ids: string[]) => {
     if (ids.length > 0) setHome(sheetOf(ids[0]))
-    setStay(undefined)
+    setStaying(false)
     move({
       page: ids.length > 0 ? sheetOf(ids[0]) : undefined,
       search: { open: ids.map(elementKey).join() || undefined },
@@ -348,11 +353,13 @@ export function Reader({
           top: Math.max(0, window.scrollY + top - 160),
           behavior: "instant",
         })
-      document
-        .querySelector<HTMLElement>(
-          `[data-shown] [data-pair="${lit}"] [data-open]`,
-        )
-        ?.focus({ preventScroll: true })
+      // What is open beside it keeps the focus.
+      if (!document.querySelector("[data-box]"))
+        document
+          .querySelector<HTMLElement>(
+            `[data-shown] [data-pair="${lit}"] [data-open]`,
+          )
+          ?.focus({ preventScroll: true })
       timer = setTimeout(() => setLit(""), LIT_MS)
     }
     timer = setTimeout(look, 30)
@@ -368,15 +375,18 @@ export function Reader({
     return () => clearTimeout(timer)
   }, [undo])
 
+  /** It was made larger on this page, so one step back makes it whole. */
+  const grown = useRef(false)
   const goTo = (to: number, right?: number) => {
     if (right !== undefined) wish.current = { page: to, right }
+    // One step back is now the page before, and no longer the whole page.
+    grown.current = false
     move({
       page: to,
       search: { open: undefined, video: undefined, mathlab: undefined },
     })
   }
-  const say = (to: number) =>
-    setNote(`صفحة ${numberOf(to)} غير مجهّزة بعد.`)
+  const say = (to: number) => setNote(`صفحة ${numberOf(to)} غير مجهّزة بعد.`)
 
   // What the keys of a page do. The pages keep the same one while he reads.
   const doing: Actions = {
@@ -470,7 +480,9 @@ export function Reader({
       if (key !== "ArrowLeft" && key !== "ArrowRight") return
       const field =
         target instanceof Element &&
-        target.closest("input, select, textarea, math-field, [contenteditable]")
+        target.closest(
+          "input, select, textarea, math-field, [contenteditable], [data-box], .rd-drawer",
+        )
       if (field || document.querySelector("dialog[open]")) return
       event.preventDefault()
       // The book is read to the left.
@@ -479,15 +491,11 @@ export function Reader({
     document.addEventListener("keydown", press)
     return () => document.removeEventListener("keydown", press)
   }, [])
-  const onTurn = useCallback(
-    (to: View) => moving.current(to),
-    [],
-  )
+  const onTurn = useCallback((to: View) => moving.current(to), [])
   const moving = useRef((_: View) => {})
   moving.current = ({ page: to }) => goTo(to)
 
   /* ---- larger ---- */
-  const grown = useRef(false)
   const spot = useRef<{ page: number; x: number; y: number; at: DOMRect }>(
     undefined,
   )
@@ -511,11 +519,15 @@ export function Reader({
     if (!larger) {
       grown.current = true
       move({ page: one, search: { view: "larger" } })
-    } else if (grown.current && one === page) {
+    } else if (grown.current) {
       grown.current = false
       router.history.back()
     } else
-      move({ page: one, search: { view: undefined, open: undefined }, replace: true })
+      move({
+        page: one,
+        search: { view: undefined, open: undefined },
+        replace: true,
+      })
   }
   const scroller = useRef<HTMLDivElement>(null)
   // The spot he pressed stays under his finger, and the page grows from it.
@@ -525,7 +537,7 @@ export function Reader({
     spot.current = undefined
     const view = scroller.current
     if (view && small) {
-      const words = textFrom * width
+      const words = Math.max(0, textFrom * width - 8)
       const pressed = from ? from.x * width : 0
       view.scrollLeft = !larger
         ? 0
@@ -657,10 +669,7 @@ export function Reader({
           (one) => numberOf(one) === wanted,
         )
         if (inBook) say(inBook)
-        else
-          setNote(
-            `الكتاب من صفحة ${numberOf(1)} إلى ${numberOf(count)}.`,
-          )
+        else setNote(`الكتاب من صفحة ${numberOf(1)} إلى ${numberOf(count)}.`)
         return false
       }}
     />
@@ -829,7 +838,8 @@ export function Reader({
                   ...(stayId && sheetOf(stayId) === one ? [stayId] : []),
                 ].join()}
                 asked={asked && sheetOf(asked.id) === one ? asked : undefined}
-                stay={stayId && sheetOf(stayId) === one ? stayId : undefined}
+                stay={stopped && sheetOf(stopped) === one ? stopped : undefined}
+                staying={staying}
                 covers={covers}
                 watermark={me?.watermark_code}
                 actions={actions}

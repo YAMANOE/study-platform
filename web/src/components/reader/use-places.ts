@@ -109,8 +109,7 @@ export function usePlaces(
         ),
       }
       known.set(key, own)
-      if (known.size > KEPT)
-        known.delete(known.keys().next().value as string)
+      if (known.size > KEPT) known.delete(known.keys().next().value as string)
       setFound({ key, found: own })
     }
     let idle = 0

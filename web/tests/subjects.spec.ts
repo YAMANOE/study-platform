@@ -94,7 +94,7 @@ async function check(page: Page, name: string) {
     ...(await smallTargets(
       page,
       "a, button, input, summary",
-      "[data-leaf=wide], [data-leaf=whole]",
+      ".rd-leaf:not(.rd-phone), [data-leaf=wide], [data-leaf=whole]",
     )),
   )
   problems.push(...(await soloFaults(page)))

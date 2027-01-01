@@ -1,134 +1,129 @@
 import { expect, type Page } from "@playwright/test"
 
-// What must hold on a page of the book with its layer (D253, D257), read from
-// the screen and from what the made-up page prints where.
+// What must hold on a page of the open book (D255, D257, D267): the keys of
+// everything on it, and where the made-up page is printed under them.
 
 export const small = (page: Page) => (page.viewportSize()?.width ?? 0) <= 860
+/** The page the address names. Another can lie open beside it. */
 export const leaf = (page: Page) => page.locator("[data-leaf]")
+export const sheet = (page: Page, number: number) =>
+  page.locator(`[data-shown] [data-page="${number}"]`)
+/** «2,3» */
+export const openPages = (page: Page) =>
+  page.locator("[data-spread]").getAttribute("data-open-pages")
+export const expectOpen = (page: Page, pages: string) =>
+  expect(page.locator("[data-spread]:not([data-turning])")).toHaveAttribute(
+    "data-open-pages",
+    pages,
+  )
 
-/** The picture is here, and the fonts. */
+/** The pictures are here with their keys, the fonts too, and nothing is turning. */
 export async function drawn(page: Page) {
-  await expect(page.locator("[data-page-image]")).toBeAttached()
-  await page.evaluate(async () => {
-    const source = document.querySelector("[data-page-image]")
-    const image = new Image()
-    image.src = source?.getAttribute("href") ?? ""
-    await image.decode()
-    await document.fonts.ready
-  })
+  await expect(page.locator("[data-shown] [data-page]").first()).toBeAttached()
+  await expect(
+    page.locator("[data-shown] [data-page]:not([data-settled])"),
+  ).toHaveCount(0)
+  await expect(page.locator("[data-turning]")).toHaveCount(0)
+  await page.evaluate(() => document.fonts.ready)
 }
 
-/** Ours over the print, over each other, and further from its question than it should be. */
-export async function layer(page: Page, book: string, sheet: number) {
+/** The keys of one page: over print, over each other, or off the page. */
+export async function layer(page: Page, number: number) {
   await drawn(page)
-  const url = `/api/v1/library/books/${book}/pages/${sheet}`
-  return page.evaluate(async (url) => {
-    const { elements } = await (await fetch(url)).json()
-    type Element = {
-      id: string
-      parent_id: string | null
-      type: string
-      bbox: [number, number, number, number]
-    }
-    const parents = new Set(elements.map((one: Element) => one.parent_id))
-    const print = (elements as Element[]).filter(
-      ({ id, type }) => !parents.has(id) || type === "figure",
-    )
-    const root = document.querySelector("[data-leaf]") as HTMLElement
+  return page.evaluate((number) => {
+    const root = document.querySelector(
+      `[data-shown] [data-page="${number}"]`,
+    ) as HTMLElement
     const edge = root.getBoundingClientRect()
-    const seen = (query: string) =>
-      [...root.querySelectorAll<HTMLElement>(query)]
-        .filter((one) => getComputedStyle(one).visibility !== "hidden")
-        .map((node) => ({ node, box: node.getBoundingClientRect() }))
+    const image = root.querySelector("[data-page-image]") as HTMLImageElement
+    const canvas = document.createElement("canvas")
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const drawing = canvas.getContext("2d", { willReadFrequently: true })
+    if (!drawing) throw new Error("no canvas")
+    drawing.drawImage(image, 0, 0)
+    const { data } = drawing.getImageData(0, 0, canvas.width, canvas.height)
+
+    /** The pieces of the picture on the screen, and what each shows of it. */
+    const whole = { x: 0, y: 0, width: edge.width, height: edge.height }
+    const pieces = root.querySelectorAll<SVGSVGElement>("svg.rd-slice")
+    const slices = pieces.length
+      ? [...pieces].map((one) => ({
+          box: one.getBoundingClientRect(),
+          view: one.viewBox.baseVal as unknown as typeof whole,
+        }))
+      : [{ box: edge, view: whole }]
+    const tall =
+      (edge.width * image.naturalHeight) / image.naturalWidth / edge.width
+    /** How many dark pixels of the page lie under a box on the screen. */
+    const inked = (box: DOMRect) => {
+      let found = 0
+      for (let y = box.top + 0.5; y < box.bottom; y += 1)
+        for (let x = box.left + 0.5; x < box.right; x += 1) {
+          const slice = [...slices]
+            .reverse()
+            .find(
+              ({ box: one }) =>
+                x >= one.left &&
+                x < one.right &&
+                y >= one.top &&
+                y < one.bottom,
+            )
+          if (!slice) continue
+          const { box: one, view } = slice
+          const at = (from: number, size: number, part: number) =>
+            from + size * part
+          const across =
+            at(view.x, view.width, (x - one.left) / one.width) / edge.width
+          const down =
+            at(view.y, view.height, (y - one.top) / one.height) /
+            (edge.width * tall)
+          const pixel =
+            (Math.floor(down * canvas.height) * canvas.width +
+              Math.floor(across * canvas.width)) *
+            4
+          if (data[pixel] < 205) found += 1
+        }
+      return found
+    }
     const meet = (a: DOMRect, b: DOMRect) =>
       Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
-
-    const tall = Number(
-      root.querySelector("[data-page-image]")?.getAttribute("height"),
-    )
-    const slices = [
-      ...root.querySelectorAll<SVGSVGElement>("svg.bk-slice"),
-    ].map((one) => ({
-      box: one.getBoundingClientRect(),
-      view: one.viewBox.baseVal,
-    }))
-    /** The part of the page under something of ours, if there is any. */
-    const under = (box: DOMRect) =>
-      slices.flatMap(({ box: slice, view }) => {
-        if (!meet(box, slice)) return []
-        const x = (at: number) =>
-          (view.x + ((at - slice.left) / slice.width) * view.width) / 1000
-        const y = (at: number) =>
-          (view.y + ((at - slice.top) / slice.height) * view.height) / tall
-        return [
-          {
-            left: x(Math.max(box.left, slice.left)),
-            right: x(Math.min(box.right, slice.right)),
-            top: y(Math.max(box.top, slice.top)),
-            bottom: y(Math.min(box.bottom, slice.bottom)),
-          },
-        ]
-      })
-    const inked = (box: DOMRect) =>
-      under(box).some((part) =>
-        print.some(
-          ({ bbox: [x0, y0, x1, y1] }) =>
-            Math.min(part.right, x1) - Math.max(part.left, x0) > 0.001 &&
-            Math.min(part.bottom, y1) - Math.max(part.top, y0) > 0.001,
-        ),
-      )
-    /** Where a row of the page is on the screen, in the column of `x`. */
-    const screenY = (x: number, y: number) => {
-      const found = slices.find(
-        ({ view }) =>
-          x * 1000 >= view.x &&
-          x * 1000 <= view.x + view.width &&
-          y * tall >= view.y - 0.5 &&
-          y * tall <= view.y + view.height + 0.5,
-      )
-      return found
-        ? found.box.top +
-            ((y * tall - found.view.y) / found.view.height) * found.box.height
-        : Number.NaN
-    }
-
-    const doors = seen("[data-open]")
     const ours = [
-      ...doors,
-      ...seen("[data-show], [data-more], [data-all], [data-stay], [data-name]"),
-      ...seen("[data-leaf=whole] [data-blurred]"),
-    ]
-    const pairs = [...root.querySelectorAll<HTMLElement>("[data-pair]")]
-    return {
-      ids: pairs.map(({ dataset }) => dataset.pair?.split("/")[2]),
-      doors: doors.length,
-      least: Math.min(
-        ...doors.map(({ box }) => Math.min(box.width, box.height)),
+      ...root.querySelectorAll<HTMLElement>(
+        ".rd-key, .rd-link, .rd-keys b, .rd-across b, [data-stay]",
       ),
+    ].map((node) => ({ node, box: node.getBoundingClientRect() }))
+    const keys = ours.filter(({ node }) => node.matches(".rd-key"))
+    const few = (query: string) =>
+      [...root.querySelectorAll<HTMLElement>(query)].map(
+        ({ dataset }) =>
+          (dataset.pair ?? dataset.rest ?? "").split("/").at(-1) as string,
+      )
+    return {
+      pairs: few("[data-pair]"),
+      helped: few("[data-rest]"),
+      keys: keys.length,
+      least: [
+        Math.min(...keys.map(({ box }) => box.width)),
+        Math.min(...keys.map(({ box }) => box.height)),
+      ],
       onPrint: ours
-        .filter(({ box }) => inked(box))
+        .filter(({ box }) => inked(box) > 0)
         .map(({ node }) => node.ariaLabel ?? node.textContent),
-      overlapping: ours.filter((one, at) =>
-        ours.some((other, index) => index !== at && meet(one.box, other.box)),
-      ).length,
+      overlapping: ours
+        .filter((one, at) =>
+          ours.some((other, index) => index > at && meet(one.box, other.box)),
+        )
+        .map(({ node }) => node.ariaLabel ?? node.textContent),
       outside: ours.filter(
-        ({ box }) => box.left < edge.left || box.right > edge.right,
+        ({ box }) =>
+          box.left < edge.left - 0.5 ||
+          box.right > edge.right + 0.5 ||
+          box.top < edge.top - 0.5 ||
+          box.bottom > edge.bottom + 0.5,
       ).length,
-      // From the bottom of the buttons to the top of their print, in pixels.
-      away: pairs.map((pair) => {
-        const own = elements.find(
-          ({ id }: Element) => id === pair.dataset.pair,
-        ) as Element
-        const [x0, , x1] = own.bbox
-        // A box made up here can begin over the first line printed in it.
-        const inside = ({ id }: Element): boolean =>
-          id === own.id || id.startsWith(`${own.id}.`)
-        const y0 = Math.min(...print.filter(inside).map(({ bbox }) => bbox[1]))
-        const button = pair.firstElementChild?.getBoundingClientRect()
-        return screenY((x0 + x1) / 2, y0) - (button?.bottom ?? 0)
-      }),
       sideways: document.documentElement.scrollWidth - innerWidth,
     }
-  }, url)
+  }, number)
 }

@@ -9,17 +9,19 @@ import {
   stopAt,
 } from "./explain"
 
-import { smallTargets } from "./keys"
 import { drawn, layer, leaf, small } from "./leaf"
 import { makeAccount, pressAccount, subscribe } from "./student"
 
 // Everything here is the made-up book in synthetic-book.mjs.
 test.skip(!!process.env.API_PROXY_TARGET, "needs the stub's synthetic book")
 
-const spot = (page: Page, key: string) => page.locator(`[data-spot$="/${key}"]`)
-const rest = (page: Page, key: string) => page.locator(`[data-rest$="/${key}"]`)
+/** On a page that lies open: those around it are drawn too, out of reach. */
+const rest = (page: Page, key: string) =>
+  page.locator(`[data-shown] [data-rest$="/${key}"]`)
+const zone = (page: Page, key: string) =>
+  page.locator(`[data-shown] [data-zone$="/${key}"]`)
 const door = (page: Page, key: string, open: "video" | "sheet") =>
-  page.locator(`[data-pair$="/${key}"] [data-open=${open}]`)
+  page.locator(`[data-shown] [data-pair$="/${key}"] [data-open=${open}]`)
 const panel = (page: Page) => page.locator("[data-panel]")
 const solution = (page: Page) => page.locator("[data-solution]")
 const hint = (page: Page, level: number) =>
@@ -27,7 +29,7 @@ const hint = (page: Page, level: number) =>
 const press = (page: Page, name: string) =>
   panel(page).getByRole("button", { name, exact: true }).click()
 const topOf = (page: Page, key: string) =>
-  spot(page, key).evaluate((one) => one.getBoundingClientRect().top)
+  zone(page, key).evaluate((one) => one.getBoundingClientRect().top)
 const sideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
 
@@ -52,7 +54,8 @@ test("a lesson of the index opens its first page, with nothing from outside", as
   const outside: string[] = []
   page.on("request", (request) => {
     const url = request.url()
-    if (!url.startsWith(`${baseURL}/`) && !url.startsWith("data:"))
+    // A picture that was fetched from here is shown from memory.
+    if (!url.startsWith(`${baseURL}/`) && !/^(data|blob):/.test(url))
       outside.push(url)
   })
   await openBook(page, "/subjects/12/الرياضيات")
@@ -61,10 +64,11 @@ test("a lesson of the index opens its first page, with nothing from outside", as
   await expect(
     page.getByRole("heading", { level: 1, name: "درس تجريبي" }),
   ).toBeVisible()
-  await expect(page.getByText("صفحة 11", { exact: true })).toBeVisible()
-  await expect(page.getByText("لم يراجع معلّم هذا المحتوى بعد.")).toBeVisible()
+  await expect(page.getByLabel("رقم الصفحة")).toHaveValue("11")
   await expect(page.getByRole("img", { name: /^صفحة 11 من/ })).toBeAttached()
   await expect(leaf(page).locator("[data-watermark]")).toHaveText(/^ط-\d+$/)
+  await page.getByRole("button", { name: "الصفحات" }).click()
+  await expect(page.getByText("لم يراجع معلّم هذا المحتوى بعد.")).toBeVisible()
 
   // Typesetting maths loads fonts: from this site only.
   await page.goto("/book/TEST_SE1/3?open=pr1.q1")
@@ -73,57 +77,26 @@ test("a lesson of the index opens its first page, with nothing from outside", as
   expect(outside).toEqual([])
 })
 
-for (const [book, number, ids] of [
-  ["TEST_SE1", 1, ["ex1.q1", "ex1.q2", "pr1.a", "pr1.b", "ex2"]],
-  ["TEST_SE1", 2, ["ex2", "pr1"]],
-  ["TEST_SE1", 3, ["pr1.q1", "pr1.q2"]],
-  ["TEST_SE1", 4, Array.from({ length: 23 }, (_, at) => `pr1.q${at + 1}`)],
-  ["TEST_SE1", 5, ["ex1", "pr1.a", "ex2.q1", "ex2.q2", "ex2.q3"]],
-  ["TEST_SE1", 6, ["q1", "pr1.a", "pr1.b"]],
-  ["TEST_H11", 2, ["q1.a", "q1.b"]],
-  ["TEST_H11", 3, ["q1", "q2", "ex1"]],
-  [
-    "TEST_H11",
-    4,
-    ["pr1.q1", "pr1.q2", "pr1.q3", "pr1.q4", "pr1.q5", "pr1.q6", "q7"],
-  ],
-] as const)
-  test(`${book} ${number}: two buttons above each, on no print and on no other`, async ({
-    page,
-  }) => {
-    await openBook(page, `/book/${book}/${number}`)
-    const { away, least, ...found } = await layer(page, book, number)
-    expect(found).toEqual({
-      ids,
-      doors: 2 * ids.length,
-      onPrint: [],
-      overlapping: 0,
-      outside: 0,
-      sideways: 0,
-    })
-    // Family 1 of the keys: 28 to the eye. For the thumb see keys.spec.ts.
-    expect(least).toBeGreaterThanOrEqual(28)
-    for (const [index, distance] of away.entries()) {
-      expect(distance, ids[index]).toBeGreaterThanOrEqual(0)
-      expect(distance, ids[index]).toBeLessThan(40)
-    }
-    await picture(page, `layer-${book}-${number}`)
-  })
-
-test("a note beside an example stays whole, and only the example's column opens", async ({
+test("a phone: a note beside an example stays whole, and only the example's column opens", async ({
   page,
 }) => {
+  test.skip(!small(page), "a computer shows the page as it is")
   await openBook(page, "/book/TEST_SE1/5")
   await drawn(page)
-  await expect(page.locator("[data-split]")).toHaveCount(1)
   // The note is one piece of the picture, as tall as it is printed.
-  const whole = await page
-    .locator("[data-split] > :first-child svg.bk-slice")
-    .evaluateAll((all) =>
-      (all as SVGSVGElement[]).map(({ viewBox }) => viewBox.baseVal.height),
+  const { width } = (await leaf(page).boundingBox()) ?? { width: 0 }
+  const beside = await leaf(page)
+    .locator("svg.rd-slice")
+    .evaluateAll(
+      (all, width) =>
+        (all as SVGSVGElement[])
+          .map(({ viewBox }) => viewBox.baseVal)
+          .filter(({ x, height }) => x > width * 0.5 && height > 1)
+          .map(({ height }) => height),
+      width,
     )
-  expect(whole).toHaveLength(1)
-  expect(whole[0]).toBeGreaterThan(0.29 * 1400)
+  expect(beside).toHaveLength(1)
+  expect(beside[0]).toBeGreaterThan(0.29 * 1.4 * width)
 })
 
 test("a solved example has its buttons, and nothing opens under it", async ({
@@ -131,8 +104,8 @@ test("a solved example has its buttons, and nothing opens under it", async ({
 }) => {
   await openBook(page)
   await expect(door(page, "ex1.q1", "video")).toBeVisible()
-  await expect(page.locator("[data-spot]")).toHaveCount(0)
-  await expect(page.locator("[data-rest], [data-blurred]")).toHaveCount(0)
+  await expect(page.locator("[data-shown] [data-spot]")).toHaveCount(0)
+  await expect(page.locator("[data-shown] [data-rest]")).toHaveCount(0)
 })
 
 test("hint one, hint two, then the solution, each when it is asked for", async ({
@@ -147,10 +120,7 @@ test("hint one, hint two, then the solution, each when it is asked for", async (
       )
   })
   await openBook(page, "/book/TEST_SE1/3")
-  if (small(page))
-    await page.getByRole("button", { name: "كبّر السؤال 1" }).click()
-  // At rest it is there, blurred, and it is not read out.
-  await expect(rest(page, "pr1.q1").locator("[data-blurred]")).toBeVisible()
+  await expect(rest(page, "pr1.q1").getByRole("button")).toHaveCount(2)
   await expect(panel(page)).toHaveCount(0)
   await picture(page, "rest")
 
@@ -180,6 +150,7 @@ test("hint one, hint two, then the solution, each when it is asked for", async (
   )
   expect(asked).toEqual(["hints/open 1", "hints/open 2", "solutions/opened"])
   await expect(panel(page).getByRole("button")).toHaveCount(0)
+  await expect(page.locator("[data-box]")).toBeInViewport({ ratio: 0.6 })
   await picture(page, "solution")
   expect(await sideways(page)).toBeLessThanOrEqual(0)
 })
@@ -187,31 +158,35 @@ test("hint one, hint two, then the solution, each when it is asked for", async (
 test("the solution at once, a question of the guide, and no hint where none is", async ({
   page,
 }) => {
-  await openBook(page, "/book/TEST_SE1/3?view=larger")
-  await rest(page, "pr1.q2").locator("[data-show]").click()
+  await openBook(page, "/book/TEST_SE1/3")
+  const show = rest(page, "pr1.q2").locator("[data-show]")
+  await show.click()
   await expect(solution(page)).toHaveCSS("filter", "none")
   await expect(solution(page).locator("h3")).toHaveText([
     "جواب دليل المعلّم",
     "شرح المنصة",
   ])
   await expect(solution(page)).toContainText("دليل تجريبي، صفحة 1")
+  await expect(show).toHaveAttribute("aria-expanded", "true")
 
-  // Another question closes it, and stays where it was pressed.
-  await spot(page, "pr1.q1").scrollIntoViewIfNeeded()
+  // Another question takes its place, and the page does not move for it.
   const before = await topOf(page, "pr1.q1")
-  await spot(page, "pr1.q1").click()
+  await rest(page, "pr1.q1").locator("[data-more]").click()
   await expect(panel(page)).toHaveCount(1)
-  await expect(spot(page, "pr1.q2")).toHaveAttribute("aria-expanded", "false")
+  await expect(show).toHaveAttribute("aria-expanded", "false")
   expect(await topOf(page, "pr1.q1")).toBeCloseTo(before, 0)
 
   // The first is as it was left: its solution is shown again.
-  await spot(page, "pr1.q2").click()
-  await expect(solution(page)).toHaveCSS("filter", "none")
   await page.keyboard.press("Escape")
   await expect(panel(page)).toHaveCount(0)
-  await expect(spot(page, "pr1.q2")).toBeFocused()
+  await expect(rest(page, "pr1.q1").locator("[data-more]")).toBeFocused()
+  await show.click()
+  await expect(solution(page)).toHaveCSS("filter", "none")
+  // The key that opened it puts it away too.
+  await show.click()
+  await expect(panel(page)).toHaveCount(0)
 
-  await page.goto("/book/TEST_SE1/3?view=larger")
+  await page.reload()
   await rest(page, "pr1.q2").locator("[data-more]").click()
   await expect(panel(page).getByRole("status")).toHaveText(
     "لا يوجد تلميح لهذا السؤال بعد.",
@@ -219,27 +194,25 @@ test("the solution at once, a question of the guide, and no hint where none is",
   await expect(panel(page).getByRole("button")).toHaveText(["إظهار الحل"])
 })
 
-test("one key shows the solutions of all the branches, and closes them", async ({
-  page,
-}) => {
-  await openBook(page, "/book/TEST_SE1/6?view=larger")
+test("one key shows the solutions of all the branches", async ({ page }) => {
+  await openBook(page, "/book/TEST_SE1/6")
+  await rest(page, "pr1.a").locator("[data-more]").click()
   await page
     .getByRole("button", { name: "إظهار حل الفرعين", exact: true })
     .click()
   await expect(panel(page)).toHaveCount(2)
   for (const one of await solution(page).all())
     await expect(one).toHaveCSS("filter", "none")
+  await expect(page).toHaveURL("/book/TEST_SE1/6?open=pr1.a%2Cpr1.b")
   await picture(page, "branches")
-  const close = page.getByRole("button", { name: "إغلاق حل الفروع" })
-  await expect(close).toHaveAttribute("aria-pressed", "true")
-  await close.click()
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click()
   await expect(panel(page)).toHaveCount(0)
 })
 
 test("back from the video and from MathLab to the same page, question and state", async ({
   page,
 }) => {
-  await openBook(page, "/book/TEST_SE1/3?view=larger")
+  await openBook(page, "/book/TEST_SE1/3")
   await rest(page, "pr1.q1").locator("[data-more]").click()
   await expect(hint(page, 1)).toBeVisible()
   await press(page, "إظهار الحل")
@@ -265,37 +238,28 @@ test("back from the video and from MathLab to the same page, question and state"
   }
 })
 
-test("turning, the strip of the lesson, and «توقفت هنا» at the next visit", async ({
+test("the lesson's end beside its last page, and «توقفت هنا» at the next visit", async ({
   page,
 }) => {
-  await openBook(page)
-  const strip = page.getByRole("navigation", { name: "صفحات الدرس" })
-  await expect(strip.getByRole("link")).toHaveCount(5)
-  await expect(strip.locator("[aria-current=page]")).toHaveText("11")
-  await page.getByRole("link", { name: "الصفحة التالية" }).click()
-  await expect(page).toHaveURL("/book/TEST_SE1/2")
-  await expect(strip.locator("[aria-current=page]")).toHaveText("12")
-  await strip.getByRole("link", { name: "صفحة 15" }).click()
-  await expect(page).toHaveURL("/book/TEST_SE1/5")
+  await openBook(page, "/book/TEST_SE1/5")
   // After the lesson's last page comes its end (D120).
-  await expect(page.getByRole("link", { name: "الصفحة التالية" })).toHaveCount(
-    0,
-  )
   await expect(page.getByRole("link", { name: "ختام الدرس" })).toBeVisible()
-  await page.getByRole("link", { name: "الصفحة السابقة" }).click()
-  await expect(page).toHaveURL("/book/TEST_SE1/4")
-  await strip.getByRole("link", { name: "صفحة 11" }).click()
+  await page.goto("/book/TEST_SE1/1")
+  await expect(page.getByRole("link", { name: "ختام الدرس" })).toHaveCount(0)
 
   // The sheet of a part of an example is where the student stops.
   const saved = page.waitForResponse("**/practice/book-place")
   await door(page, "ex1.q2", "sheet").click()
   await saved
   await leaveScreen(page)
-  if (!small(page))
-    await expect(page.locator("[data-saved-place]")).toHaveText(
-      "مكانك محفوظ عند مثال 1، الفرع 2",
-    )
-  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
+  await page.getByRole("button", { name: "الصفحات" }).click()
+  await expect(page.locator("[data-saved-place]")).toHaveText(
+    "مكانك محفوظ عند مثال 1، الفرع 2",
+  )
+  // From here the lesson's end is open from any of its pages.
+  await expect(page.getByRole("link", { name: "ختام الدرس" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.getByRole("link", { name: "رجوع إلى فهرس كتاب الطالب" }).click()
   await expect(page).toHaveURL("/book/TEST_SE1")
   await expect(page.locator(".bk-under-strip")).toContainText(
     "توقفت عند مثال 1، الفرع 2.",
@@ -303,59 +267,23 @@ test("turning, the strip of the lesson, and «توقفت هنا» at the next vi
   await page.getByRole("link", { name: "كمّل من مكانك صفحة 11" }).click()
   await expect(page).toHaveURL("/book/TEST_SE1/1")
   await expect(page.locator("[data-stay]")).toHaveText("توقفت هنا")
+  await expect(zone(page, "ex1.q2")).toHaveAttribute("data-on", "true")
   await picture(page, "stay")
-  const { onPrint, overlapping } = await layer(page, "TEST_SE1", 1)
-  expect({ onPrint, overlapping }).toEqual({ onPrint: [], overlapping: 0 })
+  const { onPrint, overlapping } = await layer(page, 1)
+  expect({ onPrint, overlapping }).toEqual({ onPrint: [], overlapping: [] })
 })
 
-test("a phone: the whole page first, then larger at what was pressed", async ({
-  page,
-}) => {
-  test.skip(!small(page), "a computer shows the page at its size")
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await openBook(page, "/book/TEST_SE1/3")
-  await drawn(page)
-  await expect(leaf(page)).toHaveAttribute("data-leaf", "whole")
-  // Two icons, named once over the page.
-  await expect(page.locator(".bk-legend")).toHaveText("فيديو الشرحMathLab")
-  await page.getByRole("button", { name: "كبّر السؤال 2" }).click()
-  await expect(leaf(page)).toHaveAttribute("data-leaf", "larger")
-  await expect(spot(page, "pr1.q2")).toBeFocused()
-  const part = page.locator("[data-part-of-page]").filter({
-    has: page.locator('[data-pair$="/pr1.q2"]'),
-  })
-  const { y } = (await part.boundingBox()) ?? { y: -1 }
-  expect(y).toBeGreaterThanOrEqual(55)
-  expect(await smallTargets(page, "[data-part-of-page] button")).toEqual([])
-  await picture(page, "larger")
-  expect(await sideways(page)).toBeLessThanOrEqual(0)
-
-  // The phone's back button makes it whole again.
-  await page.goBack()
-  await expect(leaf(page)).toHaveAttribute("data-leaf", "whole")
-  // A press beside the questions opens the nearest piece: here the figure.
-  const box = await leaf(page).boundingBox()
-  const figure = await page.locator("svg.bk-slice").last().boundingBox()
-  if (!box || !figure) throw new Error("not on the page")
-  await page
-    .locator("svg.bk-slice")
-    .last()
-    .click({
-      position: { x: box.width / 2, y: figure.height / 3 },
-    })
-  await expect(spot(page, "f1")).toBeFocused()
-  await page.getByRole("button", { name: "كاملة" }).click()
-  await expect(leaf(page)).toHaveAttribute("data-leaf", "whole")
-  // An address that opens a question opens it where it can be read.
-  await page.goto("/book/TEST_SE1/3?open=pr1.q1")
-  await expect(leaf(page)).toHaveAttribute("data-leaf", "larger")
+test("an address that opens a question opens it in sight", async ({ page }) => {
+  await openBook(page, "/book/TEST_SE1/3?open=pr1.q1")
   await expect(panel(page)).toBeInViewport()
+  await expect(zone(page, "pr1.q1")).toHaveAttribute("data-on", "true")
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
 })
 
 test("figure parts: what is printed, and a meaning only when there is one", async ({
   page,
 }) => {
-  await openBook(page, "/book/TEST_SE1/2?view=larger")
+  await openBook(page, "/book/TEST_SE1/2")
   await page.getByRole("button", { name: "أجزاء الرسمة" }).click()
   await panel(page)
     .getByRole("button", { name: /^المحور/ })
@@ -476,8 +404,8 @@ test("the assistant's key, and the way out of the account", async ({
   await openBook(page)
   await page.getByRole("button", { name: /مساعدك$/ }).click()
   await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
-  // A page of the book on a phone has no key of the settings over it.
-  if (small(page)) await page.goto("/subjects")
+  // The open book has no key of the settings over it.
+  await page.goto("/subjects")
   await pressAccount(page, "تسجيل الخروج")
   await expect(page).toHaveURL("/login")
 })
@@ -643,8 +571,7 @@ test("missing pages and books, a lost connection, and signed out", async ({
     .poll(() =>
       page
         .getByRole("img", { name: /^صفحة 11/ })
-        .locator("image")
-        .evaluate((image) => !!image.getAttribute("href")),
+        .evaluate((image) => (image as HTMLImageElement).naturalWidth > 1),
     )
     .toBe(true)
 })

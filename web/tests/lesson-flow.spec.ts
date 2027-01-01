@@ -54,7 +54,7 @@ async function check(page: Page, name: string) {
     ...(await smallTargets(
       page,
       "a, button, input, summary",
-      "[data-leaf=wide], [data-leaf=whole]",
+      ".rd-leaf:not(.rd-phone), [data-leaf=whole]",
     )),
   )
   expect(problems).toEqual([])
@@ -76,15 +76,16 @@ test("each book opens where the student stopped in it", async ({ page }) => {
   await expect(tile(page, "TEST_SE1")).toContainText("صفحة 12 من 40")
   await goOn(page, "TEST_SE1")
   await expect(page).toHaveURL("/book/TEST_SE1/2")
-  await page.getByRole("link", { name: "الصفحة التالية" }).last().click()
-  await expect(page).toHaveURL("/book/TEST_SE1/3")
-  if (test.info().project.name === "phone")
-    await page.getByRole("button", { name: "كبّر السؤال 1" }).click()
-  await page.locator('[data-spot$="/pr1.q1"]').click()
+  // On a computer page 13 lies open beside it already.
+  if (test.info().project.name === "phone") {
+    await page.getByRole("button", { name: "الصفحة التالية" }).click()
+    await expect(page).toHaveURL("/book/TEST_SE1/3")
+  }
+  await page.locator('[data-shown] [data-rest$="/pr1.q1"] [data-more]').click()
   await expect(panel(page)).toBeVisible()
 
   // Left at once: what is shown next already knows the place.
-  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
+  await page.getByRole("link", { name: "رجوع إلى فهرس كتاب الطالب" }).click()
   await expect(
     page.getByRole("link", { name: "كمّل من مكانك صفحة 13" }),
   ).toBeVisible()
@@ -98,7 +99,11 @@ test("each book opens where the student stopped in it", async ({ page }) => {
   await expect(page).toHaveURL("/book/TEST_SE1/3?open=pr1.q1")
   await expect(panel(page)).toBeVisible()
 
-  await page.locator('[data-pair$="/pr1.q2"] [data-open=sheet]').click()
+  await page.keyboard.press("Escape")
+  await expect(panel(page)).toHaveCount(0)
+  await page
+    .locator('[data-shown] [data-pair$="/pr1.q2"] [data-open=sheet]')
+    .click()
   await expect(screen(page)).toHaveAttribute("data-full-screen", "sheet")
   await page.goto(MATHS)
   await goOn(page, "TEST_SE1")
@@ -143,7 +148,9 @@ test("hints: one at a time when asked, two at most, and still open after", async
   await expect(hints.locator(".katex")).toHaveCount(1)
   await expect(hints.getByRole("heading")).toBeFocused()
   // The question stays on the page, and the solution stays blurred (D95, D96).
-  await expect(page.locator('[data-spot$="/pr1.q1"]')).toBeVisible()
+  await expect(
+    page.locator('[data-shown] [data-zone$="/pr1.q1"]'),
+  ).toHaveAttribute("data-on", "true")
   await expect(panel(page).locator("[data-solution]")).toHaveCSS(
     "filter",
     "blur(6px)",
@@ -163,7 +170,9 @@ test("hints: one at a time when asked, two at most, and still open after", async
   // Opened hints are there again, on the page and where the student writes.
   await page.reload()
   await expect(hints).toHaveCount(2)
-  await page.locator('[data-pair$="/pr1.q1"] [data-open=sheet]').click()
+  await page
+    .locator('[data-shown] [data-pair$="/pr1.q1"] [data-open=sheet]')
+    .click()
   await expect(screen(page).locator("[data-hint]")).toHaveCount(2)
   await page.screenshot({
     path: `.screenshots/flow-hint-sheet-${test.info().project.name}.png`,
@@ -203,7 +212,9 @@ test("a solution shown while offline is counted when the connection is back", as
     "filter",
     "none",
   )
-  await page.locator('[data-rest$="/pr1.q2"] [data-show]').click()
+  // What opened for the first lies over the next one: it is put away.
+  await page.keyboard.press("Escape")
+  await page.locator('[data-shown] [data-rest$="/pr1.q2"] [data-show]').click()
   await expect(panel(page).locator("[data-solution]")).toContainText("دليل")
   await page.unroute("**/practice/solutions/opened")
   const told: string[] = []

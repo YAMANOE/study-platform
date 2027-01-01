@@ -68,7 +68,7 @@ async function checkScreen(page: Page, name: string) {
     ...(await smallTargets(
       page,
       "a, button, input",
-      "[data-leaf=wide], [data-leaf=whole]",
+      ".rd-leaf:not(.rd-phone), [data-leaf=whole]",
     )),
   )
   expect(problems).toEqual([])
@@ -124,7 +124,7 @@ test("study is on one device, and moves after the student confirms it", async ({
   // The first one hears of it at its next step, also on a page it had read.
   await page
     .getByRole("navigation", { name: "صفحات الكتاب" })
-    .getByRole("link", { name: "الصفحة التالية" })
+    .getByRole("button", { name: "الصفحة التالية" })
     .click()
   await expect(stopped(page)).toBeVisible()
   // Everything that is not study is still open there.
@@ -402,7 +402,7 @@ test("another student who signs in here finds nothing of the one before", async 
   await expect(page.getByText(/انتهى دخولك لحسابك/)).toBeVisible()
   // Inside the app all the way, so that the tab keeps what is in its memory.
   await leave(page)
-  await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
+  await page.getByRole("link", { name: "رجوع إلى فهرس كتاب الطالب" }).click()
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),

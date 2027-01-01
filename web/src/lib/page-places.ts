@@ -1,4 +1,9 @@
-import type { Example, ReaderPage, Unit } from "@/lib/reader-page"
+import {
+  type Example,
+  isWithin,
+  type ReaderPage,
+  type Unit,
+} from "@/lib/reader-page"
 
 /**
  * Where the keys of the open book stand (board J96): in the blank paper nearest
@@ -11,7 +16,7 @@ type Sums = { columns: number; rows: number; sums: Int32Array }
 export type Ink = {
   /** Anything darker than a pale tint. */
   print: Sums
-  /** Only where the picture changes: an even colour counts as blank. */
+  /** Only where the picture changes: an even light colour counts as blank. */
   edges: Sums
 }
 
@@ -19,6 +24,8 @@ export type Ink = {
 const COLUMNS = 620
 const DARK = 205
 const EDGE = 28
+/** No words of ours can be read on a colour darker than this. */
+const DEEP = 120
 
 /** `level(x, y)` is the darkest of a pixel's three colours, from 0 to 255. */
 export function inkOf(
@@ -58,6 +65,7 @@ export function inkOf(
     print: sum((cell) => least[cell] < DARK),
     edges: sum(
       (cell, x, y) =>
+        least[cell] < DEEP ||
         most[cell] - least[cell] > EDGE ||
         (x > 0 && Math.abs(least[cell] - least[cell - 1]) > EDGE) ||
         (y > 0 && Math.abs(least[cell] - least[cell - columns]) > EDGE),
@@ -79,13 +87,7 @@ const dark = ({ columns, sums }: Sums, [x0, y0, x1, y1]: Cells) =>
  * line, a square or a column, or on two or three lines.
  */
 export type Form =
-  | "words"
-  | "short"
-  | "icons"
-  | "square"
-  | "column"
-  | "two"
-  | "three"
+  "words" | "short" | "icons" | "square" | "column" | "two" | "three"
 
 /** Parts of the page's width and height; `y` is the middle. */
 export type Spot = {
@@ -103,7 +105,8 @@ export type Places = {
   goesOn: Record<string, Spot>
   /** One group, or one for each part of it: two keys, the book's question, the lesson. */
   end: Record<string, Spot[]>
-  units: Record<string, Spot>
+  /** One group, or its doors and its help apart where the page is crowded. */
+  units: Record<string, Spot[]>
   /** «توقفت هنا» */
   stay?: Spot
   /** How often print had to be crossed at last: 0 on all but a few pages. */
@@ -143,6 +146,17 @@ const LAST: Record<Size, Want[]> = {
   ],
 }
 
+const PAIRS: Record<Size, [Want, Want]> = {
+  open: [
+    ["icons", 54, 24],
+    ["column", 26, 52],
+  ],
+  large: [
+    ["icons", 60, 28],
+    ["column", 30, 62],
+  ],
+}
+
 /** The width of a key with these words, in pixels. */
 export type Measure = (words: string) => number
 
@@ -157,6 +171,8 @@ export const END = {
 const GAP = 4
 /** Room for «19» before its keys. */
 const NAME = 28
+/** In cells of the page: about as many pixels of the open book. */
+const NEAR = 12
 
 /** The widths of an example's last keys, as they stand together. */
 export function endWidths({ units, check }: Example, measure: Measure) {
@@ -230,7 +246,9 @@ export function placesOf(
         const from = left + dx
         if (from < 0.008 * W || from + w > 0.992 * W) continue
         const box: Cells = [from, top, from + w, top + h]
-        if (dark(paper, box)) continue
+        // A hair of white around it: the browser rounds where it stands.
+        if (dark(paper, [from - 1, top - 1, from + w + 1, top + h + 1]))
+          continue
         if (used.some((one) => meet(box, one))) continue
         if (own) {
           const gap = distance(box, own)
@@ -307,9 +325,15 @@ export function placesOf(
         0.05,
         0.03,
       )
-      places.units[unit.id] = box
-        ? put("column", box)
-        : anywhere([column, TWO[size][TWO[size].length - 1]], 0.05, unit.box[1])
+      places.units[unit.id] = [
+        box
+          ? put("column", box)
+          : anywhere(
+              [column, TWO[size][TWO[size].length - 1]],
+              0.05,
+              unit.box[1],
+            ),
+      ]
     }
     if (example.to) {
       const want: Want = ["words", 136, 24]
@@ -339,15 +363,13 @@ export function placesOf(
     const tries: [Want, number, number, number, number][] = [
       [one, 0.08, y + 0.022, 0.4, 0.035],
       [two, 0.08, y + 0.03, 0.7, 0.06],
-      ...several.map(
-        (want): [Want, number, number, number, number] => [
-          want,
-          0.08,
-          y + 0.03,
-          0.9,
-          0.1,
-        ],
-      ),
+      ...several.map((want): [Want, number, number, number, number] => [
+        want,
+        0.08,
+        y + 0.03,
+        0.9,
+        0.1,
+      ]),
       [two, 0.3, y, 0.9, 0.16],
     ]
     for (const [want, x, at, across, down] of tries) {
@@ -403,40 +425,61 @@ export function placesOf(
     const row1 = together()
     if (row1) {
       for (const [unit, form, box] of row1)
-        places.units[unit.id] = spot(form, box)
+        places.units[unit.id] = [spot(form, box)]
       continue
     }
     for (const unit of units) places.units[unit.id] = alone(unit, wants(unit))
   }
 
-  function alone(unit: Unit, wants: Want[]) {
+  function alone(unit: Unit, wants: Want[]): Spot[] {
     const [x0, y0, x1, y1] = unit.box
-    const edge = (want: Want) =>
-      unit.rtl ? x1 - (want[1] * scale) / W : x0
+    const own = cells(unit)
+    /** So near that nobody asks whose it is. */
+    const near = (box?: Cells) => box && distance(box, own) <= NEAR
     for (const want of wants) {
-      const box = find(want, edge(want), y1 + 0.015, 0.3, 0.05, { unit })
-      if (box) return put(want[0], box)
+      const x = unit.rtl ? x1 - (want[1] * scale) / W : x0
+      const box = find(want, x, y1 + 0.015, 0.3, 0.05, { unit })
+      if (box && near(box)) return [put(want[0], box)]
     }
-    if (unit.solved)
-      for (const want of LAST[size]) {
-        const w = (want[1] * scale) / W
-        const box = find(
-          want,
-          x0 - w - (unit.rtl ? 0 : 0.01),
-          (y0 + y1) / 2,
-          0.35,
-          0.05,
-          { unit },
-        )
-        if (box) return put(want[0], box)
+    const others = unit.solved ? LAST[size] : []
+    for (const want of others) {
+      const w = (want[1] * scale) / W
+      const sides = [x0 - w - (unit.rtl ? 0 : 0.01), x1 + 0.01]
+      for (const x of sides) {
+        const box = find(want, x, (y0 + y1) / 2, 0.2, 0.05, { unit })
+        if (box && near(box)) return [put(want[0], box)]
       }
-    const named = wants.map(
-      ([form, width, height]): Want => [form, width + NAME, height],
+    }
+    if (unit.solved) {
+      // Two and two, each pair where there is room for it.
+      const from = used.length
+      const pairs: Spot[] = []
+      for (const part of [0, 1]) {
+        const [line, column] = PAIRS[size]
+        const x = x0 + (part * (line[1] + 2) * scale) / W
+        const box = [
+          find(line, x, y1 + 0.015, 0.4, 0.05, { unit }),
+          find(column, x1 + 0.01, (y0 + y1) / 2, 0.3, 0.05, { unit }),
+          find(column, x0 - 0.05, (y0 + y1) / 2, 0.2, 0.05, { unit }),
+        ].find(near)
+        if (!box) break
+        const tall = box[3] - box[1] > box[2] - box[0]
+        pairs.push(put(tall ? "column" : "icons", box))
+      }
+      if (pairs.length === 2) return pairs
+      used.length = from
+    }
+    // Further off its number comes along: beside keys in a line, or over them.
+    const named = [...wants.slice(-1), ...others].map(
+      ([form, width, height]): Want =>
+        form === "square" || form === "column"
+          ? [form, width, height + NAME]
+          : [form, width + NAME, height],
     )
-    return { ...anywhere(named, x0, y1), named: true }
+    return [{ ...anywhere(named, x0, y1), named: true }]
   }
 
-  const kept = stay && page.units.find(({ id }) => id === stay)
+  const kept = stay && page.units.find(({ id }) => isWithin(id, stay))
   if (kept) {
     const want: Want = ["words", 78, 22]
     const box =
