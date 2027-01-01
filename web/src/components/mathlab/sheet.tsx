@@ -208,7 +208,7 @@ function Sheet({
   const wholeNow = useRef(whole)
   wholeNow.current = whole
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: made once; what changes goes through `set`.
+  // Made once: what changes goes through `set`.
   useLayoutEffect(() => {
     if (!pad.current || !ink.current || !over.current) return
     let rubbed = 0

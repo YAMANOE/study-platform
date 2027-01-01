@@ -1002,8 +1002,8 @@ test("while he writes, nothing is laid out again and no frame is long", async ({
   )
   await press("mouseReleased", at(500), "pen", 0)
   expect(after - before).toBe(0)
-  // Another test runs beside this one, so this is only a floor: the numbers of
-  // a quiet machine are in docs/mathlab-research.md.
+  // Another test runs beside this one, so this is only a floor: the measured
+  // numbers are in docs/mathlab-research.md.
   const sorted = [...frames].sort((a, b) => a - b)
   expect(sorted[Math.floor(sorted.length / 2)]).toBeLessThan(50)
   expect((await settled(page)).strokes).toHaveLength(301)

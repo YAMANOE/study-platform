@@ -92,7 +92,6 @@ export function FullScreen({
     }
   }, [])
   // The screen reader hears which of the two is on the screen now.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when one takes the other's place.
   useEffect(
     () =>
       dialog.current
