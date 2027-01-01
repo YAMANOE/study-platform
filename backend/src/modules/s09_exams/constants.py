@@ -22,7 +22,7 @@ OUTAGE_FROM = 2 * CONTACT_EVERY
 """A longer silence than this is a lost connection. It then counts from the last contact, which is the last moment the
 connection is known to have worked."""
 
-HELP_CLOSED = "عندك امتحان جارٍ. التلميحات والشرح والحلول تفتح بعد تسليمه."
+HELP_CLOSED = "عندك امتحان جارٍ. صفحات الكتاب والتلميحات والشرح والحلول تفتح بعد تسليمه."
 """What the student reads in place of any help while an exam runs."""
 
 EXAM_ID_MAX_LENGTH = 40

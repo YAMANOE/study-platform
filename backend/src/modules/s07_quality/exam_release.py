@@ -83,6 +83,12 @@ class LessonOfExam(_Part):
     """The PDF sheet it starts on, as the library names a lesson."""
 
 
+class PlaceOfQuestion(_Part):
+    book_id: Annotated[str, Field(min_length=1, max_length=40)]
+    page: Annotated[int, Field(ge=1)]
+    """The PDF sheet, as the library names a page."""
+
+
 class ReleasedQuestion(_Part):
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
     text: Text
@@ -94,6 +100,8 @@ class ReleasedQuestion(_Part):
     """What it asks about. Never on the paper: the student is to see alone which way fits (D131)."""
     lesson: LessonOfExam | None = None
     """The lesson it is from, one of the exam's. Told after the submission only (D131)."""
+    place: PlaceOfQuestion | None = None
+    """Where the book has it. Told after the submission only (D278)."""
     marks: Annotated[int, Field(ge=1, le=100)] = 1
     approved_by: ShortText | None = None
     """The teacher who approved it. Every question of an exam needs one (D115, D244)."""

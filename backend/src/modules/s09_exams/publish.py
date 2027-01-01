@@ -13,7 +13,7 @@ from ..s07_quality.exam_release import ExamRelease, ReleasedQuestion, ReleaseErr
 from .constants import EXAM_PUBLISHED
 from .ledger import LEDGER
 from .models import Exam, ExamKey, ExamPaper
-from .schemas import Figure, LessonRef, PaperOption, PaperQuestion, QuestionKey
+from .schemas import Figure, LessonRef, PaperOption, PaperQuestion, PlaceRef, QuestionKey
 
 
 def _paper(question: ReleasedQuestion) -> dict[str, Any]:
@@ -35,6 +35,7 @@ def _key(question: ReleasedQuestion) -> dict[str, Any]:
         why_wrong={option.id: option.why_wrong for option in question.options if option.why_wrong},
         idea=question.idea,
         lesson=question.lesson and LessonRef(book_id=question.lesson.book_id, first_page=question.lesson.first_page),
+        place=question.place and PlaceRef(book_id=question.place.book_id, page=question.place.page),
     ).model_dump(mode="json")
 
 
@@ -57,8 +58,9 @@ async def publish_exam(
     if not content["lessons"]:
         del content["lessons"]
     for one in content["questions"]:
-        if one["lesson"] is None:
-            del one["lesson"]
+        for name in ("lesson", "place"):
+            if one[name] is None:
+                del one[name]
     content_hash = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
     values: dict[str, Any] = {
         "title": release.title,

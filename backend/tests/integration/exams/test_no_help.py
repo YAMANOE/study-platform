@@ -1,15 +1,18 @@
-"""No hint, explanation or solution while an exam runs, and all of them after it (D20, D131, D132)."""
+"""No page of a book, hint, explanation or solution while an exam runs, and all of them after it (D20, D131, D278)."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from fastapi.routing import APIRoute
 from httpx import AsyncClient, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.modules.s05_library.routes import router as library
 from src.modules.s08_practice.models import HelpOpening
+from src.modules.s09_exams.access import no_exam_running
 from tests.integration.entitlements.helpers import said, subscribed
 from tests.integration.exams.conftest import Publish
 from tests.integration.exams.helpers import Seat, Time, seat
@@ -17,7 +20,8 @@ from tests.integration.library.conftest import BOOK, Shelf, shelf  # noqa: F401
 from tests.integration.practice.test_api import position, sheet
 from tests.integration.practice.test_lesson_flow import EXAMPLE, HINTS, OPEN, QUESTION, SOLUTIONS, fill
 
-PAGE = f"/api/v1/library/books/{BOOK}/pages/10"
+LIBRARY = f"/api/v1/library/books/{BOOK}"
+PAGE = f"{LIBRARY}/pages/10"
 CLOSED = (409, "exam_in_progress")
 
 
@@ -38,11 +42,11 @@ HELP: dict[str, Callable[[Seat], Awaitable[Response]]] = {
     "open a hint": lambda one: write(one, "POST", OPEN, {"activity_id": QUESTION, "level": 1}),
     "solutions": lambda one: write(one, "POST", SOLUTIONS, {"activity_ids": [QUESTION]}),
     "explanation": lambda one: one.client.get("/api/v1/library/explanation", params={"activity": EXAMPLE}),
+    "page": lambda one: one.client.get(PAGE),
+    "page image": lambda one: one.client.get(f"{PAGE}/image"),
+    "lesson parts": lambda one: one.client.get(f"{LIBRARY}/lessons/10"),
+    "contents": lambda one: one.client.get(f"{LIBRARY}/contents"),
 }
-
-
-def solution(page: Response) -> object:
-    return next(one["solution"] for one in page.json()["elements"] if one["id"] == QUESTION)
 
 
 @pytest.mark.parametrize("name", list(HELP))
@@ -54,25 +58,36 @@ async def test_help_is_refused_during_the_exam_and_opens_after_it(reader: Seat, 
 
     assert said(refused) == CLOSED
     assert refused.json()["attempt_id"] == reader.attempt
-    assert refused.json()["message"] == "عندك امتحان جارٍ. التلميحات والشرح والحلول تفتح بعد تسليمه."
+    assert refused.json()["message"] == "عندك امتحان جارٍ. صفحات الكتاب والتلميحات والشرح والحلول تفتح بعد تسليمه."
     assert await db_session.scalar(select(func.count()).select_from(HelpOpening)) == 0
     await reader.submit()
     assert (await ask(reader)).status_code == 200
 
 
-async def test_a_page_can_be_read_without_its_solutions(reader: Seat):
-    before = await reader.client.get(PAGE)
-    assert (solution(before)["result"], before.json()["help_closed"]) == ("$4$", None)  # type: ignore[index]
+async def test_no_page_of_the_book_is_sent_even_to_a_browser_that_has_it(reader: Seat):
+    """A copy of the picture that the browser kept is asked about each time, and is not confirmed during the exam."""
+    picture = await reader.client.get(f"{PAGE}/image")
+    kept = {"If-None-Match": picture.headers["ETag"]}
+    assert (await reader.client.get(f"{PAGE}/image", headers=kept)).status_code == 304
     await reader.start()
 
-    during = await reader.client.get(PAGE)
+    page = await reader.client.get(PAGE)
 
-    assert during.status_code == 200
-    assert solution(during) is None
-    assert during.json()["help_closed"]["attempt_id"] == reader.attempt
-    assert [one["text"] for one in during.json()["elements"]] == [one["text"] for one in before.json()["elements"]]
-    await reader.submit()
-    assert (await reader.client.get(PAGE)).json() == before.json()
+    assert said(page) == CLOSED
+    assert not {"elements", "image_url"} & page.json().keys()
+    assert said(await reader.client.get(f"{PAGE}/image", headers=kept)) == CLOSED
+
+
+async def test_every_route_of_a_book_is_either_closed_or_known_to_print_nothing_of_it(reader: Seat):
+    """A new library route must be put on one side or the other. The open ones give names, numbers and covers (D278)."""
+    names = {"/books", "/subjects", "/covers", "/books/{book_id}/cover", "/books/{book_id}/lessons", "/books/{book_id}/pages"}
+    closed = {
+        route.path
+        for route in library.routes
+        if isinstance(route, APIRoute) and no_exam_running.dependency in {one.call for one in route.dependant.dependencies}
+    }
+
+    assert {route.path for route in library.routes if isinstance(route, APIRoute)} - closed == names
 
 
 async def test_a_hint_opened_before_is_closed_too_and_so_is_its_replay(reader: Seat):

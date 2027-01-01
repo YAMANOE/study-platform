@@ -45,6 +45,11 @@ class LessonRef(BaseModel):
     first_page: int
 
 
+class PlaceRef(BaseModel):
+    book_id: str
+    page: int
+
+
 class QuestionKey(BaseModel):
     """What the student sees of a question after submitting."""
 
@@ -55,6 +60,7 @@ class QuestionKey(BaseModel):
     why_wrong: dict[str, str]
     idea: str | None
     lesson: LessonRef | None = None
+    place: PlaceRef | None = None
 
 
 class Receipt(BaseModel):
@@ -214,6 +220,8 @@ class ReviewedQuestion(PaperQuestion):
     idea: str | None
     lesson: LessonRef | None
     """The lesson it is from, when the release said (never on the paper: D131)."""
+    place: PlaceRef | None
+    """The book and the sheet it is on, when the release said (never on the paper: D278)."""
     spent_seconds: int
     changes: list[Change]
     """Every confirmed choice, the first one first."""

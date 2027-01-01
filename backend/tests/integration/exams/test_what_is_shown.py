@@ -30,6 +30,21 @@ async def test_the_lessons_are_named_before_and_each_questions_own_only_after(ph
     assert result["started_at"] <= result["receipt"]["submitted_at"]
 
 
+async def test_the_place_in_the_book_is_told_only_after(phone: Seat, publish: Publish):
+    place = {"book_id": "MT11_SE1", "page": 8}
+    questions = [question(1, place=place), question(2)]
+    assert await publish(id="TEST-2", questions=questions) == "added"
+    assert await publish(id="TEST-2", questions=questions) == "unchanged"
+
+    started = await phone.start("TEST-2")
+
+    assert '"place"' not in started.text + (await phone.open()).text + (await phone.get("/TEST-2")).text
+    assert "MT11_SE1" not in started.text
+    submitted = await phone.submit()
+    assert '"place"' not in submitted.text
+    assert [one["place"] for one in (await phone.result()).json()["questions"]] == [place, None]
+
+
 async def test_where_a_running_exam_stands(phone: Seat, time: Time):
     assert (await phone.get("/TEST-1")).json()["attempt"] is None
     clock = (await phone.start()).json()["clock"]
