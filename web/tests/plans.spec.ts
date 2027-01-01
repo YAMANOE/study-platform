@@ -185,28 +185,96 @@ test("a guardian agrees by the link, then a plan opens the lesson, then the cons
   const asked: string[] = []
   guardian.on("request", (request) => asked.push(request.url()))
   await guardian.goto(link)
-  await expect(heading(guardian, "موافقة ولي الأمر")).toBeVisible()
-  await expect(guardian.getByText("الطالب: أحمد")).toBeVisible()
-  // The words of the API, line by line, and that they are a draft.
-  await expect(guardian.locator("[data-consent-text]")).toHaveText(
-    "نص تجريبي للموافقة.\nالسطر الثاني من النص.",
-  )
+  await expect(heading(guardian, "موافقتك على حساب أحمد")).toBeVisible()
+  // The words of the API and no others, each part under its own name.
+  const words = guardian.locator("[data-consent-text]")
+  const rows = words.locator("details")
+  await expect(rows.locator("summary")).toHaveText([
+    "ماذا نجمع",
+    "لماذا",
+    "أين تُخزَّن",
+    "سحب الموافقة",
+    "ماذا لن ترى؟",
+  ])
+  await expect(rows.locator(".con-a")).toHaveText([
+    "سطر تجريبي أول، وفيه فاصلة.",
+    "سطر تجريبي ثانٍ.",
+    "سطر تجريبي ثالث.وجملة بعده.",
+    "سطر تجريبي رابع.",
+    "هذه الصفحة لا تعرض علامات الطالب ولا محادثاته.",
+  ])
+  await expect(
+    words.getByText("سطر تجريبي أخير، قرأت ما سبق وأوافق عليه."),
+  ).toBeVisible()
+  expect(
+    await rows.evaluateAll((all) =>
+      all.map((one) => (one as HTMLDetailsElement).open),
+    ),
+  ).toEqual([true, false, false, false, false])
   await expect(
     guardian.getByText("هذا النص مسودة، ولم يراجعه محامٍ بعد."),
   ).toBeVisible()
+  // The slip says whose account it is by the first name alone (D272).
+  await expect(guardian.locator("[data-slip] dl")).toHaveText(
+    "الاسمأحمدالحسابطالب، أقل من 18 سنةيفتح بعد الموافقةالحساب كاملًا",
+  )
+  await expect(guardian.getByText("الثاني عشر", { exact: true })).toHaveCount(0)
   await check(guardian, "guardian")
-  await press(guardian, "أوافق")
+
+  // The names come before the tick, and the tick before the two keys.
+  await rows.locator("summary").first().focus()
+  for (const _ of [1, 2, 3, 4, 5]) await guardian.keyboard.press("Tab")
+  const tick = guardian.getByRole("checkbox", { name: /^قرأت ما سبق/ })
+  await expect(tick).toBeFocused()
+  const [agree, refuse] = ["أوافق", "لا أوافق"].map((name) =>
+    guardian.getByRole("button", { name, exact: true }),
+  )
+  await guardian.keyboard.press("Tab")
+  await expect(agree).toBeFocused()
+  await guardian.keyboard.press("Tab")
+  await expect(refuse).toBeFocused()
+
+  // Not read, or refused: nothing is sent.
+  const answers = () => asked.filter((url) => url.endsWith("/consents/"))
+  await agree.click()
+  await expect(tick).toBeFocused()
+  await expect(tick).toHaveAccessibleDescription(
+    "اقرأ ما سبق، ثم ضع العلامة هنا.",
+  )
+  await refuse.click()
+  await expect(
+    guardian.getByRole("heading", { name: "لم تُسجَّل موافقة" }),
+  ).toBeFocused()
+  await check(guardian, "guardian-refused")
+  await press(guardian, "ارجع إلى الموافقة")
+  await expect(tick).toBeFocused()
+  await expect(tick).not.toBeChecked()
+  expect(answers()).toEqual([])
+
+  await tick.check()
+  await agree.click()
+  await expect(
+    guardian.getByRole("heading", { name: "سُجّلت موافقتك" }),
+  ).toBeFocused()
+  expect(answers()).toHaveLength(1)
+  await expect(guardian.locator("[data-slip]")).toContainText("تمت الموافقة")
   const withdrawal = await guardian.getByLabel("رابط سحب الموافقة").inputValue()
   expect(withdrawal).toMatch(/\/consent\/withdraw#./)
+  await guardian
+    .context()
+    .grantPermissions(["clipboard-read", "clipboard-write"])
+  await press(guardian, "انسخ رابط السحب")
+  await expect(guardian.getByText("نُسخ رابط السحب")).toBeVisible()
+  expect(await guardian.evaluate(() => navigator.clipboard.readText())).toBe(
+    withdrawal,
+  )
   await check(guardian, "guardian-done")
   // The token is in no address that was asked for.
   const secret = link.split("#")[1]
   expect(asked.filter((url) => url.includes(secret))).toEqual([])
   await guardian.goto("about:blank")
   await guardian.goto(link)
-  await expect(
-    guardian.getByText("استُعمل هذا الرابط من قبل، وسُجّلت الموافقة."),
-  ).toBeVisible()
+  await expect(heading(guardian, "استُعمل هذا الرابط من قبل")).toBeVisible()
 
   await page.reload()
   await expect(page.locator("[data-consent=guardian]")).toContainText(
@@ -293,7 +361,7 @@ test("a link that is cut, wrong or closed says so", async ({ page }) => {
   await page.goto("/consent")
   await expect(page.getByText(/^الرابط ناقص/)).toBeVisible()
   await page.goto("/consent#nothing")
-  await expect(page.getByText(/^هذا الرابط غير صحيح/)).toBeVisible()
+  await expect(heading(page, "هذا الرابط غير صحيح")).toBeVisible()
   await expect(page.getByRole("button")).toHaveCount(0)
   await page.goto("/consent/withdraw")
   await expect(page.getByText(/^الرابط ناقص/)).toBeVisible()
@@ -306,7 +374,51 @@ test("a link that is cut, wrong or closed says so", async ({ page }) => {
   const { body } = await call(page, "POST", "students/me/consent/link")
   await consent(page)
   await page.goto(body.link)
-  await expect(page.getByText(/^انتهت مدة هذا الرابط/)).toBeVisible()
+  await expect(heading(page, "انتهت صلاحية الرابط")).toBeVisible()
+  await expect(page.getByText("لم تُسجَّل أي موافقة بهذا الرابط.")).toBeVisible()
+  await check(page, "guardian-expired")
+})
+
+test("the guardian's page shows a first name, and nothing more of what it is sent", async ({
+  page,
+}) => {
+  await signUp(page)
+  const { body } = await call(page, "POST", "students/me/consent/link")
+  const answer = { name: "" }
+  await page.route("**/consents/open", async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.student_name = answer.name
+    json.grade = 12
+    await route.fulfill({ response, json })
+  })
+  for (const [name, shown, hidden] of [
+    ["سارة محمود التجريبي", "سارة", "محمود"],
+    ["عبد الرحمن خالد", "عبد الرحمن", "خالد"],
+    ["نور الدين علي", "نور الدين", "علي"],
+  ]) {
+    answer.name = name
+    await page.goto("about:blank")
+    await page.goto(body.link)
+    await expect(heading(page, `موافقتك على حساب ${shown}`)).toBeVisible()
+    const all = await page.locator("main").textContent()
+    expect(all).not.toContain(`${shown} ${hidden}`)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0)
+  }
+
+  // The words changed while they were read: read again, and tick again.
+  await page.route("**/consents/", (route) =>
+    route.fulfill({ status: 409, json: { code: "consent_text_changed" } }),
+  )
+  const tick = page.getByRole("checkbox")
+  await tick.check()
+  await press(page, "أوافق")
+  await expect(page.getByText(/^تغيّر النص بعد أن فتحت الصفحة/)).toBeVisible()
+  await expect(tick).not.toBeChecked()
 })
 
 test("Basic, Plus and Pro each open their own features, with no price", async ({

@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
-import { AppSheet, Lead } from "@/components/app/frame"
+import { AppSheet } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
 import { useSmall } from "@/components/app/small"
 import { BookError } from "@/components/book/book-error"
@@ -15,7 +15,7 @@ import { PageRegion } from "@/components/book/page-image"
 import { DoorPicture } from "@/components/subjects/doors"
 import { DRAWN, Drawn } from "@/components/subjects/drawn"
 import { PageLink } from "@/components/subjects/picture"
-import { Title } from "@/components/subjects/title"
+import { Solo, Title } from "@/components/subjects/title"
 import { type ActivityWork, ApiError, type LessonParts } from "@/lib/api"
 import { lessonExamsQuery } from "@/lib/exam"
 import {
@@ -37,6 +37,8 @@ import {
   counted,
   lessonPartsQuery,
   pageOf,
+  pagesFrom,
+  placeIn,
   QUESTIONS,
   UNFINISHED,
 } from "@/lib/subjects"
@@ -63,12 +65,12 @@ export const Route = createFileRoute("/_student/book/$bookId/lesson/$first")({
     ])
   },
   pendingComponent: () => (
-    <AppSheet className="app-sheet-plain">
+    <AppSheet className="app-sheet-plain sj-alone">
       <p role="status">جارٍ التحميل…</p>
     </AppSheet>
   ),
   errorComponent: ({ error }: ErrorComponentProps) => (
-    <AppSheet className="app-sheet-plain">
+    <AppSheet className="app-sheet-plain sj-alone">
       <BookError error={error} />
     </AppSheet>
   ),
@@ -110,9 +112,6 @@ function LessonEnd() {
   const next = lessons.find(({ first_page }) => first_page === after?.page)
   // A unit's last lesson is followed by its test, which has a name too.
   const part = between.find(({ first_page }) => first_page === after?.page)
-  const ends = [parts.pages[0], parts.pages.at(-1)].map(
-    (page) => page && printedNumber(page),
-  )
   const test = parts.checks.length > 0
   const testFirst = !read && !done && !inside && test
 
@@ -132,144 +131,132 @@ function LessonEnd() {
             : "تابع في الكتاب"}
       </Link>
     ) : (
-      <p>
+      <p className="app-soft">
         {lesson.last_page >= book.page_count
           ? "وصلت إلى آخر الكتاب."
           : "ما بعد هذا الدرس في الكتاب غير مجهّز بعد."}
       </p>
     )
 
-  const left = (
-    <div className="sj-left">
-      {testFirst && (
-        <div className="app-part">
-          <h2 className="app-strong">درسته على الورق أو مع أستاذ؟</h2>
-          <p className="app-soft mb-3">
-            ادخل من أي مدخل. لا يلزمك تقليب الصفحات ولا أي اختبار.
-          </p>
-          <Outside />
-          {onward(false)}
-        </div>
-      )}
-      {!testFirst && rest.length > 0 && (
-        <div className="app-part">
-          <h2 data-left className="app-strong">
-            {counted(rest.length, UNFINISHED)}
-          </h2>
-          <p className="app-soft mb-3">
-            محاولاتك محفوظة. وما تركته لا يُحسب خطأً.
-          </p>
-          <Link
-            to="/book/$bookId/$page"
-            params={{ bookId, page: String(rest[0].page) }}
-            search={{ open: elementKey(rest[0].activity_id) }}
-            className="app-key"
-          >
-            كمّلها من صفحة{" "}
-            {numberOf(parts, rest[0].page) ?? String(rest[0].page)}
-          </Link>
-        </div>
-      )}
-      {done && (
-        <div className="app-part">
-          <h2 className="sj-done app-strong">
-            <Drawn d={DRAWN.tick} />
-            كل تمارين الدرس مكتملة
-          </h2>
-          <p className="app-soft">محاولاتك محفوظة، وترجع لأي صفحة متى أردت.</p>
-        </div>
-      )}
+  // What is left to do, in one slim note: on the ground, or on a phone after
+  // the five ways in.
+  const left = testFirst ? (
+    <div className="sj-slim">
+      <div>
+        <h2 className="app-strong">درسته على الورق أو مع أستاذ؟</h2>
+        <p>ادخل من أي مدخل. لا يلزمك تقليب الصفحات ولا أي اختبار.</p>
+      </div>
+      <Outside />
+      {onward(false)}
     </div>
+  ) : rest.length > 0 ? (
+    <div className="sj-slim">
+      <div>
+        <h2 data-left className="app-strong">
+          {counted(rest.length, UNFINISHED)}
+        </h2>
+        <p>محاولاتك محفوظة. وما تركته لا يُحسب خطأً.</p>
+      </div>
+      <Link
+        to="/book/$bookId/$page"
+        params={{ bookId, page: String(rest[0].page) }}
+        search={{ open: elementKey(rest[0].activity_id) }}
+        className="app-key"
+      >
+        كمّلها من صفحة {numberOf(parts, rest[0].page) ?? String(rest[0].page)}
+      </Link>
+    </div>
+  ) : (
+    done && (
+      <div className="sj-slim">
+        <h2 className="sj-done app-strong">
+          <Drawn d={DRAWN.tick} />
+          كل تمارين الدرس مكتملة
+        </h2>
+        <p>محاولاتك محفوظة، وترجع لأي صفحة متى أردت.</p>
+      </div>
+    )
   )
 
+  const state = done
+    ? "أنهيت الدرس"
+    : read
+      ? "وصلت آخر الدرس"
+      : inside
+        ? `توقفت في صفحة ${pageOf(place)}`
+        : "فتحته من الفهرس"
+
   return (
-    <>
-      <Title
-        back={
-          inside ? (
-            <Link
-              to="/book/$bookId/$page"
-              params={{ bookId, page: String(place.page) }}
-              aria-label="ارجع إلى الكتاب"
-              className="app-square"
-            >
-              <Icon name="back" size={24} />
-            </Link>
-          ) : (
-            <Link
-              to="/book/$bookId"
-              params={{ bookId }}
-              aria-label="ارجع إلى الفهرس"
-              className="app-square"
-            >
-              <Icon name="back" size={24} />
-            </Link>
-          )
-        }
-      >
-        ختام الدرس
-      </Title>
-      <AppSheet
+    <Solo
+      top={
+        <Title
+          back={
+            inside ? (
+              <Link
+                to="/book/$bookId/$page"
+                params={{ bookId, page: String(place.page) }}
+                aria-label="ارجع إلى الكتاب"
+                className="app-square"
+              >
+                <Icon name="back" size={24} />
+              </Link>
+            ) : (
+              <Link
+                to="/book/$bookId"
+                params={{ bookId }}
+                aria-label="ارجع إلى الفهرس"
+                className="app-square"
+              >
+                <Icon name="back" size={24} />
+              </Link>
+            )
+          }
+          facts={[
+            <>
+              {state} · <b>{title}</b> · {placeIn(book.title, lesson)}
+            </>,
+            `${BOOK_KIND[book.kind]}، ${pagesFrom(parts)}`,
+          ]}
+          tool={
+            testFirst ? (
+              <Link
+                to="/book/$bookId/lesson/$first/test"
+                params={{ bookId, first }}
+                className="app-key app-key-main"
+              >
+                اختبر نفسك
+              </Link>
+            ) : (
+              onward(true)
+            )
+          }
+        >
+          ختام الدرس
+        </Title>
+      }
+    >
+      {!small && left}
+      <div
         style={subjectStyle(book.title) as React.CSSProperties}
-        className="sj-end-page"
+        className="app-sheet sj-card"
       >
-        <section aria-label="التالي" className="app-panel">
-          <Lead
-            state={
-              done
-                ? "أنهيت الدرس"
-                : read
-                  ? "وصلت آخر الدرس"
-                  : inside
-                    ? `توقفت في صفحة ${pageOf(place)}`
-                    : "فتحته من الفهرس"
-            }
-            title={title}
-            about={[
-              book.title,
-              lesson.unit_number && `الوحدة ${lesson.unit_number}`,
-            ]
-              .filter(Boolean)
-              .join("، ")}
-            colour={subjectStyle(book.title)["--subject-edge"]}
-            more={`${BOOK_KIND[book.kind]}، ${
-              ends[0] === ends[1]
-                ? `صفحة ${ends[0]}`
-                : `الصفحات ${ends[0]} إلى ${ends[1]}`
-            }`}
-          />
-          {testFirst ? (
-            <Link
-              to="/book/$bookId/lesson/$first/test"
-              params={{ bookId, first }}
-              className="app-key app-key-main"
-            >
-              اختبر نفسك
-            </Link>
-          ) : (
-            onward(true)
-          )}
-          {!small && left}
-        </section>
-        <div className="app-canvas">
-          <div className="sj-end">
-            <Doors parts={parts} bookId={bookId} first={first} />
-            {small && left}
-            <section aria-labelledby="lesson-pages" className="sj-pages-of">
-              <h2 id="lesson-pages" className="app-strong">
-                صفحات الدرس
-              </h2>
-              {!lesson.prepared && (
-                <p className="app-t14 app-no">
-                  الدرس ناقص. هنا الصفحات المجهّزة منه فقط.
-                </p>
-              )}
-              <Pages parts={parts} bookId={bookId} rest={rest} />
-            </section>
-          </div>
+        <div className="sj-end">
+          <Doors parts={parts} bookId={bookId} first={first} />
+          {small && left}
+          <section aria-labelledby="lesson-pages" className="sj-pages-of">
+            <h2 id="lesson-pages" className="app-strong">
+              صفحات الدرس
+            </h2>
+            {!lesson.prepared && (
+              <p className="app-t14 app-no">
+                الدرس ناقص. هنا الصفحات المجهّزة منه فقط.
+              </p>
+            )}
+            <Pages parts={parts} bookId={bookId} rest={rest} />
+          </section>
         </div>
-      </AppSheet>
-    </>
+      </div>
+    </Solo>
   )
 }
 
@@ -472,7 +459,7 @@ function Outside() {
       <button
         type="button"
         onClick={() => setTold(true)}
-        className="app-act mb-3"
+        className="app-quiet sj-outside"
       >
         <Drawn d={DRAWN.plus} />
         درسته خارج المنصة

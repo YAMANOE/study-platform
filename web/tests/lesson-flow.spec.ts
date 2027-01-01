@@ -85,7 +85,12 @@ test("each book opens where the student stopped in it", async ({ page }) => {
 
   // Left at once: what is shown next already knows the place.
   await page.getByRole("link", { name: "ارجع إلى فهرس كتاب الطالب" }).click()
-  await expect(page.locator(".app-lead")).toContainText("صفحة 13، السؤال 1")
+  await expect(
+    page.getByRole("link", { name: "كمّل من مكانك صفحة 13" }),
+  ).toBeVisible()
+  await expect(page.locator(".bk-under-strip")).toContainText(
+    "توقفت عند السؤال 1.",
+  )
   await page.goto(MATHS)
   await expect(tile(page, "TEST_SE1")).toContainText("صفحة 13")
   await check(page, "resume")

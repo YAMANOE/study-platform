@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test"
 
 import { begun, expectPlayer, leave, positionOf } from "./explain"
 import { smallTargets } from "./keys"
+import { soloFaults } from "./solo"
 import { call, makeAccount, subscribe } from "./student"
 
 // «موادي», a subject, the lesson's end, its summary and «اختبر نفسك», on the
@@ -29,7 +30,7 @@ async function open(
 const small = (page: Page) => (page.viewportSize()?.width ?? 0) <= 860
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true })
-const lead = (page: Page) => page.locator(".app-lead")
+const lead = (page: Page) => page.locator(".sj-facts")
 const main = (page: Page) => page.locator(".app-key-main").first()
 const subject = (page: Page, name: string) =>
   page.locator(`[data-subject="${name}"]`)
@@ -96,6 +97,7 @@ async function check(page: Page, name: string) {
       "[data-leaf=wide], [data-leaf=whole]",
     )),
   )
+  problems.push(...(await soloFaults(page)))
   expect(problems).toEqual([])
   await page.screenshot({
     path: `.screenshots/subjects-${name}-${test.info().project.name}.png`,
@@ -348,10 +350,17 @@ test("the summary is the book's own print, and the map says it is not ready", as
   ).toBeVisible()
   // One without a name goes by the word printed over it.
   await expect(page.locator("[data-law=law2] h2")).toHaveText("مفهوم أساسي")
-  await expect(page.getByRole("button", { name: "راجع معي" })).toHaveAttribute(
-    "aria-disabled",
-    "true",
+  const review = page.getByRole("button", { name: "راجع معي" })
+  await expect(review).toHaveAttribute("aria-disabled", "true")
+  await expect(review).toHaveAccessibleDescription(
+    "المراجعة مع مساعدك غير جاهزة بعد.",
   )
+  // Under the pointer or the focus; on a phone it is always in sight.
+  const why = page.locator("#review-waits")
+  await expect(why).toHaveCSS("opacity", small(page) ? "1" : "0")
+  await review.focus()
+  await expect(why).toHaveCSS("opacity", "1")
+  await review.blur()
   await check(page, "summary")
   await law.getByRole("link", { name: "مثال 2، صفحة 11" }).click()
   await expect(page).toHaveURL("/book/TEST_SE1/1?open=ex2")
