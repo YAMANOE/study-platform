@@ -5,14 +5,13 @@ import {
   Link,
 } from "@tanstack/react-router"
 
-import { AppSheet, Lead } from "@/components/app/frame"
+import { AppSheet } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
-import { useSmall } from "@/components/app/small"
 import { BookError } from "@/components/book/book-error"
 import { PageRegion } from "@/components/book/page-image"
 import { RichText } from "@/components/rich-text"
 import { PageLink } from "@/components/subjects/picture"
-import { Title } from "@/components/subjects/title"
+import { Solo, Title } from "@/components/subjects/title"
 import type { Box, LessonParts } from "@/lib/api"
 import {
   BOOK_KIND,
@@ -24,7 +23,7 @@ import {
   spoken,
   subjectStyle,
 } from "@/lib/library"
-import { lessonPartsQuery } from "@/lib/subjects"
+import { lessonPartsQuery, pagesFrom } from "@/lib/subjects"
 import { usePageTitle } from "@/lib/use-page-title"
 
 type View = "summary" | "map"
@@ -47,12 +46,12 @@ export const Route = createFileRoute(
     ])
   },
   pendingComponent: () => (
-    <AppSheet className="app-sheet-plain">
+    <AppSheet className="app-sheet-plain sj-alone">
       <p role="status">جارٍ التحميل…</p>
     </AppSheet>
   ),
   errorComponent: ({ error }: ErrorComponentProps) => (
-    <AppSheet className="app-sheet-plain">
+    <AppSheet className="app-sheet-plain sj-alone">
       <BookError error={error} />
     </AppSheet>
   ),
@@ -67,7 +66,6 @@ const NAMES: Record<View, string> = {
 function Summary() {
   const { bookId, first } = Route.useParams()
   const { view = "summary" } = Route.useSearch()
-  const small = useSmall()
   const { data: books } = useSuspenseQuery(booksQuery)
   const { data: lessons } = useSuspenseQuery(lessonsQuery(bookId))
   const { data: parts } = useSuspenseQuery(
@@ -77,9 +75,6 @@ function Summary() {
   const lesson = lessons.find(({ first_page }) => String(first_page) === first)
   usePageTitle(`${NAMES[view]}، ${lesson ? lessonTitle(lesson) : ""}`)
   if (!book || !lesson) return null
-  const ends = [parts.pages[0], parts.pages.at(-1)].map(
-    (page) => page && printedNumber(page),
-  )
 
   const views = (
     <nav aria-label="العرض" className="app-two sj-switch">
@@ -99,84 +94,87 @@ function Summary() {
     </nav>
   )
 
+  const number = [
+    lesson.unit_number && `الوحدة ${lesson.unit_number}`,
+    lesson.lesson_number && `الدرس ${lesson.lesson_number}`,
+  ]
+    .filter(Boolean)
+    .join("، ")
+
   return (
-    <>
-      <Title
-        back={
-          <Link
-            to="/book/$bookId/lesson/$first"
-            params={{ bookId, first }}
-            aria-label="ارجع إلى ختام الدرس"
-            className="app-square"
-          >
-            <Icon name="back" size={24} />
-          </Link>
-        }
-        tool={!small && views}
-      >
-        {NAMES[view]}
-      </Title>
-      <AppSheet
-        style={subjectStyle(book.title) as React.CSSProperties}
-        className="sj-summary"
-      >
-        <section aria-label="التالي" className="app-panel">
-          <Lead
-            state={[
-              lesson.unit_number && `الوحدة ${lesson.unit_number}`,
-              lesson.lesson_number && `الدرس ${lesson.lesson_number}`,
-            ]
-              .filter(Boolean)
-              .join("، ")}
-            title={lessonTitle(lesson)}
-            about={`${book.title}، ${BOOK_KIND[book.kind]}`}
-            colour={subjectStyle(book.title)["--subject-edge"]}
-            more={
-              ends[0] === ends[1]
-                ? `صفحة ${ends[0]}`
-                : `الصفحات ${ends[0]} إلى ${ends[1]}`
-            }
-          />
-          <button
-            type="button"
-            aria-disabled="true"
-            aria-describedby="review-waits"
-            className="app-key app-key-main"
-          >
-            راجع معي
-          </button>
-          <p id="review-waits" className="app-t14 app-soft mt-2">
-            المراجعة مع مساعدك غير جاهزة بعد.
-          </p>
-        </section>
-        <section aria-label={NAMES[view]} className="app-canvas">
-          {small && views}
-          {view === "map" ? (
-            <Waits
-              title="الخريطة الذهنية لهذا الدرس غير جاهزة بعد"
-              text="ستربط أفكار الدرس ببعضها، وكل فكرة بمكانها في كتابك."
-            />
-          ) : parts.laws.length === 0 ? (
-            <Waits
-              title="ملخّص هذا الدرس غير جاهز بعد"
-              text="ارجع إلى صفحات الدرس في كتابك."
-            />
-          ) : (
+    <Solo
+      top={
+        <Title
+          back={
+            <Link
+              to="/book/$bookId/lesson/$first"
+              params={{ bookId, first }}
+              aria-label="ارجع إلى ختام الدرس"
+              className="app-square"
+            >
+              <Icon name="back" size={24} />
+            </Link>
+          }
+          facts={[
             <>
-              <p className="sj-says app-soft">
-                هذه قوانين الدرس وتعريفاته كما طُبعت في كتابك. شرحها المختصر غير
-                جاهز بعد.
-              </p>
-              <ul>
-                {parts.laws.map((law) => (
-                  <Law key={law.id} law={law} parts={parts} bookId={bookId} />
-                ))}
-              </ul>
+              <b>{lessonTitle(lesson)}</b>
+              {number && ` · ${number}`}
+            </>,
+            `${book.title}، ${BOOK_KIND[book.kind]} · ${pagesFrom(parts)}`,
+          ]}
+          tool={
+            <>
+              <span className="sj-review">
+                <button
+                  type="button"
+                  aria-disabled="true"
+                  aria-describedby="review-waits"
+                  className="app-key app-key-main"
+                >
+                  راجع معي
+                </button>
+                <small id="review-waits">
+                  المراجعة مع مساعدك غير جاهزة بعد.
+                </small>
+              </span>
+              {views}
             </>
-          )}
-        </section>
-      </AppSheet>
-    </>
+          }
+        >
+          {NAMES[view]}
+        </Title>
+      }
+    >
+      {view === "summary" && parts.laws.length > 0 && (
+        <p className="sj-slim">
+          هذه قوانين الدرس وتعريفاته كما طُبعت في كتابك. شرحها المختصر غير جاهز
+          بعد.
+        </p>
+      )}
+      <section
+        aria-label={NAMES[view]}
+        style={subjectStyle(book.title) as React.CSSProperties}
+        className="app-sheet sj-card"
+      >
+        {view === "map" ? (
+          <Waits
+            title="الخريطة الذهنية لهذا الدرس غير جاهزة بعد"
+            text="ستربط أفكار الدرس ببعضها، وكل فكرة بمكانها في كتابك."
+          />
+        ) : parts.laws.length === 0 ? (
+          <Waits
+            title="ملخّص هذا الدرس غير جاهز بعد"
+            text="ارجع إلى صفحات الدرس في كتابك."
+          />
+        ) : (
+          <ul>
+            {parts.laws.map((law) => (
+              <Law key={law.id} law={law} parts={parts} bookId={bookId} />
+            ))}
+          </ul>
+        )}
+      </section>
+    </Solo>
   )
 }
 

@@ -4,9 +4,15 @@ import {
   type Book,
   type Box,
   getLessonParts,
+  type LessonParts,
   type StoredPlace,
 } from "@/lib/api"
-import { elementKey, type Subject, subjectsOf } from "@/lib/library"
+import {
+  elementKey,
+  printedNumber,
+  type Subject,
+  subjectsOf,
+} from "@/lib/library"
 
 /** The pages of a lesson, the rules it prints and its boxes to check oneself. */
 export const lessonPartsQuery = (bookId: string, first: number) =>
@@ -15,6 +21,21 @@ export const lessonPartsQuery = (bookId: string, first: number) =>
     queryFn: () => getLessonParts(bookId, first),
     staleTime: 10 * 60_000,
   })
+
+/** «الرياضيات، الوحدة 3». */
+export const placeIn = (
+  subject: string,
+  { unit_number }: { unit_number: string | number | null },
+) =>
+  [subject, unit_number && `الوحدة ${unit_number}`].filter(Boolean).join("، ")
+
+/** «الصفحات 103 إلى 120», of those that are prepared. */
+export function pagesFrom({ pages }: LessonParts) {
+  const [first, last] = [pages[0], pages.at(-1)].map(
+    (page) => page && printedNumber(page),
+  )
+  return first === last ? `صفحة ${first}` : `الصفحات ${first} إلى ${last}`
+}
 
 /** A fixed order, so that a subject never moves when another is loaded. */
 const ORDER = [

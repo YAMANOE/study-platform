@@ -10,66 +10,238 @@
     line-height: 28px;
     font-weight: 600;
   }
-  /* the title row: a word beside the name, a tool at the other end */
-  .sj-title {
-    display: flex;
-    align-items: center;
-    gap: 16px;
+  /* ---- a screen with no card beside the panel (D271) ---- */
+  .sj-solo {
     width: 100%;
     max-width: 1368px;
     margin-inline: auto;
     padding-inline: var(--m);
-    & > .app-title {
-      flex: 0 1 auto;
-      width: auto;
-      min-width: 0;
-      margin: 0;
-      padding: 0;
+    padding-bottom: 32px;
+  }
+  @media (min-width: 861px) {
+    /* The round key of the assistant has the strip at the far edge. */
+    .sj-beside-key {
+      padding-inline-end: 88px;
     }
-    /* Its name is at the height of every other name. */
+  }
+  /* A lock or an error, with no name over it. */
+  .sj-alone {
+    margin-top: 24px;
+  }
+  /* the top line: the name, its facts under it, the keys at the other end */
+  .app-root .sj-solo > .sj-top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    row-gap: 0;
+    max-width: none;
+    padding: 0;
+    /* Each in its own column, whatever the row it is put in. */
+    & > .app-square:first-child {
+      grid-column: 1;
+      margin-inline-start: 0;
+    }
+    & > h1 {
+      grid-column: 2;
+    }
     @media (min-width: 861px) {
-      padding-bottom: 20px;
-      & > .app-title {
-        min-height: 64px;
+      &:has(> .sj-facts) > :is(.app-square:first-child, .sj-tool) {
+        grid-row: 1 / span 2;
       }
     }
-    &:has(.app-square) > .app-title {
-      /* The arrow hangs over the edge, and is not cut there. */
-      overflow: visible;
+  }
+  .sj-facts {
+    grid-row: 2;
+    grid-column: 2;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    & b {
+      color: var(--ink);
+      font-weight: 600;
     }
   }
-  .sj-note {
-    min-width: 0;
-    padding-top: 12px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sj-find {
+  .sj-tool {
     display: flex;
-    flex: none;
+    grid-column: 3;
     align-items: center;
     gap: 8px;
-    height: var(--key-h);
-    margin-inline-start: auto;
-    padding-inline: 16px;
-    border-radius: var(--key-r);
-    background: var(--face);
-    font-weight: 600;
-    transition: background-color var(--fast);
-    & .app-icon {
-      color: var(--link);
-    }
-    &:hover {
-      background: var(--tint);
-    }
-    &:active {
-      background: var(--edge);
-    }
+    max-width: 440px;
+    margin-inline-start: 12px;
+  }
+  .sj-quiet-icon,
+  .sj-find {
+    gap: 8px;
+    margin: 0;
+    white-space: nowrap;
   }
   .sj-switch {
     flex: none;
-    margin-inline-start: auto;
+  }
+  /* one slim note on the ground: no card */
+  .sj-slim {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin: -4px 0 16px;
+    color: var(--soft);
+    & h2 {
+      color: var(--ink);
+    }
+    & > .app-quiet {
+      margin: 0;
+    }
+  }
+  .sj-outside {
+    gap: 8px;
+  }
+  .sj-solo .sj-card {
+    display: block;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 18px 20px;
+    container: canvas / inline-size;
+  }
+  /* A page of the book lies on the ground itself. */
+  .sj-ground {
+    min-width: 0;
+    container: canvas / inline-size;
+  }
+  .sj-corner {
+    grid-column: 3;
+  }
+  .sj-solo .bk-leaf {
+    border-radius: 4px;
+    box-shadow: 0 12px 32px rgb(12 74 156 / 0.12);
+  }
+  :root[data-theme="dark"] .sj-solo .bk-leaf {
+    border-color: #2a456f;
+    box-shadow: none;
+  }
+  /* why the key cannot be pressed yet */
+  .sj-review {
+    position: relative;
+    & > small {
+      position: absolute;
+      z-index: 3;
+      top: calc(100% + 8px);
+      left: 0;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--face);
+      box-shadow: var(--lift);
+      color: var(--ink);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 500;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--fast);
+    }
+    &:is(:hover, :focus-within) > small {
+      opacity: 1;
+    }
+    /* A finger hovers over nothing, so it always reads why. */
+    @media (hover: none) {
+      & > small {
+        opacity: 1;
+      }
+    }
+  }
+
+  /* ---- the index of a book: the strip over its own contents page ---- */
+  .bk-strip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    & > .bk-index-pages {
+      margin-inline-start: auto;
+    }
+  }
+  .bk-go {
+    padding-inline: 16px;
+    & > small {
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+    }
+  }
+  .bk-number {
+    display: flex;
+    gap: 6px;
+    & > input {
+      width: 112px;
+      min-width: 0;
+      height: var(--key-h);
+      padding-inline: 12px;
+      border: 1px solid var(--control);
+      border-radius: 8px;
+      background: var(--face);
+      &::placeholder {
+        color: var(--soft);
+        font-size: 14px;
+        opacity: 1;
+      }
+    }
+  }
+  .bk-under-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 20px;
+    margin: 6px 0 10px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    & > .app-no {
+      color: var(--warn);
+    }
+  }
+  .bk-index .bk-mini {
+    border-radius: 3px;
+  }
+  .bk-index .bk-print-hit > .app-icon {
+    box-sizing: content-box;
+    padding: 4px 5px;
+    border-radius: 6px;
+    background: #ecf1f7;
+    pointer-events: none;
+  }
+  .bk-index .bk-print-hit[aria-expanded="true"] {
+    outline: 0;
+    & > .app-icon {
+      background: var(--blue);
+      color: #ffffff;
+      transform: scaleY(-1);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+    }
+  }
+  .bk-index .bk-leaf:not(.bk-unit) .bk-card {
+    inset-inline: auto;
+    left: 0;
+    gap: 6px 4px;
+    width: max-content;
+    max-width: 100%;
+    padding: 8px;
+    border-radius: 12px;
+  }
+
+  .bk-index .bk-unit .bk-print-line + .bk-print-line {
+    border-top: 1px solid var(--line);
+  }
+  /* In a unit shown larger it opens under its line, as wide as the page. */
+  .bk-index .bk-unit .bk-card {
+    display: flex;
+    gap: 12px 8px;
+    padding: 10px 12px 12px;
+    background: #f4f8fd;
   }
 
   /* ---- a page of the book, small, with frames on it ---- */
@@ -124,7 +296,7 @@
   /* ---- the lesson's end: five entries, and its own pages beside them ---- */
   .sj-end {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 256px;
+    grid-template-columns: minmax(0, 1fr) 304px;
     gap: 32px;
     align-items: start;
   }
@@ -132,18 +304,16 @@
     & + li {
       border-top: 1px solid var(--line);
     }
-    &:first-child > .sj-door {
-      margin-top: -12px;
-    }
   }
   .sj-door {
     display: grid;
-    grid-template-columns: 104px minmax(0, 1fr) 24px;
-    gap: 16px;
+    grid-template-columns: 88px minmax(0, 1fr) 16px;
+    gap: 14px;
     align-items: center;
-    min-height: 104px;
-    padding-block: 12px;
-    border-radius: 8px;
+    min-height: 92px;
+    margin-inline: -10px;
+    padding: 10px;
+    border-radius: 12px;
     transition: background-color var(--fast);
     & > .app-icon {
       color: var(--link);
@@ -157,10 +327,15 @@
   }
   .sj-door-words {
     display: grid;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
+    & > b {
+      font-size: 18px;
+    }
     & > span {
       color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
     }
   }
   .sj-door-waits {
@@ -173,9 +348,9 @@
   }
   .sj-door-picture {
     display: block;
-    height: 80px;
+    height: 66px;
     overflow: hidden;
-    border-radius: 8px;
+    border-radius: 10px;
     background: var(--sky);
     transition: background-color var(--fast);
     & > svg {
@@ -219,34 +394,31 @@
   }
   .sj-pages {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    margin-top: 12px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 8px;
+    margin-top: 10px;
   }
   .sj-done {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 4px;
-    color: var(--good);
+    gap: 6px;
+    .sj-slim & {
+      color: var(--good);
+    }
   }
 
   /* ---- the summary: each rule beside the page it comes from ---- */
-  .sj-summary > .app-canvas,
-  .sj-end-page > .app-canvas {
-    container: canvas / inline-size;
-  }
-  .sj-says {
-    margin-bottom: 24px;
-  }
   .sj-law {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 112px;
-    gap: 12px 32px;
+    grid-template-columns: minmax(0, 1fr) 96px;
+    gap: 12px 24px;
     align-items: start;
-    padding-bottom: 16px;
+    padding-bottom: 14px;
+    & > h2 {
+      font-size: 18px;
+    }
     & + li {
-      padding-top: 24px;
+      padding-top: 22px;
       border-top: 1px solid var(--line);
     }
     & > .sj-page {
@@ -273,14 +445,11 @@
   .app-root:has(.sj-test) [data-assistant] {
     display: none;
   }
-  .sj-how {
-    margin-top: 16px;
-  }
   .sj-turns {
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 8px;
-    margin-bottom: 24px;
+    grid-template-columns: repeat(auto-fill, 84px);
+    gap: 12px;
+    margin-bottom: 20px;
     scroll-margin-top: 16px;
   }
   .sj-steps {
@@ -295,73 +464,188 @@
   @container canvas (max-width: 719px) {
     .sj-end {
       grid-template-columns: minmax(0, 1fr) 184px;
-      gap: 24px;
+      gap: 28px;
     }
-    .sj-door {
-      grid-template-columns: 72px minmax(0, 1fr) 16px;
-      gap: 12px;
-    }
-    .sj-door-picture {
-      height: 56px;
-    }
-    .sj-law {
-      grid-template-columns: minmax(0, 1fr) 88px;
-      gap: 12px 16px;
+    .sj-pages {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 
   /* one with `useSmall` of components/app/small.ts */
   @media (max-width: 860px) {
-    .sj-title {
-      gap: 8px;
+    .sj-solo {
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
     }
-    .sj-note {
-      padding-top: 4px;
+    .app-root .sj-solo > .sj-top {
+      grid-template-rows: 76px;
+      align-content: start;
+      min-height: 0;
+      margin-bottom: 16px;
+      & > h1 {
+        /* The settings stand beside it. */
+        margin-inline-end: 52px;
+      }
+      & > .app-square:first-child {
+        margin-inline-start: calc((24px - var(--key-h)) / 2);
+      }
+      & > h1,
+      & > .sj-corner,
+      &:has(> .sj-facts) > .app-square:first-child {
+        grid-row: 1;
+      }
+      &:has(> .sj-corner) {
+        margin-bottom: 0;
+        & > h1 {
+          margin-inline-end: 0;
+        }
+      }
+      &:has(> .sj-facts) > .sj-tool {
+        grid-row: 3;
+      }
     }
-    .sj-find {
-      justify-content: center;
-      width: var(--key-h);
-      padding: 0;
+    .sj-corner {
+      margin-inline-end: 52px;
+      & > .sj-find {
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        background: var(--face);
+        color: var(--ink);
+        & > .app-icon {
+          width: 20px;
+          height: 20px;
+        }
+        & > span {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+      }
+    }
+    .sj-facts {
+      grid-column: 1 / -1;
+      margin-top: -4px;
       & > span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
+        display: block;
+      }
+      & > .sj-between {
+        display: none;
+      }
+    }
+    .sj-tool {
+      flex-wrap: wrap;
+      grid-column: 1 / -1;
+      max-width: none;
+      margin: 12px 0 0;
+      & > .sj-switch {
+        flex: 1;
+        & > a {
+          flex: 1;
+        }
+      }
+    }
+    /* Why the key waits is in sight, under the row. */
+    .sj-tool:has(.sj-review) {
+      position: relative;
+      padding-bottom: 26px;
+    }
+    .sj-review {
+      position: static;
+      & > small {
+        top: auto;
+        right: 0;
+        bottom: 0;
+        left: auto;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        color: var(--soft);
+        font-weight: 400;
+        opacity: 1;
+      }
+    }
+    .sj-solo .sj-card {
+      padding: 16px;
+      border-radius: 18px;
+    }
+    main > p.sj-slim {
+      font-size: 14px;
+      line-height: 20px;
+    }
+    /* After the five ways in, inside the sheet. */
+    .sj-card .sj-slim {
+      margin: 0;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      & > div {
+        width: 100%;
+      }
+      & > .app-quiet {
+        margin-inline-start: -8px;
       }
     }
 
-    .sj-end-page > .app-canvas {
-      margin-top: 12px;
-      padding-top: 0;
-      border: 0;
+    .bk-strip {
+      flex-wrap: wrap;
+      gap: 12px 8px;
+      & > .bk-index-pages {
+        margin: 0;
+      }
     }
+    .bk-go {
+      flex-direction: column;
+      gap: 0;
+      padding-inline: 12px;
+      line-height: 20px;
+      & > small {
+        line-height: 18px;
+      }
+    }
+    .bk-number {
+      flex: 1;
+      min-width: 0;
+      & > input {
+        flex: 1;
+        width: 0;
+        padding-inline: 10px;
+      }
+      & > .app-key {
+        padding-inline: 12px;
+      }
+    }
+    .bk-under-strip {
+      min-height: 44px;
+      margin: 4px 0;
+      & > .app-quiet {
+        flex: none;
+        padding-inline: 8px 0;
+        font-size: 14px;
+        line-height: 20px;
+        gap: 6px;
+      }
+    }
+
     .sj-end {
       display: block;
     }
-    .sj-doors > li:first-child {
-      border-top: 1px solid var(--line);
-      & > .sj-door {
-        margin-top: 0;
-      }
+    .sj-doors > li:first-child > .sj-door {
+      margin-top: -8px;
     }
     .sj-door {
-      min-height: 88px;
+      grid-template-columns: 72px minmax(0, 1fr) 16px;
+      gap: 12px;
+      min-height: 84px;
       padding-block: 8px;
     }
-    .sj-door-words {
-      gap: 0;
-      & > span {
-        font-size: 14px;
-        line-height: 20px;
-      }
-    }
-    .sj-left > .app-part {
-      margin-top: 0;
+    .sj-door-picture {
+      height: 56px;
     }
     .sj-pages-of {
-      margin-top: 24px;
-      padding-top: 24px;
+      margin-top: 20px;
+      padding-top: 18px;
       border-top: 1px solid var(--line);
     }
     .sj-pages {
@@ -380,38 +664,17 @@
       }
     }
 
-    .app-canvas > .sj-switch {
-      margin: 0 0 24px;
-    }
-    .sj-summary > .app-canvas {
-      margin-top: 12px;
-      padding-top: 0;
-      border: 0;
-    }
-    .sj-test .bk-legend {
-      padding-inline: 16px;
-    }
-    .sj-how {
-      margin-top: 12px;
-    }
-    .sj-test > .app-canvas {
-      margin-top: 16px;
-    }
     .sj-turns {
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 4px;
-      margin: 0 16px 16px;
+      gap: 6px;
+      margin-bottom: 14px;
     }
-    .sj-steps {
-      margin-inline: 16px;
+    .sj-test .bk-leaf {
+      border-width: 1px;
+      border-radius: 4px;
     }
     .sj-whole-page {
-      width: 100%;
-      max-width: none;
       margin-inline: 0;
-      padding-inline: 16px;
-      border-radius: 0;
-      border-top: 1px solid var(--line);
     }
     /* A question on the whole page is a target, and looks like one. */
     .sj-test .bk-zoom {

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 
 import { Icon } from "@/components/app/icon"
 import { usePageImage } from "@/components/book/page-image"
+import { DRAWN, Drawn } from "@/components/subjects/drawn"
 import type {
   Book,
   Box,
@@ -62,7 +63,18 @@ export function PrintedContents({
   place,
   found,
   lessons,
-}: Props & { contents: ContentsPage[] }) {
+  strip,
+  words,
+  end,
+}: Props & {
+  contents: ContentsPage[]
+  /** What begins the line over the page, before its small pictures. */
+  strip: React.ReactNode
+  /** The quiet line under it, for what there is to press now. */
+  words: (tip: string) => React.ReactNode
+  /** What ends that line. */
+  end?: React.ReactNode
+}) {
   const all = contents.flatMap(({ lines }) => lines)
   const here = lineOf(
     all.filter(({ kind }) => kind !== "unit"),
@@ -98,7 +110,8 @@ export function PrintedContents({
 
   return (
     <div ref={node}>
-      <div className="bk-index-head flex-wrap">
+      <div className="bk-strip">
+        {strip}
         {contents.length > 1 && (
           // biome-ignore lint/a11y/useSemanticElements: a choice between two pictures, not a form.
           <div
@@ -138,11 +151,14 @@ export function PrintedContents({
             ))}
           </div>
         )}
-        <p className="app-t14 app-soft">
-          {narrow && !zoomed
+      </div>
+      <div className="bk-under-strip">
+        {words(
+          narrow && !zoomed
             ? "اضغط أي وحدة لتكبّرها."
-            : "اضغط أي سطر من الصفحة."}
-        </p>
+            : "اضغط أي سطر من الصفحة.",
+        )}
+        {end}
       </div>
       {width > 0 && (
         <Sheet
@@ -304,7 +320,7 @@ function Sheet({
         src={src}
         alt={`قائمة المحتويات، صفحة ${printedNumber(sheet)}`}
         draggable={false}
-        className="block w-full rounded-[8px]"
+        className="block w-full rounded-[4px]"
         style={{ aspectRatio: `${sheet.width} / ${sheet.height}` }}
       />
       {mark && (
@@ -389,6 +405,7 @@ function Line({
   const lesson = lessons.find((one) => one.first_page === first_page)
   const name = `${spokenName(line)}${number ? `، صفحة ${printedNumber(number)}` : ""}`
   const params = { bookId: book.id, page: String(page) }
+  const end = { bookId: book.id, first: String(first_page) }
   return (
     <div
       data-line={line.printed_page_number ?? ""}
@@ -438,13 +455,34 @@ function Line({
           aria-label={line.title}
           className="bk-card"
         >
-          <Link to="/book/$bookId/$page" params={params} className="app-key">
+          <Link
+            to="/book/$bookId/$page"
+            params={params}
+            className="app-key bk-key"
+          >
             افتح الدرس، صفحة {line.printed_page_number}
           </Link>
           <Link
+            to="/book/$bookId/lesson/$first/summary"
+            params={end}
+            className="app-key bk-key"
+          >
+            <Icon name="leaf" />
+            ملخّص الدرس
+          </Link>
+          <Link
+            to="/book/$bookId/lesson/$first/summary"
+            params={end}
+            search={{ view: "map" }}
+            className="app-key bk-key"
+          >
+            <Drawn d={DRAWN.map} />
+            الخرائط الذهنية
+          </Link>
+          <Link
             to="/book/$bookId/lesson/$first"
-            params={{ bookId: book.id, first: String(lesson.first_page) }}
-            className="app-act"
+            params={end}
+            className="app-key bk-key"
           >
             <Icon name="flag" />
             ختام الدرس
@@ -518,7 +556,8 @@ function Cut({
         (to - from) * sheet.width,
         2 * HALF_LINE * sheet.height,
       ].join(" ")}
-      style={{ flex: `${to - from} 1 0` }}
+      // Ten times the share: shares that add up to less than one leave a gap.
+      style={{ flex: `${10 * (to - from)} 1 0` }}
     >
       <image href={src} width={sheet.width} height={sheet.height} />
     </svg>

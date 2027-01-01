@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 
-import { AppSheet, Lead } from "@/components/app/frame"
+import { AppSheet } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
 import { useSmall } from "@/components/app/small"
 import { BookElsewhere, BookError } from "@/components/book/book-error"
@@ -19,7 +19,7 @@ import { FullScreen } from "@/components/book/full-screen"
 import { Leaf } from "@/components/book/leaf"
 import { HelpClosed } from "@/components/exam/help-closed"
 import { SmallPage } from "@/components/subjects/picture"
-import { Title } from "@/components/subjects/title"
+import { Solo, Title } from "@/components/subjects/title"
 import type { LessonParts } from "@/lib/api"
 import { onlyBoxes } from "@/lib/box-layout"
 import {
@@ -31,13 +31,18 @@ import {
   lessonTitle,
   printedNumber,
   Reading,
-  subjectStyle,
 } from "@/lib/library"
 import { studyStop } from "@/lib/notices"
 import { lockOf } from "@/lib/plan"
 import { lessonWorkQuery } from "@/lib/practice"
 import { meQuery } from "@/lib/student"
-import { counted, lessonPartsQuery, PAGES, QUESTIONS } from "@/lib/subjects"
+import {
+  counted,
+  lessonPartsQuery,
+  PAGES,
+  placeIn,
+  QUESTIONS,
+} from "@/lib/subjects"
 import { usePageTitle } from "@/lib/use-page-title"
 import { cn } from "@/lib/utils"
 
@@ -82,12 +87,12 @@ export const Route = createFileRoute(
     if (shown) await queryClient.ensureQueryData(bookPageQuery(bookId, shown))
   },
   pendingComponent: () => (
-    <AppSheet className="app-sheet-plain">
+    <AppSheet className="app-sheet-plain sj-alone">
       <p role="status">جارٍ التحميل…</p>
     </AppSheet>
   ),
   errorComponent: ({ error }: ErrorComponentProps) => (
-    <AppSheet className="app-sheet-plain">
+    <AppSheet className="app-sheet-plain sj-alone">
       <BookError error={error} />
     </AppSheet>
   ),
@@ -116,64 +121,52 @@ function TestYourself() {
   usePageTitle(`اختبر نفسك، ${lesson ? lessonTitle(lesson) : ""}`)
   if (!book || !lesson) return null
   const shown = shownOf(parts, page)
-  const title = (
-    <Title
-      back={
-        <Link
-          to="/book/$bookId/lesson/$first"
-          params={{ bookId, first }}
-          aria-label="ارجع إلى ختام الدرس"
-          className="app-square"
-        >
-          <Icon name="back" size={24} />
-        </Link>
-      }
+  const back = (
+    <Link
+      to="/book/$bookId/lesson/$first"
+      params={{ bookId, first }}
+      aria-label="ارجع إلى ختام الدرس"
+      className="app-square"
     >
-      اختبر نفسك
-    </Title>
+      <Icon name="back" size={24} />
+    </Link>
   )
   if (!shown)
     return (
-      <>
-        {title}
-        <AppSheet className="app-sheet-plain">
+      <Solo assistant={false} top={<Title back={back}>{NAME}</Title>}>
+        <div className="app-sheet sj-card">
           <p>لا توجد في هذا الدرس صناديق «أتحقَّق من فهمي».</p>
-        </AppSheet>
-      </>
+        </div>
+      </Solo>
     )
   return (
-    <>
-      {title}
-      <Boxes
-        parts={parts}
-        sheet={shown}
-        name={lessonTitle(lesson)}
-        about={[
-          book.title,
-          lesson.unit_number && `الوحدة ${lesson.unit_number}`,
-        ]
-          .filter(Boolean)
-          .join("، ")}
-        colour={subjectStyle(book.title)["--subject-edge"]}
-      />
-    </>
+    <Boxes
+      parts={parts}
+      sheet={shown}
+      back={back}
+      lesson={
+        <>
+          <b>{lessonTitle(lesson)}</b> · {placeIn(book.title, lesson)}
+        </>
+      }
+    />
   )
 }
 
+const NAME = "اختبر نفسك"
 const pageOfId = (id: string) => Number(id.split("/")[1].slice(1))
 
 function Boxes({
   parts,
   sheet,
-  name,
-  about,
-  colour,
+  back,
+  lesson,
 }: {
   parts: LessonParts
   sheet: number
-  name: string
-  about: string
-  colour: string
+  back: React.ReactNode
+  /** Its name and where it stands in the book. */
+  lesson: React.ReactNode
 }) {
   const { bookId, first } = Route.useParams()
   const search = Route.useSearch()
@@ -291,17 +284,18 @@ function Boxes({
     last.current = undefined
   })
 
-  if (lockOf(error))
+  const locked = lockOf(error)
+  if (locked || (stop && !activity))
     return (
-      <AppSheet className="app-sheet-plain">
-        <BookError error={error} />
-      </AppSheet>
-    )
-  if (stop && !activity)
-    return (
-      <AppSheet className="app-sheet-plain">
-        <BookElsewhere stop={stop} />
-      </AppSheet>
+      <Solo assistant={false} top={<Title back={back}>{NAME}</Title>}>
+        <div className="app-sheet sj-card">
+          {locked ? (
+            <BookError error={error} />
+          ) : (
+            stop && <BookElsewhere stop={stop} />
+          )}
+        </div>
+      </Solo>
     )
 
   const at = sheets.indexOf(sheet)
@@ -327,61 +321,69 @@ function Boxes({
           onClose={leave}
         />
       )}
-      <AppSheet className={cn("sj-test", small && "bk-small")}>
-        <section aria-label="التالي" className="app-panel">
-          <div>
-            <Lead
-              state={`«${checks[0].label}» في كتابك`}
-              title={name}
-              about={about}
-              colour={colour}
-              more={
-                attempts === 0
+      <Solo
+        assistant={false}
+        top={
+          <Title
+            back={back}
+            facts={[
+              lesson,
+              <>
+                «{checks[0].label}» في كتابك ·{" "}
+                {attempts === 0
                   ? `${counted(all.length, QUESTIONS)} في ${counted(sheets.length, PAGES)}`
                   : attempts === all.length
                     ? "جرّبت الأسئلة كلها"
-                    : `جرّبت ${attempts} من ${all.length}`
-              }
-            />
-            {next ? (
-              <button
-                type="button"
-                onClick={async () => {
-                  await show(
-                    {
-                      page: pageOfId(next),
-                      open: elementKey(next),
-                      view: small ? "larger" : undefined,
-                    },
-                    true,
-                  )
-                  setTurn((count) => count + 1)
-                  requestAnimationFrame(() => bringUp(next))
-                }}
-                className="app-key app-key-main"
-              >
-                {attempts ? "كمّل" : "ابدأ"} من صفحة {printed(pageOfId(next))}
-              </button>
-            ) : (
-              <Link
-                to="/book/$bookId/lesson/$first"
-                params={{ bookId, first }}
-                className="app-key app-key-main"
-              >
-                ارجع إلى ختام الدرس
-              </Link>
-            )}
-          </div>
-          <p className="sj-how app-soft">
-            {small
-              ? "اضغط السؤال على الصفحة لتكبّره. "
-              : solved && "اضغط السؤال على الصفحة. "}
-            {solved
-              ? "لكل سؤال تلميحان، وحله تحته متى أردت."
-              : "حلول أسئلة هذه الصفحة غير جاهزة بعد."}
-          </p>
-        </section>
-        <section aria-label="أسئلة الصفحة" className="app-canvas">
+                    : `جرّبت ${attempts} من ${all.length}`}
+              </>,
+            ]}
+            tool={
+              next ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await show(
+                      {
+                        page: pageOfId(next),
+                        open: elementKey(next),
+                        view: small ? "larger" : undefined,
+                      },
+                      true,
+                    )
+                    setTurn((count) => count + 1)
+                    requestAnimationFrame(() => bringUp(next))
+                  }}
+                  className="app-key app-key-main"
+                >
+                  {attempts ? "كمّل" : "ابدأ"} من صفحة {printed(pageOfId(next))}
+                </button>
+              ) : (
+                <Link
+                  to="/book/$bookId/lesson/$first"
+                  params={{ bookId, first }}
+                  className="app-key app-key-main"
+                >
+                  ارجع إلى ختام الدرس
+                </Link>
+              )
+            }
+          >
+            {NAME}
+          </Title>
+        }
+      >
+        <p className="sj-slim">
+          {small
+            ? "اضغط السؤال على الصفحة لتكبّره. "
+            : solved && "اضغط السؤال على الصفحة. "}
+          {solved
+            ? "لكل سؤال تلميحان، وحله تحته متى أردت."
+            : "حلول أسئلة هذه الصفحة غير جاهزة بعد."}
+        </p>
+        <section
+          aria-label="أسئلة الصفحة"
+          className={cn("sj-ground sj-test", small && "bk-small")}
+        >
           <ol ref={strip} aria-label="صفحات الأسئلة" className="sj-turns">
             {sheets.map((one) => {
               const picture = pages.find((each) => each.page === one)
@@ -409,7 +411,7 @@ function Boxes({
             })}
           </ol>
           {page.help_closed && (
-            <div className="pb-3 max-lg:px-4">
+            <div className="pb-3">
               <HelpClosed exam={page.help_closed} />
             </div>
           )}
@@ -482,7 +484,7 @@ function Boxes({
             </nav>
           )}
         </section>
-      </AppSheet>
+      </Solo>
     </>
   )
 }
