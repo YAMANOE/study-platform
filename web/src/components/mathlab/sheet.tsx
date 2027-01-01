@@ -65,6 +65,9 @@ const WIDTHS: [Width, string][] = [
 
 type Work = Pick<SheetDraft, "strokes" | "typed">
 
+/** Words and not only a formula: set smaller, and read from the right. */
+const ARABIC = /\p{Script=Arabic}/u
+
 /** What stands over the board. Without one of them he writes. */
 type Face =
   | "busy"
@@ -530,7 +533,10 @@ function Sheet({
                       <RichText
                         text={text}
                         fallback={text}
-                        className="ml-said"
+                        className={cn(
+                          "ml-said",
+                          ARABIC.test(text) && "ml-words",
+                        )}
                       />
                     </li>
                   ))}
@@ -560,7 +566,10 @@ function Sheet({
                       <RichText
                         text={typed}
                         fallback={<bdi dir="ltr">{typed}</bdi>}
-                        className="ml-said"
+                        className={cn(
+                          "ml-said",
+                          ARABIC.test(typed) && "ml-words",
+                        )}
                       />
                       {mark ? (
                         <span className="ml-beside">

@@ -641,7 +641,7 @@ export class Surface {
    * how much of the height is free for it, where it should fit downwards too.
    */
   whole(printed: number, room?: number): Camera {
-    const { width } = this.box
+    const { width, height } = this.box
     const box = boxAround(this.state.strokes)
     const margin = width <= 700 ? 16 : 0
     const left = Math.min(margin ? 64 : 0, (box?.[0] ?? 1) * COLUMN - 16)
@@ -656,7 +656,14 @@ export class Surface {
         room ? room / Math.max(bottom - top, 1) : 1,
       ),
     )
-    return { z, x: margin - left * z, y: (margin ? 0 : 8) - top * z }
+    // After a long explanation his own place comes into sight, and not its start.
+    const under = this.state.top * z
+    const low = !room && under > height * 0.6
+    return {
+      z,
+      x: margin - left * z,
+      y: low ? height * 0.4 - under : (margin ? 0 : 8) - top * z,
+    }
   }
 }
 

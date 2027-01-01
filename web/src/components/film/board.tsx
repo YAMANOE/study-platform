@@ -1,6 +1,5 @@
 import {
   memo,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -18,6 +17,8 @@ import { currentStep, writtenShare } from "@/lib/practice"
 import { cn } from "@/lib/utils"
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+/** Words and not only a formula: set smaller, and read from the right. */
+const ARABIC = /\p{Script=Arabic}/u
 const bare = (text: string) => text.replace(/[$\s]/g, "")
 
 /**
@@ -42,36 +43,51 @@ export function WrittenBoard({
   const [stillness] = useState(calm)
   const now = position > 0 ? currentStep(steps, position).index : 0
 
-  // The picture follows the pen: the line being written is always whole in it.
-  const follow = useCallback(
-    (behavior: ScrollBehavior) => {
-      const node = board.current
-      const row = node?.querySelector<HTMLElement>(`[data-step="${now}"]`)
-      if (!node) return
-      if (!row) {
-        node.scrollTo({ top: 0, behavior: "instant" })
-        return
-      }
-      const end = row.offsetTop + row.offsetHeight - node.clientHeight
-      if (end > node.scrollTop || row.offsetTop < node.scrollTop)
-        node.scrollTo({
-          top: Math.max(0, Math.min(end, row.offsetTop)),
-          behavior,
-        })
-    },
-    [now],
-  )
-  useEffect(() => follow(calm() ? "instant" : "smooth"), [follow])
+  const current = steps.find(({ index }) => index === now)
+  /** How much of its time has passed, in twentieths. */
+  const passed = current
+    ? Math.round(
+        (20 * (position - current.start_ms)) /
+          (current.end_ms - current.start_ms),
+      ) / 20
+    : 0
+
+  // The picture follows the pen: the line being written is whole in it. One that
+  // is taller than the picture goes by as its time does.
+  const follow = (behavior: ScrollBehavior) => {
+    const node = board.current
+    const row = node?.querySelector<HTMLElement>(`[data-step="${now}"]`)
+    if (!node) return
+    if (!row) {
+      node.scrollTo({ top: 0, behavior: "instant" })
+      return
+    }
+    const from = row.offsetTop
+    const over = row.offsetHeight - node.clientHeight
+    if (over > 0)
+      node.scrollTo({
+        top: from + Math.min(Math.max(passed, 0), 1) * over,
+        behavior,
+      })
+    else if (from + over > node.scrollTop || from < node.scrollTop)
+      node.scrollTo({ top: Math.max(0, from + over), behavior })
+  }
+  const latest = useRef(follow)
+  latest.current = follow
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the pen has gone on.
+  useEffect(() => {
+    latest.current(calm() ? "instant" : "smooth")
+  }, [now, passed])
   // The question comes as a picture, the maths with its fonts, and a screen can
   // be turned: each moves the lines.
   useEffect(() => {
     const node = board.current
     if (!node) return
-    const observer = new ResizeObserver(() => follow("instant"))
+    const observer = new ResizeObserver(() => latest.current("instant"))
     observer.observe(node)
     if (node.firstElementChild) observer.observe(node.firstElementChild)
     return () => observer.disconnect()
-  }, [follow])
+  }, [])
 
   const several = (explanation.questions?.length ?? 0) > 1
   const ended = position >= (steps.at(-1)?.end_ms ?? 0)
@@ -102,7 +118,11 @@ export function WrittenBoard({
                 data-begun={begun}
                 data-written={share === 1}
                 aria-current={!ended && now === step.index ? "step" : undefined}
-                className={cn("vf-row", begun && "vf-begun")}
+                className={cn(
+                  "vf-row",
+                  begun && "vf-begun",
+                  ARABIC.test(step.text) && "vf-words",
+                )}
               >
                 <div className="vf-why">
                   {several && first && branch?.number && (

@@ -187,10 +187,14 @@
       justify-self: end;
       width: fit-content;
       max-width: 100%;
-      max-height: 30cqh;
+      max-height: 38cqh;
       padding: 1cqh 1.4cqw;
       overflow: auto;
       border-radius: 0.7cqw;
+    }
+    /* A question of several lines leaves room for its solution. */
+    & .ex-cut[data-wide] {
+      width: calc(var(--w) * 0.8);
     }
   }
   /* What is printed stays as printed, in this dark room too. */
@@ -228,6 +232,16 @@
     &.vf-begun {
       visibility: visible;
     }
+    /* A step the book gives no reason for has the whole width. */
+    &:has(> .vf-why:empty) {
+      grid-template-columns: minmax(0, 1fr);
+      & > .vf-why {
+        display: none;
+      }
+    }
+    &:has(.vf-paper:not(:empty)) {
+      align-items: start;
+    }
   }
   .vf-why {
     color: #9cc4f7;
@@ -239,6 +253,10 @@
     min-width: 0;
     font-size: max(18px, 3cqw);
     line-height: 1.5;
+  }
+  .vf-words > .vf-maths {
+    font-size: max(15px, 2.1cqw);
+    line-height: 1.75;
   }
   .vf-result {
     display: flex;
@@ -696,7 +714,7 @@
       min-height: 44px;
       padding-inline: 14px;
     }
-    .vf-row {
+    .vf-row:not(:has(> .vf-why:empty)) {
       grid-template-columns: minmax(0, 32fr) minmax(0, 68fr);
     }
 
@@ -731,7 +749,7 @@
         margin-bottom: 0;
       }
       & .vf-board .ex-clip {
-        max-height: 34cqh;
+        max-height: 40cqh;
         padding: 6px;
         gap: 4px;
       }
