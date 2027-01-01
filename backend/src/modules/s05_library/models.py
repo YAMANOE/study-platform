@@ -79,6 +79,37 @@ class BookPage(Base, TimestampMixin):
     version: Mapped[int] = mapped_column(default=1)
 
 
+class TeacherGuide(Base, TimestampMixin):
+    """An edition of a teacher's guide. It has tables of its own: what a student reads is ``BookEdition``, so no route
+    that lists or shows books can show this one."""
+
+    __tablename__ = "teacher_guide"
+    __table_args__ = (
+        CheckConstraint("grade IN (11, 12)", name="grade"),
+        Index("ix_teacher_guide_subject", "title", "grade"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[str] = mapped_column(String(BOOK_ID_MAX_LENGTH), primary_key=True)
+    title: Mapped[str] = mapped_column(String(TITLE_MAX_LENGTH))
+    """The subject's, as in ``BookEdition``: it is what ties the two."""
+    grade: Mapped[int] = mapped_column(SmallInteger)
+    source_file_hash: Mapped[str] = mapped_column(String(SHA256_LENGTH))
+
+
+class TeacherGuidePage(Base, TimestampMixin):
+    """What a page of a teacher's guide says, in the form of ``BookPage.record``. No picture of it is kept."""
+
+    __tablename__ = "teacher_guide_page"
+    __table_args__ = (CheckConstraint("pdf_page > 0", name="pdf_page"), {"schema": SCHEMA})
+
+    guide_id: Mapped[str] = mapped_column(ForeignKey(f"{SCHEMA}.teacher_guide.id"), primary_key=True)
+    pdf_page: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    printed_page_number: Mapped[str | None] = mapped_column(String(PRINTED_NUMBER_MAX_LENGTH))
+    record: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    version: Mapped[int] = mapped_column(default=1)
+
+
 class QuestionSolution(Base, TimestampMixin):
     """The solution of a question the book leaves unsolved, from the teacher's book or the platform (D97, D98)."""
 
