@@ -48,6 +48,8 @@ class LessonRef(BaseModel):
 class PlaceRef(BaseModel):
     book_id: str
     page: int
+    boxes: list[tuple[float, float, float, float]]
+    """Shares of the page: left, top, right, bottom. Empty when the release names the page alone."""
 
 
 class QuestionKey(BaseModel):

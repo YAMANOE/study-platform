@@ -35,7 +35,7 @@ def _key(question: ReleasedQuestion) -> dict[str, Any]:
         why_wrong={option.id: option.why_wrong for option in question.options if option.why_wrong},
         idea=question.idea,
         lesson=question.lesson and LessonRef(book_id=question.lesson.book_id, first_page=question.lesson.first_page),
-        place=question.place and PlaceRef(book_id=question.place.book_id, page=question.place.page),
+        place=question.place and PlaceRef(**question.place.model_dump()),
     ).model_dump(mode="json")
 
 

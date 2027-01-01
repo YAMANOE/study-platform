@@ -31,8 +31,9 @@ async def test_the_lessons_are_named_before_and_each_questions_own_only_after(ph
 
 
 async def test_the_place_in_the_book_is_told_only_after(phone: Seat, publish: Publish):
-    place = {"book_id": "MT11_SE1", "page": 8}
-    questions = [question(1, place=place), question(2)]
+    place = {"book_id": "MT11_SE1", "page": 8, "boxes": [[0.1, 0.2, 0.9, 0.35]]}
+    page_alone = {"book_id": "MT11_SE1", "page": 9}
+    questions = [question(1, place=place), question(2, place=page_alone), question(3)]
     assert await publish(id="TEST-2", questions=questions) == "added"
     assert await publish(id="TEST-2", questions=questions) == "unchanged"
 
@@ -42,7 +43,7 @@ async def test_the_place_in_the_book_is_told_only_after(phone: Seat, publish: Pu
     assert "MT11_SE1" not in started.text
     submitted = await phone.submit()
     assert '"place"' not in submitted.text
-    assert [one["place"] for one in (await phone.result()).json()["questions"]] == [place, None]
+    assert [one["place"] for one in (await phone.result()).json()["questions"]] == [place, page_alone | {"boxes": []}, None]
 
 
 async def test_where_a_running_exam_stands(phone: Seat, time: Time):

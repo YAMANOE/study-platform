@@ -103,7 +103,7 @@ Between the two steps neither device answers, and the clock runs as for any sile
 - One receipt for each attempt, whatever arrives and however often: a second press, a retry, or a press after the time ended (`submitted_by` is then `time`). The table's key makes a second one impossible.
 - When no answer comes, read the attempt: `submitted` means that it arrived. Do not send it again before the student says so.
 
-`GET /exams/attempts/{attempt_id}/result`, from any device, is 409 `not_submitted` until then, and 409 `exam_in_progress` while another exam of the student runs, because its solutions would help there. It answers `started_at`, `score`, `total_marks`, `percentage` (to the nearest whole number), `correct`, `wrong`, `blank`, `review_status`, the `receipt`, and `questions`: each as on the paper, with `option_id` (null when blank), `outcome` (`correct`, `wrong`, `blank`), `answer`, `solution` (a list of steps), `why_wrong` (of the option chosen, or null), `idea`, `lesson` (which of the exam's it is from, or null; it is never told before), `place` (`{"book_id", "page"}`: the book and the sheet that have it, or null; never told before, D278), `spent_seconds` and `changes` (every confirmed choice in order).
+`GET /exams/attempts/{attempt_id}/result`, from any device, is 409 `not_submitted` until then, and 409 `exam_in_progress` while another exam of the student runs, because its solutions would help there. It answers `started_at`, `score`, `total_marks`, `percentage` (to the nearest whole number), `correct`, `wrong`, `blank`, `review_status`, the `receipt`, and `questions`: each as on the paper, with `option_id` (null when blank), `outcome` (`correct`, `wrong`, `blank`), `answer`, `solution` (a list of steps), `why_wrong` (of the option chosen, or null), `idea`, `lesson` (which of the exam's it is from, or null; it is never told before), `place` (`{"book_id", "page", "boxes"}`: the book, the sheet and the regions on it, each `[left, top, right, bottom]` as shares of the page; null when the release did not say, and never told before, D278), `spent_seconds` and `changes` (every confirmed choice in order).
 
 - The solution of a blank question comes with it. The web shows it only when asked (D134).
 - Trying a blank question in the review is not stored and changes nothing.
@@ -130,7 +130,7 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
     "id": "q1", "text": "كم يساوي $1+1$؟", "figure": {"svg": "<svg …>", "description": "…"},
     "options": [{"id": "a", "text": "$2$"}, {"id": "b", "text": "$3$", "why_wrong": "…"}],
     "answer": "a", "solution": ["$1+1=2$"], "idea": "…", "marks": 1, "approved_by": "…",
-    "place": {"book_id": "MT11_SE1", "page": 8}
+    "place": {"book_id": "MT11_SE1", "page": 8, "boxes": [[0.1, 0.2, 0.9, 0.35]]}
   }]
 }
 ```
@@ -138,7 +138,7 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 - `approved_by` names the teacher. A question without one stops the load. `--unreviewed` takes it for local use, and the student is told.
 - A lesson exam has `"kind": "lesson"` and `"lesson": {"book_id", "first_page"}`. `"counted_by_school": true` makes a counted school exam. Who may see one waits for S02: today it is listed like any other.
 - A unit exam may name its lessons: `"lessons": [{"book_id", "first_page"}]`, and each question may then name one of them in `"lesson"`. Both are optional. An exam loaded before 2026-12-31 without them is still "unchanged" when its file is loaded again.
-- `place` is where the book has the question or what it asks about, by the PDF sheet. Optional, and a file loaded before it existed is still "unchanged".
+- `place` is where the book has the question or what it asks about, by the PDF sheet. `boxes` and `place` itself are optional, and a file loaded before it existed is still "unchanged".
 - A figure is SVG of at most 256 KiB that points at nothing outside itself. `description` must not give the answer away.
 - Checked whole before anything is written. The same content changes nothing; changed content is a new version, and attempts keep theirs.
 
