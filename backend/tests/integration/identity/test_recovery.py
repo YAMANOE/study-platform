@@ -223,8 +223,10 @@ async def staff(client: AsyncClient, db: AsyncSession, make_account: Any, *permi
     db.add_all([RolePermission(role_id=role.id, permission_name=one) for one in permissions])
     db.add(UserRole(user_id=account["id"], role_id=role.id))
     await db.commit()
+    browser = Browser(client)
+    await browser.sign_in_as_staff(name, PASSWORD)
 
-    return await signed_in(client, name)
+    return browser
 
 
 @pytest.fixture
@@ -326,7 +328,7 @@ async def test_conflicting_information_goes_to_an_owner(client: AsyncClient, sup
     assert said(await complete(client, token)) == (409, "recovery_not_approved")
 
     owner = Browser(client)
-    await owner.sign_in(test_superuser["username"], test_superuser["password"])
+    await owner.sign_in_as_staff(test_superuser["username"], test_superuser["password"])
     settled = await decide(owner, approval())
     assert (settled.status_code, [one["decision"] for one in settled.json()["decisions"]]) == (200, ["refer", "approve"])
     assert (await complete(client, token)).status_code == 200
