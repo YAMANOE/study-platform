@@ -7,9 +7,10 @@ Run it from ``backend/``, with the settings of the API it is meant for:
 It walks the real sign-up (start, the development code, confirm, finish), gives the consent of an adult student and
 grants the Pro plan for a year, each through the function the API itself calls, so nothing here is a shortcut round a
 rule. It refuses to run anywhere but development: the accounts have a password that is printed, and a phone and an email
-that belong to nobody. Each student also gets free hours, a plan made by the planner and three tasks added by hand, when the
-library has books of their grade. Running it again changes nothing for an account that is already there. An account of
-one of these names with a password of its own is somebody's: it is left alone, and that is said.
+that belong to nobody. Each student also gets free hours, a plan made by the planner and three tasks added by
+hand, and weeks of invented work behind them (``scripts.demo_history``), when the library has books of their grade.
+Running it again on the same day changes nothing for an account that is already there. An account of one of these names
+with a password of its own is somebody's: it is left alone, and that is said.
 """
 
 import asyncio
@@ -26,6 +27,7 @@ from crudauth import verify_password_async  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
 from scripts.create_first_superuser import create_first_superuser  # noqa: E402
+from scripts.demo_history import fill  # noqa: E402
 from scripts.grant_plan import grant_plan  # noqa: E402
 from scripts.seed_errors import SeedError  # noqa: E402
 from src.infrastructure.config.settings import settings  # noqa: E402
@@ -191,6 +193,8 @@ async def make(one: Demo) -> str:
     await _consent(student_id)
     await _plan(student_id, one.username)
     planned = await _study_plan(student_id, one.grade)
+    async with local_session() as db:
+        await fill(db, student_id, one.grade, datetime.now(UTC))
     week = "" if planned else "   no book of this grade yet, so no study plan: load the books and run this again"
 
     return f"  username: {one.username}   password: {PASSWORD}   grade {one.grade}   ({'new' if made else 'was there'}){week}"
