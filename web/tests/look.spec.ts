@@ -193,9 +193,31 @@ test("the running exam and handing it in are dark too", async ({ page }) => {
   await page.screenshot({
     path: `.screenshots/dark-exam-${test.info().project.name}.png`,
   })
+  // The look can be changed from the paper itself, which has no side panel.
+  const look = page.getByRole("button", { name: "بدّل المظهر" })
+  await look.click()
+  expect(await theme(page)).toBe("light")
+  await look.click()
   await page.reload()
   await expect(page.locator("[data-question]")).toBeVisible()
   expect(await theme(page)).toBe("dark")
+
+  if (test.info().project.name === "phone")
+    await page.getByRole("button", { name: "الأسئلة" }).click()
+  await page.getByRole("button", { name: "راجع وسلّم" }).last().click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "قبل التسليم",
+  )
+  expect(await faults(page, true)).toEqual([])
+  await page.screenshot({
+    path: `.screenshots/dark-exam-submit-${test.info().project.name}.png`,
+  })
+  await page.getByRole("button", { name: "سلّم الامتحان" }).click()
+  await expect(page.getByRole("alertdialog")).toBeVisible()
+  expect(await faults(page, true)).toEqual([])
+  await page.getByRole("button", { name: "سلّم الآن" }).click()
+  await expect(page.locator("[data-receipt]")).toBeVisible()
+  expect(await faults(page, true)).toEqual([])
 })
 
 test("the choice is the device's: three looks, kept, and the system's by itself", async ({

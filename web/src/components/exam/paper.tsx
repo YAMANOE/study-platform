@@ -2,10 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
-import { AppSheet, Lead } from "@/components/app/frame"
+import { Icon } from "@/components/app/icon"
+import { Card } from "@/components/app/page"
 import { useSmall } from "@/components/app/small"
 import { Choices, Facts } from "@/components/exam/choices"
 import { CodeMark } from "@/components/exam/code-mark"
+import { Alone, Columns, LeadCard } from "@/components/exam/columns"
 import { Draft } from "@/components/exam/draft"
 import { HandingIn } from "@/components/exam/handing-in"
 import { Sign } from "@/components/exam/icon"
@@ -27,6 +29,7 @@ import "@/styles/exams.css"
 import type { ExamQuestion, Receipt } from "@/lib/api"
 import { type ExamKeeper, examsQuery, type Phase, timeLeft } from "@/lib/exam"
 import { subjectStyle } from "@/lib/library"
+import { setLook, useDark } from "@/lib/look"
 import { meQuery } from "@/lib/student"
 import { usePageTitle } from "@/lib/use-page-title"
 import { cn } from "@/lib/utils"
@@ -75,6 +78,7 @@ function Frame({
 }) {
   const { data: me } = useQuery({ ...meQuery, enabled: false })
   const small = useSmall()
+  const dark = useDark()
   return (
     <div className="app-root xm-root" data-phase={keeper.phase.is}>
       <header className="app-top">
@@ -92,20 +96,31 @@ function Frame({
             </>
           )}
         </p>
-        {small
-          ? keeper.phase.is === "open" && (
-              <p className="app-strong flex-none">
-                <TimeLeft keeper={keeper} />
-              </p>
-            )
-          : me && (
-              <p className="xm-who">
-                <span aria-hidden="true" className="app-initial">
-                  {[...me.name][0]}
-                </span>
-                <bdi>{me.name}</bdi>
-              </p>
-            )}
+        <div className="xm-who">
+          {small
+            ? keeper.phase.is === "open" && (
+                <p>
+                  <TimeLeft keeper={keeper} />
+                </p>
+              )
+            : me && (
+                <p>
+                  <span aria-hidden="true" className="app-initial">
+                    {[...me.name][0]}
+                  </span>
+                  <bdi>{me.name}</bdi>
+                </p>
+              )}
+          <button
+            type="button"
+            aria-label="بدّل المظهر"
+            title="بدّل المظهر"
+            onClick={() => setLook(dark ? "light" : "dark")}
+            className="app-square"
+          >
+            <Icon name={dark ? "sun" : "moon"} size={20} />
+          </button>
+        </div>
       </header>
       {children}
     </div>
@@ -141,21 +156,21 @@ function Instead({ phase, keeper }: { phase: Phase; keeper: ExamKeeper }) {
       return <Elsewhere keeper={keeper} phase={phase} />
     case "locked":
       return (
-        <AppSheet className="app-sheet-plain xm-notes">
+        <Alone>
           <Locked lock={phase.lock} title="هذا الامتحان مقفل" />
-        </AppSheet>
+        </Alone>
       )
     case "refused":
       return (
-        <AppSheet className="app-sheet-plain xm-notes">
+        <Alone>
           <Refused error={phase.error} level={2} />
-        </AppSheet>
+        </Alone>
       )
     default:
       return (
-        <AppSheet className="app-sheet-plain">
+        <Alone>
           <p role="status">نجهّز الورقة</p>
-        </AppSheet>
+        </Alone>
       )
   }
 }
@@ -243,6 +258,27 @@ function Paper({
   const last = keeper.current === all - 1
   const numbers = <Numbers keeper={keeper} open={open} />
   const over = <Over keeper={keeper} />
+  const turns = (
+    <>
+      <button
+        type="button"
+        className="app-key app-key-main"
+        onClick={() => (last ? review() : open(keeper.current + 1))}
+      >
+        {last ? "راجع وسلّم" : "السؤال التالي"}
+      </button>
+      <button
+        type="button"
+        aria-label="السؤال السابق"
+        aria-disabled={keeper.current === 0}
+        className="app-key"
+        onClick={() => keeper.current > 0 && open(keeper.current - 1)}
+      >
+        <Sign name="before" />
+        السؤال السابق
+      </button>
+    </>
+  )
 
   if (handingIn)
     return (
@@ -281,58 +317,46 @@ function Paper({
       >
         السؤال {keeper.current + 1} من&nbsp;{all}
       </Title>
-      <AppSheet className="xm-paper">
-        <section aria-label="الوقت والأسئلة" className="app-panel">
-          {!small && (
-            <Lead
-              state={typeOf({
-                kind: keeper.kind,
-                counted_by_school: keeper.countedBySchool,
-              })}
-              title={<TimeLeft keeper={keeper} />}
-              about={<EndsAt keeper={keeper} />}
-              more={`أجبت عن ${answered} من ${all}`}
-            />
-          )}
-          <div className="xm-turns">
-            <button
-              type="button"
-              className="app-key app-key-main"
-              onClick={() => (last ? review() : open(keeper.current + 1))}
-            >
-              {last ? "راجع وسلّم" : "السؤال التالي"}
-            </button>
-            <button
-              type="button"
-              aria-label="السؤال السابق"
-              aria-disabled={keeper.current === 0}
-              className="app-key"
-              onClick={() => keeper.current > 0 && open(keeper.current - 1)}
-            >
-              <Sign name="before" />
-              {!small && "السؤال السابق"}
-            </button>
-          </div>
-          {!small && (
-            <div className="xm-numbers">
-              <h2 className="app-strong">كل الأسئلة</h2>
-              {numbers}
-            </div>
-          )}
-        </section>
-        <div className="app-canvas">
-          {over}
-          <NearTheEnd keeper={keeper} open={open} />
+      <Columns
+        label="الوقت والأسئلة"
+        data-paper
+        lead={
+          small ? (
+            <div className="xm-turns">{turns}</div>
+          ) : (
+            <>
+              <LeadCard
+                state={typeOf({
+                  kind: keeper.kind,
+                  counted_by_school: keeper.countedBySchool,
+                })}
+                title={<TimeLeft keeper={keeper} />}
+                about={<EndsAt keeper={keeper} />}
+                more={`أجبت عن ${answered} من ${all}`}
+              >
+                {turns}
+              </LeadCard>
+              <Card>
+                <h2>كل الأسئلة</h2>
+                {numbers}
+              </Card>
+            </>
+          )
+        }
+      >
+        {over}
+        <NearTheEnd keeper={keeper} open={open} />
+        <Card>
           <QuestionView key={question.id} keeper={keeper} question={question} />
-          <Draft
-            key={`${question.id} draft`}
-            keeper={keeper}
-            question={question.id}
-            open={!small}
-          />
-          {watermark && <CodeMark code={watermark} />}
-        </div>
-      </AppSheet>
+        </Card>
+        <Draft
+          key={`${question.id} draft`}
+          keeper={keeper}
+          question={question.id}
+          open={!small}
+        />
+        {watermark && <CodeMark code={watermark} />}
+      </Columns>
       {small && listed && (
         <List
           onClose={() => {
@@ -538,24 +562,31 @@ function HandedIn({
   const at = clockAt(receipt.submitted_at)
   const count = `${receipt.answered} من ${receipt.question_count}`
   return (
-    <AppSheet data-receipt={receipt.receipt_id} data-by={receipt.submitted_by}>
-      <section aria-label="التسليم" className="app-panel" role="status">
-        <Lead
-          state={timeUp ? `انتهى الوقت عند ${at}` : `وصل التسليم عند ${at}`}
-          title={HANDED_IN}
-          about={`وصلت إجاباتك: ${count}`}
-          more="النتيجة جاهزة"
-        />
-        <Link
-          to="/result/$attemptId"
-          params={{ attemptId: keeper.id }}
-          className="app-key app-key-main"
-        >
-          افتح النتيجة
-        </Link>
-      </section>
-      <div className="app-canvas">
-        <h2 className="xm-t20">إيصال التسليم</h2>
+    <Columns
+      label="التسليم"
+      data-receipt={receipt.receipt_id}
+      data-by={receipt.submitted_by}
+      lead={
+        <div role="status">
+          <LeadCard
+            state={timeUp ? `انتهى الوقت عند ${at}` : `وصل التسليم عند ${at}`}
+            title={HANDED_IN}
+            about={`وصلت إجاباتك: ${count}`}
+            more="النتيجة جاهزة"
+          >
+            <Link
+              to="/result/$attemptId"
+              params={{ attemptId: keeper.id }}
+              className="app-key app-key-main"
+            >
+              افتح النتيجة
+            </Link>
+          </LeadCard>
+        </div>
+      }
+    >
+      <Card>
+        <h2>إيصال التسليم</h2>
         <p className="app-soft">
           {timeUp
             ? "سُلّمت آخر إجاباتك المحفوظة وحدها عند انتهاء الوقت."
@@ -588,8 +619,8 @@ function HandedIn({
             </dd>
           </div>
         </dl>
-      </div>
-    </AppSheet>
+      </Card>
+    </Columns>
   )
 }
 
@@ -622,59 +653,57 @@ function Lost({ keeper }: { keeper: ExamKeeper }) {
           : "انتهت مهلة الانقطاع"
   return (
     <>
-      <AppSheet
+      <Columns
+        label="الاتصال"
         data-lost={over ? "over" : stopped ? "stopped" : "running"}
         data-allowance={left && timeLeft(left.allowance)}
-      >
-        <section aria-label="الاتصال" className="app-panel">
-          {submitting ? (
-            <Lead
-              state="انقطع الاتصال لحظة التسليم"
-              title="نتحقّق من وصوله"
-              about="لا يُسلَّم الامتحان مرتين."
-              more={<TimeLeft keeper={keeper} />}
-            />
-          ) : (
-            <Lead
-              state="انقطع الاتصال"
-              title={
-                over
-                  ? "انتهى الوقت"
-                  : !left
-                    ? "ننتظر عودته"
-                    : stopped
-                      ? "الوقت واقف"
-                      : "الوقت مستمر"
-              }
-              about={
-                over ? (
-                  <span data-time-left="00:00">يُسلَّم الامتحان وحده بما وصل</span>
-                ) : (
-                  <>
-                    <TimeLeft keeper={keeper} />
-                    {left && !stopped && <>، {end}</>}
-                  </>
-                )
-              }
-              more={why}
-            />
-          )}
-          <button
-            type="button"
-            className="app-key app-key-main"
-            aria-disabled={trying}
-            onClick={again}
+        lead={
+          <LeadCard
+            {...(submitting
+              ? {
+                  state: "انقطع الاتصال لحظة التسليم",
+                  title: "نتحقّق من وصوله",
+                  about: "لا يُسلَّم الامتحان مرتين.",
+                  more: <TimeLeft keeper={keeper} />,
+                }
+              : {
+                  state: "انقطع الاتصال",
+                  title: over
+                    ? "انتهى الوقت"
+                    : !left
+                      ? "ننتظر عودته"
+                      : stopped
+                        ? "الوقت واقف"
+                        : "الوقت مستمر",
+                  about: over ? (
+                    <span data-time-left="00:00">
+                      يُسلَّم الامتحان وحده بما وصل
+                    </span>
+                  ) : (
+                    <>
+                      <TimeLeft keeper={keeper} />
+                      {left && !stopped && <>، {end}</>}
+                    </>
+                  ),
+                  more: why,
+                })}
+            note="نحاول وحدنا أيضًا. لا تغلق الصفحة."
           >
-            {submitting ? "تحقّق الآن" : "جرّب الاتصال الآن"}
-          </button>
-          <p className="app-soft mt-3">نحاول وحدنا أيضًا. لا تغلق الصفحة.</p>
-        </section>
-        <div className="app-canvas">
+            <button
+              type="button"
+              className="app-key app-key-main"
+              aria-disabled={trying}
+              onClick={again}
+            >
+              {submitting ? "تحقّق الآن" : "جرّب الاتصال الآن"}
+            </button>
+          </LeadCard>
+        }
+      >
+        <Card>
           {submitting ? (
             <>
-              <h2 className="xm-t20" role="alert">
-                ماذا يحدث الآن
-              </h2>
+              <h2 role="alert">ماذا يحدث الآن</h2>
               <Facts
                 rows={[
                   ["إذا وصل التسليم", "يظهر لك إيصال واحد، ثم النتيجة."],
@@ -688,9 +717,7 @@ function Lost({ keeper }: { keeper: ExamKeeper }) {
             </>
           ) : (
             <>
-              <h2 className="xm-t20" role="alert">
-                حجبنا الورقة حتى يعود الاتصال
-              </h2>
+              <h2 role="alert">حجبنا الورقة حتى يعود الاتصال</h2>
               <p className="app-soft">
                 ترجع وحدك إلى السؤال نفسه وبالخيارات نفسها.
               </p>
@@ -734,8 +761,8 @@ function Lost({ keeper }: { keeper: ExamKeeper }) {
               />
             </>
           )}
-        </div>
-      </AppSheet>
+        </Card>
+      </Columns>
       {line}
     </>
   )
@@ -762,23 +789,32 @@ function Elsewhere({
   const queryClient = useQueryClient()
   const running = useElsewhere(keeper)?.attempt?.running
   return (
-    <AppSheet data-elsewhere>
-      <section aria-label="جهاز آخر" className="app-panel">
-        <Lead
-          state="امتحانك مفتوح على جهاز آخر"
-          title="أكمل من هنا"
-          about={running ? timeWords(running.remaining_ms) : "\u00a0"}
-          more={
-            running?.stopped_by_fault ? "والوقت واقف الآن" : "والوقت محسوب الآن"
-          }
-        />
-        <MoveHere
-          confirm={(password) => keeper.moveHere(password)}
-          onDone={() => queryClient.invalidateQueries(examsQuery)}
-        />
-      </section>
-      <div className="app-canvas">
-        <h2 className="xm-t20">إذا تعطّل جهازك أو تركته</h2>
+    <Columns
+      label="جهاز آخر"
+      data-elsewhere
+      lead={
+        <>
+          <LeadCard
+            state="امتحانك مفتوح على جهاز آخر"
+            title="أكمل من هنا"
+            about={running ? timeWords(running.remaining_ms) : "\u00a0"}
+            more={
+              running?.stopped_by_fault
+                ? "والوقت واقف الآن"
+                : "والوقت محسوب الآن"
+            }
+          />
+          <Card>
+            <MoveHere
+              confirm={(password) => keeper.moveHere(password)}
+              onDone={() => queryClient.invalidateQueries(examsQuery)}
+            />
+          </Card>
+        </>
+      }
+    >
+      <Card>
+        <h2>إذا تعطّل جهازك أو تركته</h2>
         <Facts
           rows={[
             [
@@ -799,8 +835,8 @@ function Elsewhere({
         <Link to="/exams" className="app-quiet">
           ارجع إلى امتحاناتي
         </Link>
-      </div>
-    </AppSheet>
+      </Card>
+    </Columns>
   )
 }
 const ENDING = (count: number) => (count === 2 ? "محفوظتان" : "محفوظة")
