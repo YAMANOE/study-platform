@@ -94,7 +94,7 @@ test("a day of the week, the weeks beside it, and the way back", async ({
     "2",
   ])
   await days(page).last().click()
-  await expect(page).toHaveURL("/?day=2027-01-02")
+  await expect(page).toHaveURL("/today?day=2027-01-02")
   await expect(heading(page)).toHaveText("السبت")
   await expect(days(page).last()).toHaveAttribute("aria-current", "page")
 
@@ -117,7 +117,7 @@ test("a day of the week, the weeks beside it, and the way back", async ({
   ])
   await days(page).first().click()
   await expect(heading(page)).toHaveText("الأحد")
-  await page.goto("/?day=2027-02-31")
+  await page.goto("/today?day=2027-02-31")
   await expect(heading(page)).toHaveText("اليوم")
 })
 
@@ -164,7 +164,7 @@ test("by keyboard: the tabs, the view, the blue key", async ({ page }) => {
   await page.goto("/today")
   await expect(heading(page)).toBeVisible()
   const order: string[] = []
-  for (let step = 0; step < 8; step++) {
+  for (let step = 0; step < 26; step++) {
     await page.keyboard.press("Tab")
     order.push(
       await page.evaluate(
@@ -173,8 +173,11 @@ test("by keyboard: the tabs, the view, the blue key", async ({ page }) => {
     )
   }
   const at = (name: string) => order.findIndex((one) => one.includes(name))
-  expect(at("خطتي")).toBe(0)
-  expect(at("أسبوع")).toBeGreaterThan(at("تقدّمي"))
+  // The panel comes first. On a phone its places are at the foot of the page.
+  expect(at("لوحتي")).toBeGreaterThanOrEqual(0)
+  expect(at("خطتي")).toBe(at("لوحتي") + 1)
+  if (test.info().project.name === "desktop")
+    expect(at("أسبوع")).toBeGreaterThan(at("تقدّمي"))
   expect(at("افتح موادي")).toBeGreaterThan(at("أسبوع"))
 })
 
@@ -183,7 +186,7 @@ test.describe("less motion", () => {
 
   test("nothing moves on its own", async ({ page }) => {
     await signUp(page)
-    for (const path of ["/", "/week", "/progress"]) {
+    for (const path of ["/", "/today", "/week", "/progress"]) {
       await page.goto(path)
       await expect(heading(page)).toBeVisible()
       expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)

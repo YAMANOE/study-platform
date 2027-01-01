@@ -6,7 +6,7 @@ import { AppSheet, TitleRow } from "@/components/app/frame"
 import { Icon } from "@/components/app/icon"
 import { Cover } from "@/components/home/cover"
 import "@/components/subjects/shelf.css"
-import type { Book, BookSummary } from "@/lib/api"
+import type { Book, BookSummary, StoredPlace } from "@/lib/api"
 import { bookSummariesQuery } from "@/lib/home"
 import {
   BOOK_KIND,
@@ -20,8 +20,9 @@ import {
   subjectsOf,
 } from "@/lib/library"
 import { booksLocked, myPlanQuery } from "@/lib/plan"
+import { placesQuery } from "@/lib/practice"
 import { land, loadShelf, summaryOf, takeOff } from "@/lib/shelf"
-import { classLine, counted, QUESTIONS } from "@/lib/subjects"
+import { classLine, counted, QUESTIONS, searchOf } from "@/lib/subjects"
 import { usePageTitle } from "@/lib/use-page-title"
 import { cn } from "@/lib/utils"
 
@@ -30,6 +31,8 @@ export const Route = createFileRoute("/_student/subjects_/$grade/$title")({
   loader: async ({ context: { queryClient }, params }) => {
     const [books] = await Promise.all([
       loadShelf(queryClient),
+      // What was open on the page, which the summary does not say (D121).
+      queryClient.fetchQuery(placesQuery).catch(() => []),
       // Only for what is open: without it the books are shown all the same.
       queryClient.prefetchQuery(myPlanQuery),
     ])
@@ -65,6 +68,7 @@ function SubjectPage() {
   const params = Route.useParams()
   const { data: books } = useSuspenseQuery(booksQuery)
   const { data: summaries } = useSuspenseQuery(bookSummariesQuery)
+  const { data: places = [] } = useQuery(placesQuery)
   const { data: mine } = useQuery(myPlanQuery)
   const subject = subjectOf(books, params)
   usePageTitle(params.title)
@@ -102,6 +106,7 @@ function SubjectPage() {
                 .filter(Boolean)
                 .join("، ")}
               summary={summaryOf(summaries, book)}
+              stored={places.find(({ book_id }) => book_id === book.id)}
               main={index === 0}
               locked={booksLocked(mine)}
             />
@@ -124,12 +129,14 @@ function BookPart({
   book,
   name,
   summary,
+  stored,
   main,
   locked,
 }: {
   book: Book
   name: string
   summary?: BookSummary
+  stored?: StoredPlace
   /** The one blue key of the screen is the first book's. */
   main: boolean
   /** Without a plan only the trial lesson opens (D238). */
@@ -160,6 +167,7 @@ function BookPart({
   const link = page && {
     to: "/book/$bookId/$page" as const,
     params: { bookId: book.id, page: String(page) },
+    search: place && stored?.page === page ? searchOf(stored) : {},
   }
   return (
     <article data-book={book.id} aria-label={name}>

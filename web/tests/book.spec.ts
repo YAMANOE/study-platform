@@ -56,7 +56,7 @@ test("a lesson of the index opens its first page, with nothing from outside", as
       outside.push(url)
   })
   await openBook(page, "/subjects/12/الرياضيات")
-  await page.getByRole("link", { name: /^درس تجريبي/ }).click()
+  await page.getByRole("link", { name: "ابدأ من صفحة 11" }).click()
   await expect(page).toHaveURL("/book/TEST_SE1/1")
   await expect(
     page.getByRole("heading", { level: 1, name: "درس تجريبي" }),
@@ -197,6 +197,7 @@ test("the solution at once, a question of the guide, and no hint where none is",
   await expect(solution(page)).toContainText("دليل تجريبي، صفحة 1")
 
   // Another question closes it, and stays where it was pressed.
+  await spot(page, "pr1.q1").scrollIntoViewIfNeeded()
   const before = await topOf(page, "pr1.q1")
   await spot(page, "pr1.q1").click()
   await expect(panel(page)).toHaveCount(1)
@@ -610,7 +611,7 @@ test("missing pages and books, a lost connection, and signed out", async ({
 
   await page.goto("/subjects/12/الرياضيات")
   await page.route("**/pages/1", (route) => route.abort())
-  await page.getByRole("link", { name: /^درس تجريبي/ }).click()
+  await page.getByRole("link", { name: /^(ابدأ|كمّل) من صفحة 11$/ }).click()
   await expect(title).toHaveText("لم تُفتح الصفحة")
   await expect(page.getByRole("alert").last()).toHaveText(/لم يصل الطلب/)
   await page.unroute("**/pages/1")

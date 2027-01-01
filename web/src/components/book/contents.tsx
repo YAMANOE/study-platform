@@ -33,8 +33,11 @@ type Props = {
   found?: number
 }
 
-/** Under this a printed line is lower than a finger, so its unit opens larger. */
-const LINES_FROM = 776
+/**
+ * Under this a printed line is lower than a finger, so its unit opens larger. A
+ * mouse is finer, and the page is narrower beside the panel.
+ */
+const LINES_FROM = matchMedia("(pointer: fine)").matches ? 600 : 776
 /** And under this the middle of the dots is left out, for larger words. */
 const WHOLE_LINE_FROM = 520
 /** Half the height of a line shown larger, as a part of the page's height. */
@@ -546,6 +549,11 @@ export function ContentsList({
           <>
             <span className="min-w-0">
               <span className="app-strong">{name}</span>
+              {locked && trial && (
+                <span className="app-t14 app-soft block">
+                  الدرس التجريبي، مفتوح لك
+                </span>
+              )}
               {row === here && (
                 <span className="bk-stay">توقفت في صفحة {numberIn(place)}</span>
               )}

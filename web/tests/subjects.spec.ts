@@ -207,6 +207,7 @@ test("one book of a subject is ready, in the eleventh grade", async ({
   page,
 }) => {
   await open(page, "/subjects", { grade: 11 })
+  await expect(heading(page, "موادي")).toBeVisible()
   await check(page, "one-book")
   await subject(page, "تاريخ الأردن").getByRole("link").click()
   await expect(heading(page, "تاريخ الأردن")).toBeVisible()
