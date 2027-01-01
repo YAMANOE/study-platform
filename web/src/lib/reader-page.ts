@@ -10,6 +10,8 @@ import { flatRows } from "@/lib/page-layout"
 
 /** An example part or a question, where it is printed on this page. */
 export type Unit = Activity & {
+  /** Its turn on the page, from 1: some books print no number. */
+  turn: number
   /** The example it belongs to, by its id on this page. */
   example?: string
   /** The rest of what began on the page before: its keys are there. */
@@ -179,7 +181,7 @@ function unitsOf(reading: Reading): Unit[] {
     : all
         .filter(({ id }) => reading.childrenOf(id, "question").length === 0)
         .map(({ id }) => id)
-  return ids.flatMap((id) => {
+  return ids.flatMap((id, index) => {
     const one = byId.get(id)
     if (!one) return []
     const example = reading
@@ -188,6 +190,7 @@ function unitsOf(reading: Reading): Unit[] {
     return [
       {
         ...one,
+        turn: index + 1,
         example,
         tail: reading.start(id) !== id,
         solved: !!reading.get(id)?.element.solution,

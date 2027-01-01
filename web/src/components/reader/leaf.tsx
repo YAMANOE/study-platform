@@ -679,7 +679,7 @@ function WideKeys({
             {group(
               spot,
               <>
-                {spot.named && <b>{unit.number}</b>}
+                {spot.named && <b>{unit.number ?? unit.turn}</b>}
                 {part === 0 && (
                   <Doors
                     unit={unit}
@@ -831,5 +831,7 @@ function PhoneLine({
 }
 
 /** What to call one of several that share an opening. */
-const numberOf = ({ number }: Unit) =>
-  number ? `${/^\d/.test(number) ? "السؤال" : "الفرع"} ${number}` : ""
+const numberOf = ({ number, turn }: Unit) =>
+  number
+    ? `${/^\d/.test(number) ? "السؤال" : "الفرع"} ${number}`
+    : `البند ${turn}`

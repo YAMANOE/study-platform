@@ -781,7 +781,7 @@ export function Reader({
           </button>
         </div>
       </header>
-      {(small || two) && units.length > 0 && (
+      {((small && !larger) || two) && units.length > 0 && (
         <Legend help={!small && units.some(({ solved }) => solved)} />
       )}
       <main className="rd-stage">

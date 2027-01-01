@@ -235,7 +235,7 @@ export function phonePage(
     if (far || row.stacked || !several || each < 91) {
       questions.forEach((unit) => {
         // In words as far as they fit in a line, and else on two.
-        if (!unit.solved || room >= (several ? 325 : 255))
+        if (!unit.solved || room >= (several ? 325 : 248))
           cuts.push({
             ...place,
             count: 1,
