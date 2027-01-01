@@ -120,7 +120,7 @@ Measured on `JH11_SE1` and `MT11_SE1` with 66 questions written by hand in every
 
 The reason of a refusal is kept in `s10_assistant.message.error` and in S12's call as `refused_<reason>`, for the owners. The student reads the sentence of `MISSING_BOOK`.
 
-Measured on the five books loaded, with `recount` and the words of 595 hints the platform wrote, each put as an answer: 81% pass with one of seven passages found for their question, and 2% pass on a passage of another lesson. Of 710 new relations in real solutions 40% can be followed and shown; of 253 with one digit changed none was let out. So a right step that is neither printed nor followed is refused too. No real model has been tried against this.
+Measured on the five books loaded, with `recount` and the words of 595 hints the platform wrote, each put as an answer: 81% pass with one of seven passages found for their question, and 2% pass on a passage of another lesson. Of 710 new relations in real solutions 46% can be followed and shown; of 295 with one digit changed none was let out. One takes 18 ms at the median and 233 ms at the 95th hundredth, and 6 were ended at the limit. So a right step that is neither printed nor followed is refused too. No real model has been tried against this.
 
 **The process that works formulas out** (`recount.py`) is one for each API process, started at the first new relation and ended when a formula takes over two seconds. One formula is worked out at a time and the others wait four seconds at most. It is given no setting and no secret, and 1 GB of address space.
 
