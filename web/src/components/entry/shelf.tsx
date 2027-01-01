@@ -15,7 +15,6 @@ import {
 } from "@/components/entry/book-page"
 import { Ltr, SUBJECTS, type SubjectKey } from "@/components/entry/drawn-pages"
 import { calm, useLean, useTimers } from "@/components/entry/motion"
-import type { FieldKey } from "@/lib/signup"
 
 /** The subjects every student shares: `[subject, height, width]`. */
 const BOOKS: [SubjectKey, number, number][] = [
@@ -30,7 +29,7 @@ const BOOKS: [SubjectKey, number, number][] = [
  * What the last three books carry between them: one picture and one title. It
  * names a field and never a subject, because the study plan decides those.
  */
-type Face = FieldKey | "g11" | "open"
+type Face = "health" | "stem" | "human" | "business" | "g11" | "open"
 const FACES: Record<Face, { title: ReactNode; art: ReactNode }> = {
   health: {
     title: "الحقل الصحي",
@@ -110,13 +109,16 @@ export function Shelf({
   area,
   name,
   grade,
-  face,
+  field,
 }: {
   area: RefObject<HTMLElement | null>
   name: string
   grade: "" | "11" | "12"
-  face: Face
+  field: string
 }) {
+  // A field that has no picture yet keeps the open one.
+  const face =
+    grade === "12" ? (field in FACES ? (field as Face) : "open") : "g11"
   const tilt = useLean(area, 2.5, 1.5)
   return (
     <aside className="rf">
