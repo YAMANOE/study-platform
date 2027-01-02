@@ -74,6 +74,22 @@ async def test_the_cookie_names_nobody_and_no_script_reads_it(client: AsyncClien
     assert STUDENT not in left and "HttpOnly" in left and "SameSite=lax" in left
 
 
+async def test_an_owners_own_device_stays_open_at_the_staff_door(
+    client: AsyncClient, test_superuser: dict[str, Any], fresh_login_lockout: None
+):
+    name, password = test_superuser["username"], test_superuser["password"]
+    owner, stranger = Browser(client), Browser(client)
+
+    async def enter(browser: Browser, typed: str) -> int:
+        return (await browser.send("POST", "/api/v1/admin/session", data={"username": name, "password": typed})).status_code
+
+    assert await enter(owner, password) == 200
+    assert [await enter(stranger, "a wrong one") for _ in range(4)] == [401, 401, 401, 429]
+
+    assert await enter(stranger, password) == 429
+    assert await enter(owner, password) == 200
+
+
 # --- what stands behind: counted by address and by account ------------------------------------------------------------
 
 
