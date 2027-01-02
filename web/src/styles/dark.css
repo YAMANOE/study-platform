@@ -1,0 +1,139 @@
+/*
+ * The dark mode of the signed-in app. `data-theme="dark"` is set on <html> by
+ * lib/look.ts, and only there: the pages before the log-in never have it.
+ * Deep blue, no black and no grey: depth comes from a lighter blue, and never
+ * from a shadow. The tokens of the calm system are in app-system.css.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-brand: #2470da;
+  --color-brand-link: #8fc0ff;
+  --color-brand-hover: #1c62c4;
+  --color-brand-pressed: #1553ab;
+  --color-on-brand: #ffffff;
+  --color-brand-tint: #1e3963;
+  --color-brand-line: #3a5a8c;
+  --color-background: #0b1a33;
+  --color-surface: #13274a;
+  --color-border: #2a456f;
+  --color-grid: #25406a;
+  --color-control: #7e95b8;
+  --color-ink: #edf3fc;
+  --color-ink-secondary: #afc0da;
+  --color-ink-disabled: #7e95b8;
+  --color-correct: #62d0a4;
+  --color-correct-tint: #1b4b45;
+  --color-wrong: #ff8a96;
+  --color-wrong-tint: #4a2740;
+  --color-warning: #f0b45a;
+  --color-warning-tint: #43381f;
+  --color-info: #8fc0ff;
+  --color-info-tint: #1e3963;
+  --color-arabic-tint: #4e3a67;
+  --color-arabic-edge: #ec6db6;
+  --color-arabic-text: #fbe2f0;
+  --color-math-tint: #1b4b45;
+  --color-math-edge: #3fbc78;
+  --color-math-text: #d9f2e4;
+  --color-islamic-tint: #234d64;
+  --color-islamic-edge: #4fb3a9;
+  --color-islamic-text: #dcf0ee;
+  --color-history-tint: #444250;
+  --color-history-edge: #c98a62;
+  --color-history-text: #f4e8e0;
+  --color-physics-tint: #1e4478;
+  --color-physics-edge: #58a6ff;
+  --color-physics-text: #deedff;
+  --color-chemistry-tint: #4f4249;
+  --color-chemistry-edge: #f28c45;
+  --color-chemistry-text: #fce8da;
+  --color-english-tint: #3b407b;
+  --color-english-edge: #a884ff;
+  --color-english-text: #eee6ff;
+  --color-biology-tint: #46436e;
+  --color-biology-edge: #d08fd1;
+  --color-biology-text: #f6e9f6;
+  --color-digital-tint: #364870;
+  --color-digital-edge: #93a0d8;
+  --color-digital-text: #e9ecf7;
+  --color-review-tint: #43381f;
+  --color-review-edge: #f0b45a;
+  --color-review-text: #fbe7c6;
+}
+
+/* What is printed stays as printed: a page, a cut of it, and the keys on it. */
+:root[data-theme="dark"]
+  :is(
+    .app-paper,
+    .bk-leaf,
+    .bk-mini,
+    .ex-clip,
+    .sj-picture,
+    .sj-door-picture:has(img)
+  ) {
+  color-scheme: light;
+  color: #1f1e24;
+  --color-brand: #146ee2;
+  --color-brand-link: #0f57b8;
+  --color-brand-hover: #105dc2;
+  --color-brand-pressed: #0c4a9c;
+  --color-on-brand: #ffffff;
+  --color-brand-tint: #e3effd;
+  --color-brand-line: #bfdbfd;
+  --color-background: #fafafc;
+  --color-surface: #ffffff;
+  --color-border: #e6e6ec;
+  --color-grid: #eaeaee;
+  --color-control: #83838f;
+  --color-ink: #1f1e24;
+  --color-ink-secondary: #5c5c66;
+  --color-ink-disabled: #a3a3ad;
+  --color-correct: #26795f;
+  --color-correct-tint: #ddf6ec;
+  --color-wrong: #c50220;
+  --color-wrong-tint: #fde7e7;
+  --color-warning: #8a5700;
+  --color-warning-tint: #fff1d0;
+  --color-info: #0c62b8;
+  --color-info-tint: #e1f0fe;
+  --color-arabic-tint: #fedeec;
+  --color-arabic-edge: #b71f7b;
+  --color-arabic-text: #5f1840;
+  --color-math-tint: #d9fae4;
+  --color-math-edge: #1d8f4e;
+  --color-math-text: #044421;
+  --color-islamic-tint: #def0ee;
+  --color-islamic-edge: #054742;
+  --color-islamic-text: #1d3f3b;
+  --color-history-tint: #fce7dd;
+  --color-history-edge: #532305;
+  --color-history-text: #4f2f1f;
+  --color-physics-tint: #d8e9fd;
+  --color-physics-edge: #0679f8;
+  --color-physics-text: #09366f;
+  --color-chemistry-tint: #fee6d4;
+  --color-chemistry-edge: #cc5a06;
+  --color-chemistry-text: #5c2502;
+  --color-english-tint: #e9dffd;
+  --color-english-edge: #6116df;
+  --color-english-text: #372a6c;
+  --color-biology-tint: #fce3fb;
+  --color-biology-edge: #a862a9;
+  --color-biology-text: #4e264f;
+  --color-digital-tint: #e8ebf9;
+  --color-digital-edge: #252b4c;
+  --color-digital-text: #32364c;
+  --color-review-tint: #fef9d0;
+  --color-review-edge: #674d00;
+  --color-review-text: #45360f;
+}
+
+:root[data-theme="dark"] .bg-sky {
+  background-color: var(--color-background);
+  background-image: none;
+}
+/* A drawing of an exam is made of dark lines on nothing. */
+:root[data-theme="dark"] img[data-exam-figure] {
+  border-radius: 8px;
+  background: #ffffff;
+}

@@ -22,11 +22,16 @@ class User(Base, TimestampMixin, SoftDeleteMixin, UserModelExtensions):
     Other features add to it through ``UserModelExtensions`` in the wiring: rbac
     contributes ``user_roles``.
 
-    ``email`` is empty for a student, who signs in with a username and needs no address (D157).
+    ``email`` is empty for a student until the address is confirmed: see ``Student.unverified_email``.
     """
 
     __tablename__ = "user"
-    __table_args__ = (Index("ix_user_email_lower", text("lower(email)"), unique=True), {"schema": SCHEMA})
+    __table_args__ = (
+        Index("ix_user_email_lower", text("lower(email)"), unique=True),
+        # How a username starts: the ordinary index cannot answer that outside the C collation.
+        Index("ix_user_username_start", "username", postgresql_ops={"username": "text_pattern_ops"}),
+        {"schema": SCHEMA},
+    )
 
     id: Mapped[int] = mapped_column(
         "id",

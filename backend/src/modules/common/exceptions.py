@@ -5,7 +5,8 @@ feature chooses the client-facing message by setting ``public_detail`` on its ow
 subclass, so the mapping never has to name a feature's errors.
 """
 
-from typing import ClassVar
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 
 class DomainError(Exception):
@@ -14,6 +15,8 @@ class DomainError(Exception):
     public_detail: ClassVar[str | None] = None
     code: ClassVar[str | None] = None
     """A stable name for the failure, sent beside ``detail`` so a client never matches on the sentence."""
+    extra: Mapping[str, Any] = {}
+    """More fields for the answer, set on the instance. Only what this caller may read, as plain JSON values."""
 
 
 class BadRequestError(DomainError):
@@ -40,6 +43,12 @@ class ValidationError(DomainError):
     pass
 
 
+class ContentTooLargeError(DomainError):
+    """Raised when a request's body is larger than its route accepts."""
+
+    pass
+
+
 class PermissionDeniedError(DomainError):
     """Raised when a user attempts an action they don't have permission for."""
 
@@ -48,5 +57,19 @@ class PermissionDeniedError(DomainError):
 
 class PersistenceError(DomainError):
     """Raised when a write the caller is entitled to make doesn't come back from the database."""
+
+    pass
+
+
+class TooManyRequestsError(DomainError):
+    """Raised when a limit that belongs to a record, and not to the caller's address, is used up."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"again in {retry_after}s")
+        self.extra = {"retry_after": retry_after}
+
+
+class ServiceUnavailableError(DomainError):
+    """Raised when something outside the program that the request needs is not there."""
 
     pass

@@ -1,15 +1,20 @@
 """Fixtures of the accounts feature: users, and clients signed in as them."""
 
 import time
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 import pytest_asyncio
 from crudauth import Principal, get_password_hash
+from crudauth.ratelimit import MemoryRateLimiterBackend
 from crudauth.utils import canonical_email
 from faker import Faker
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.infrastructure.auth.admin_door import UNTIL_METADATA
 from src.infrastructure.auth.dependencies import (
     get_current_principal,
     get_current_superuser,
@@ -18,7 +23,11 @@ from src.infrastructure.auth.dependencies import (
 )
 from src.infrastructure.auth.setup import auth as crud_auth
 from src.interfaces.main import app
+from src.modules.s01_identity.contact.limits import CODES_SENT, CODES_SENT_PER_IP, CODES_TRIED, CODES_TRIED_PER_IP
+from src.modules.s01_identity.signup.routes import NAMES_ASKED, NAMES_ASKED_PER_IP
 from src.modules.s01_identity.user.models import User
+from src.modules.s01_identity.user.schemas import UserCreate
+from src.modules.s01_identity.user.service import UserService
 
 
 @pytest_asyncio.fixture
@@ -100,6 +109,16 @@ async def test_superuser(db_session: AsyncSession):
     }
 
 
+@pytest.fixture
+def make_account(db_session: AsyncSession) -> Callable[..., Awaitable[dict[str, Any]]]:
+    """Create an account the way the app does, through the service: there is no open route to call."""
+
+    async def make(**fields: str) -> dict[str, Any]:
+        return await UserService().create(UserCreate(**fields), db_session)
+
+    return make
+
+
 def _principal_for(user: dict) -> Principal:
     """The crudauth principal the session transport would resolve for this user.
 
@@ -113,6 +132,7 @@ def _principal_for(user: dict) -> Principal:
         is_superuser=user.get("is_superuser", False),
         email_verified=True,
         recovery_verified=True,
+        metadata={UNTIL_METADATA: datetime.now(UTC) + timedelta(hours=1)},
     )
 
 
@@ -201,6 +221,17 @@ async def reset_password_budget(user_id: int) -> None:
     await _reset_limiter_keys(key, f"{key}:{window}")
 
 
+async def reset_signup_budgets() -> None:
+    """Clear what the test client's address spent on signing up. The limiter lives as long as the process."""
+    for action, limit in (
+        (CODES_SENT, CODES_SENT_PER_IP),
+        (CODES_TRIED, CODES_TRIED_PER_IP),
+        (NAMES_ASKED, NAMES_ASKED_PER_IP),
+    ):
+        window = int(time.time()) // limit.seconds * limit.seconds
+        await _reset_limiter_keys(f"ratelimit:{action}:{TEST_CLIENT_IP}:{window}")
+
+
 RECOVERY_ACTIONS = ("email_verify_request", "password_reset_request", "email_change_request")
 
 
@@ -218,11 +249,19 @@ async def reset_recovery_budgets(*addresses: str) -> None:
         await _reset_limiter_keys(per_ip, f"{per_ip}:{window}", *per_address)
 
 
-@pytest_asyncio.fixture
-async def fresh_login_lockout():
-    """Clear the login lockout counted against the test client's address."""
-    await _reset_limiter_keys(
-        f"login:ip:{TEST_CLIENT_IP}",
-        f"login:lock:ip:{TEST_CLIENT_IP}",
-        f"login:rounds:ip:{TEST_CLIENT_IP}",
-    )
+@pytest.fixture
+def fresh_login_lockout(monkeypatch: pytest.MonkeyPatch):
+    """A sign-in lockout that counted nothing yet."""
+    monkeypatch.setattr(crud_auth.runtime.lockout, "backend", MemoryRateLimiterBackend())
+
+
+async def sign_in_for_real(client: AsyncClient, user: dict[str, Any]) -> str:
+    """Sign in with no override, by the administration's door for whoever it lets in. Answers the CSRF token."""
+    typed = {"username": user["username"], "password": user["password"]}
+    response = await client.post("/api/v1/admin/session", data=typed)
+    if response.status_code == 403:
+        response = await client.post("/api/v1/auth/login", data=typed)
+    assert response.status_code == 200, response.text
+    token: str = response.json()["csrf_token"]
+
+    return token

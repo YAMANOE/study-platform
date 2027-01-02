@@ -41,6 +41,9 @@ class TestProductionSecurityValidator:
             "SESSION_SECURE_COOKIES": True,
             "SESSION_TIMEOUT_MINUTES": 30,
             "CSRF_ENABLED": True,
+            "TRUSTED_PROXY_HOPS": 1,
+            "EDGE": "none",
+            "WEB_BIND": "127.0.0.1",
             "CREATE_TABLES_ON_STARTUP": False,
             "EMAIL_BACKEND": "smtp",
             "FRONTEND_URL": "https://app.example.com",
@@ -552,6 +555,32 @@ class TestWhatElseProductionRefuses:
         assert any("FRONTEND_URL" in error for error in errors)
 
 
+class TestWhoTheVisitorIs:
+    """The lockout counts by address, and the address is what the proxies in front say."""
+
+    def _errors(self, **overrides) -> str:
+        validator = ProductionSecurityValidator(TestProductionSecurityValidator().create_mock_settings(**overrides))
+
+        return " ".join(validator._validate_critical_security())
+
+    @pytest.mark.parametrize(("edge", "hops"), [("none", 1), ("cloudflare", 2)])
+    def test_the_two_ways_we_deploy_pass(self, edge: str, hops: int):
+        assert self._errors(EDGE=edge, TRUSTED_PROXY_HOPS=hops) == ""
+
+    @pytest.mark.parametrize(
+        ("edge", "hops"), [("none", 0), ("none", 2), ("cloudflare", 0), ("cloudflare", 1), ("cloudflare", 3)]
+    )
+    def test_any_other_number_of_proxies_is_refused(self, edge: str, hops: int):
+        assert "TRUSTED_PROXY_HOPS" in self._errors(EDGE=edge, TRUSTED_PROXY_HOPS=hops)
+
+    @pytest.mark.parametrize("bind", ["0.0.0.0", "", "203.0.113.7", "::"])
+    def test_behind_the_tunnel_the_servers_own_port_stays_closed(self, bind: str):
+        assert "WEB_BIND" in self._errors(EDGE="cloudflare", TRUSTED_PROXY_HOPS=2, WEB_BIND=bind)
+
+    def test_an_edge_nobody_knows_is_refused(self):
+        assert "EDGE" in self._errors(EDGE="cloudfront", TRUSTED_PROXY_HOPS=2)
+
+
 class TestWhatStagingRefuses:
     """Staging runs on the internet, often against a copy of production's data."""
 
@@ -563,6 +592,13 @@ class TestWhatStagingRefuses:
     def test_the_default_secret_key_is_refused(self):
         with pytest.raises(ProductionSecurityError, match="SECRET_KEY"):
             self._staging(SECRET_KEY="change-me").validate_production_security()
+
+    @pytest.mark.parametrize("name", ["SIGNUP_WHATSAPP_SENDER", "SIGNUP_EMAIL_SENDER"])
+    def test_a_sender_that_shows_the_codes_is_refused(self, name: str):
+        with pytest.raises(ProductionSecurityError, match=name):
+            self._staging(**{name: "development"}).validate_production_security()
+
+        self._staging(**{name: "provider"}).validate_production_security()
 
     def test_the_console_email_backend_is_refused(self):
         with pytest.raises(ProductionSecurityError, match="EMAIL_BACKEND"):

@@ -1,0 +1,26 @@
+/* The inside of MathLive's field, reached through its own hooks. Colours are
+   the design tokens (docs/DESIGN.md). */
+/* Unlayered, so it wins over the page's focus ring: the box around the field
+   carries the focus. */
+math-field,
+math-field:focus-visible,
+math-field:focus-within {
+  display: block;
+  border: 0;
+  outline: 0;
+  padding: 8px 4px;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  --caret-color: var(--color-brand);
+  --selection-background-color: var(--color-brand-tint);
+  --selection-color: var(--color-ink);
+  --contains-highlight-background-color: var(--color-brand-tint);
+  --placeholder-color: var(--color-control);
+  --placeholder-opacity: 1;
+}
+
+math-field::part(menu-toggle),
+math-field::part(virtual-keyboard-toggle) {
+  display: none;
+}

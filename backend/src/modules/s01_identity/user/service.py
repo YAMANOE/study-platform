@@ -5,10 +5,11 @@ from typing import Any, NoReturn
 from crudauth import get_password_hash_async
 from crudauth.utils import canonical_email
 from fastcrud.types import GetMultiResponseDict
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError, MultipleResultsFound, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ....infrastructure.auth.setup import auth
+from ....infrastructure.auth.password_policy import validate_first_password
 from ....infrastructure.logging import get_logger
 from ...common.collisions import refused_constraint
 from ...common.exceptions import (
@@ -16,12 +17,14 @@ from ...common.exceptions import (
     PersistenceError,
     ValidationError,
 )
+from ..student.models import Student
 from .crud import crud_users
 from .exceptions import (
     EmailAlreadyRegisteredError,
     UserExistsError,
     UserNotFoundError,
 )
+from .models import User
 from .permissions import UserPermission
 from .schemas import (
     User as UserSchema,
@@ -37,7 +40,7 @@ from .schemas import (
 logger = get_logger()
 
 ADDRESS_INDEXES = frozenset({"ix_user_email", "ix_user_email_lower"})
-"""The indexes that hold an address, which a signup for a taken one is refused by."""
+"""The indexes that hold an address, which a row taking one already held is refused by."""
 
 USERNAME_INDEX = "ix_user_username"
 """The index that holds a username, which a row taking one already held is refused by."""
@@ -58,7 +61,7 @@ class UserService:
     account up: a row written in another case could never be signed in to.
     """
 
-    async def create(self, user: UserCreate, db: AsyncSession) -> dict[str, Any]:
+    async def create(self, user: UserCreate, db: AsyncSession, *, commit: bool = True) -> dict[str, Any]:
         """Create a new user account.
 
         Creates a new user with unique email and username validation. Automatically
@@ -67,13 +70,10 @@ class UserService:
         Args:
             user: User creation data including email, username, and password.
             db: Database session for the operation.
+            commit: Leave ``False`` to write the row in the caller's open transaction.
 
         Returns:
             The created user data dictionary.
-
-        The password is hashed before either credential is looked up, because the hash is
-        the slowest thing a signup does: hashing only where the address was free would tell
-        a caller which addresses hold accounts by the clock, whatever the answer says.
 
         Raises:
             EmailAlreadyRegisteredError: The address already has an account.
@@ -97,9 +97,8 @@ class UserService:
             created_user = await service.create(user_data, db)
             ```
         """
-        await auth.validate_password(user.password, source="register")
+        await validate_first_password(user.password, username=user.username)
         email = canonical_email(user.email)
-        hashed_password = await get_password_hash_async(user.password)
 
         email_exists = await crud_users.exists(db=db, email=email)
         if email_exists:
@@ -113,10 +112,10 @@ class UserService:
             name=user.name,
             username=user.username,
             email=email,
-            hashed_password=hashed_password,
+            hashed_password=await get_password_hash_async(user.password),
         )
         try:
-            created_user = await crud_users.create(db=db, object=user_internal, schema_to_select=UserRead)
+            created_user = await crud_users.create(db=db, object=user_internal, schema_to_select=UserRead, commit=commit)
         except IntegrityError as collision:
             await self._refuse_taken_credentials(db, collision)
 
@@ -128,9 +127,8 @@ class UserService:
     async def _refuse_taken_credentials(db: AsyncSession, collision: IntegrityError) -> NoReturn:
         """Undo the write and answer credentials another request took first.
 
-        Which of them it was decides how the signup answers, so the refusal is named by the
-        index the database refused the row over rather than by anything the message happens
-        to contain.
+        The refusal is named by the index the database refused the row over rather than by
+        anything the message happens to contain.
 
         Raises:
             EmailAlreadyRegisteredError: The address was taken while this request ran.
@@ -142,21 +140,6 @@ class UserService:
             raise EmailAlreadyRegisteredError("Email already registered") from collision
 
         raise UserExistsError("Username already taken") from collision
-
-    async def notify_the_address_owner(self, email: str) -> None:
-        """Tell whoever holds ``email`` that somebody tried to sign up with it.
-
-        Best effort, and nothing of it reaches the caller: a signup answers the same way
-        whether the address was free, so a mail server that is down must not turn that
-        answer into a failure anybody could read as "the address is taken".
-        """
-        if auth.emails is None:
-            return
-
-        try:
-            await auth.emails.notify_existing_account(canonical_email(email))
-        except Exception:
-            logger.exception("Could not tell an address owner that somebody tried to sign up with it")
 
     async def get_paginated(self, db: AsyncSession, skip: int = 0, limit: int = 100) -> GetMultiResponseDict:
         """Retrieve a paginated list of users.
@@ -197,6 +180,16 @@ class UserService:
             is_deleted=False,
             sort_columns="id",
         )
+
+    async def get_staff_paginated(self, db: AsyncSession, skip: int = 0, limit: int = 100) -> dict[str, Any]:
+        """The same page without students: a role may see its colleagues, and who a student is only the owners (D277)."""
+        staff = (User.is_deleted.is_(False), ~exists().where(Student.account_id == User.id))
+        page = await db.scalars(select(User).where(*staff).order_by(User.id).offset(skip).limit(limit))
+
+        return {
+            "data": [UserRead.model_validate(user, from_attributes=True).model_dump() for user in page],
+            "total_count": await db.scalar(select(func.count()).select_from(User).where(*staff)),
+        }
 
     async def get_by_username(self, username: str, db: AsyncSession) -> dict[str, Any]:
         """Retrieve a user by username.
@@ -300,6 +293,8 @@ class UserService:
         user_id: int,
         user_update: UserUpdate,
         db: AsyncSession,
+        *,
+        commit: bool = True,
     ) -> dict[str, Any]:
         """Update user information.
 
@@ -310,6 +305,7 @@ class UserService:
             user_id: ID of the user to update.
             user_update: Fields to update with new values.
             db: Database session for the operation.
+            commit: Leave ``False`` to write in the caller's open transaction.
 
         Returns:
             Updated user data dictionary.
@@ -353,7 +349,7 @@ class UserService:
                 raise UserExistsError("Username already taken")
 
         updated_user = await crud_users.update(
-            db=db, object=update_data, id=user_id, return_columns=list(UserSchema.model_fields.keys())
+            db=db, object=update_data, id=user_id, return_columns=list(UserSchema.model_fields.keys()), commit=commit
         )
         if not updated_user:
             raise UserNotFoundError(f"User with ID {user_id} not found")
@@ -499,7 +495,7 @@ class UserService:
         if not set(target_permissions) <= set(requester_permissions):
             raise PermissionDeniedError("You don't have permission to update profile on this user")
 
-    async def delete(self, user_id: int, db: AsyncSession) -> None:
+    async def delete(self, user_id: int, db: AsyncSession, *, commit: bool = True) -> None:
         """Soft delete a user.
 
         Marks a user as deleted without removing them from the database.
@@ -508,6 +504,7 @@ class UserService:
         Args:
             user_id: ID of the user to soft delete.
             db: Database session for the operation.
+            commit: Leave ``False`` to write in the caller's open transaction.
 
         Raises:
             UserNotFoundError: If the user doesn't exist.
@@ -518,7 +515,7 @@ class UserService:
             preventing login and making the user invisible in normal queries.
         """
         try:
-            await crud_users.delete(db=db, id=user_id)
+            await crud_users.delete(db=db, id=user_id, commit=commit)
         except NoResultFound:
             raise UserNotFoundError(f"User with ID {user_id} not found")
         except MultipleResultsFound:
@@ -549,7 +546,7 @@ class UserService:
         except MultipleResultsFound:
             raise ValidationError("Multiple users found with same ID")
 
-    async def anonymize_user(self, user_id: int, db: AsyncSession) -> None:
+    async def anonymize_user(self, user_id: int, db: AsyncSession, *, commit: bool = True) -> None:
         """GDPR/LGPD compliant user anonymization.
 
         Anonymizes user PII while preserving the user record and email for legal purposes.
@@ -565,6 +562,7 @@ class UserService:
         Args:
             user_id: ID of the user to anonymize.
             db: Database session for the operation.
+            commit: Leave ``False`` to write in the caller's open transaction.
 
         Raises:
             UserNotFoundError: If the user doesn't exist.
@@ -600,7 +598,7 @@ class UserService:
                 anonymize_data = self._anonymized_values(user_id)
                 try:
                     await crud_users.update(db=db, object=anonymize_data, commit=False, id=user_id)
-                    await crud_users.delete(db=db, id=user_id)
+                    await crud_users.delete(db=db, id=user_id, commit=commit)
                     break
                 except IntegrityError as collision:
                     await db.rollback()

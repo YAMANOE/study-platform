@@ -1,0 +1,2561 @@
+{
+  "$defs": {
+    "BookSection": {
+      "additionalProperties": false,
+      "properties": {
+        "ends_on_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ends On Page"
+        },
+        "kind": {
+          "enum": [
+            "unit",
+            "lesson"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Number"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number or name of the unit a lesson belongs to.",
+          "title": "Parent"
+        },
+        "starts_on_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "PDF sheet; None when it was not established.",
+          "title": "Starts On Page"
+        }
+      },
+      "required": [
+        "kind",
+        "number",
+        "name"
+      ],
+      "title": "BookSection",
+      "type": "object"
+    },
+    "ContentSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "description": "As printed. LaTeX without dollar signs when function is math.",
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "function": {
+          "$ref": "#/$defs/SegmentFunction"
+        },
+        "language": {
+          "$ref": "#/$defs/Language"
+        },
+        "order": {
+          "minimum": 0,
+          "title": "Order",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "order",
+        "content",
+        "language",
+        "direction",
+        "function"
+      ],
+      "title": "ContentSegment",
+      "type": "object"
+    },
+    "DefinitionLaw": {
+      "additionalProperties": false,
+      "description": "التعريفات والقوانين",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "conditions": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Conditions",
+          "type": "array"
+        },
+        "domain": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Domain",
+          "type": "array"
+        },
+        "exceptions": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Exceptions",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "printed_label": {
+          "description": "Word on the box, such as «نظرية».",
+          "title": "Printed Label",
+          "type": "string"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "symbols": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Symbols",
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "definition_law",
+          "default": "definition_law",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source",
+        "printed_label"
+      ],
+      "title": "DefinitionLaw",
+      "type": "object"
+    },
+    "Direction": {
+      "enum": [
+        "rtl",
+        "ltr"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "Equation": {
+      "additionalProperties": false,
+      "description": "المعادلات",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "latex": {
+          "minLength": 1,
+          "title": "Latex",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "source_lines": {
+          "default": [],
+          "description": "Indices of the text-layer lines the equation stands on.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Source Lines",
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "equation",
+          "default": "equation",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source",
+        "latex"
+      ],
+      "title": "Equation",
+      "type": "object"
+    },
+    "Example": {
+      "additionalProperties": false,
+      "description": "الأمثلة المحلولة. ``text`` is the statement.",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "givens": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Givens",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "printed_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Printed Label"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "required": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Required",
+          "type": "array"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "example",
+          "default": "example",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source"
+      ],
+      "title": "Example",
+      "type": "object"
+    },
+    "Figure": {
+      "additionalProperties": false,
+      "description": "الرسوم وعناصرها",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "axes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Axes",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "figure_kind": {
+          "description": "graph, geometric_drawing, photo, map, diagram, icon ...",
+          "title": "Figure Kind",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "legend": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Legend"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scale"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "type": {
+          "const": "figure",
+          "default": "figure",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        },
+        "visible_relations": {
+          "default": [],
+          "description": "What the drawing itself shows, not what it implies.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Visible Relations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source",
+        "figure_kind"
+      ],
+      "title": "Figure",
+      "type": "object"
+    },
+    "FigurePart": {
+      "additionalProperties": false,
+      "description": "One tappable part of a figure: a label, point, line, curve, axis or region (D17, «شو هاي؟»).",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "part_kind": {
+          "enum": [
+            "label",
+            "point",
+            "line",
+            "curve",
+            "axis",
+            "region",
+            "object"
+          ],
+          "title": "Part Kind",
+          "type": "string"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "figure_part",
+          "default": "figure_part",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source",
+        "part_kind"
+      ],
+      "title": "FigurePart",
+      "type": "object"
+    },
+    "Heading": {
+      "additionalProperties": false,
+      "description": "عنوان وعنوان فرعي",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "governs": {
+          "default": [],
+          "description": "Elements on this page that belong under the heading.",
+          "items": {
+            "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+            "type": "string"
+          },
+          "title": "Governs",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "level": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Level",
+          "type": "integer"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "heading",
+          "default": "heading",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source",
+        "level"
+      ],
+      "title": "Heading",
+      "type": "object"
+    },
+    "Language": {
+      "enum": [
+        "ar",
+        "en",
+        "symbols"
+      ],
+      "title": "Language",
+      "type": "string"
+    },
+    "Option": {
+      "additionalProperties": false,
+      "description": "خيار من خيارات السؤال",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "option",
+          "default": "option",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source",
+        "label"
+      ],
+      "title": "Option",
+      "type": "object"
+    },
+    "Paragraph": {
+      "additionalProperties": false,
+      "description": "الفقرات",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "printed_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Title printed on a note, such as «أتذكَّر».",
+          "title": "Printed Label"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "role": {
+          "default": "body",
+          "enum": [
+            "body",
+            "side_note",
+            "caption",
+            "running_header"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "paragraph",
+          "default": "paragraph",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source"
+      ],
+      "title": "Paragraph",
+      "type": "object"
+    },
+    "PositionSource": {
+      "enum": [
+        "text_layer",
+        "drawing",
+        "text_layer_and_drawing",
+        "parts",
+        "estimated"
+      ],
+      "title": "PositionSource",
+      "type": "string"
+    },
+    "Practice": {
+      "additionalProperties": false,
+      "description": "التدريب. ``text`` is the instructions; shared content sits in ``shared_content``.",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "printed_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Printed Label"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shared_content": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+            "type": "string"
+          },
+          "title": "Shared Content",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "practice",
+          "default": "practice",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source"
+      ],
+      "title": "Practice",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "description": "السؤال وفروعه",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "As printed, such as «12» or «a».",
+          "title": "Number"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Final answer, only where the page prints a solution.",
+          "title": "Result"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "question",
+          "default": "question",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "Relation": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Target",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/RelationType"
+        }
+      },
+      "required": [
+        "type",
+        "source",
+        "target"
+      ],
+      "title": "Relation",
+      "type": "object"
+    },
+    "RelationType": {
+      "enum": [
+        "continues_on_next_page",
+        "uses_figure",
+        "uses_table",
+        "solution_step_of",
+        "sub_question_of",
+        "option_of",
+        "part_of_figure",
+        "refers_to"
+      ],
+      "title": "RelationType",
+      "type": "string"
+    },
+    "SegmentFunction": {
+      "enum": [
+        "text",
+        "math",
+        "number"
+      ],
+      "title": "SegmentFunction",
+      "type": "string"
+    },
+    "SolutionStep": {
+      "additionalProperties": false,
+      "description": "A printed step of a solution, with the reason printed beside it.",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "method": {
+          "default": 1,
+          "description": "Printed order of the solution method (D27).",
+          "minimum": 1,
+          "title": "Method",
+          "type": "integer"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "reason_bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Bbox"
+        },
+        "reason_segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Reason Segments",
+          "type": "array"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "step_number": {
+          "minimum": 1,
+          "title": "Step Number",
+          "type": "integer"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "solution_step",
+          "default": "solution_step",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source",
+        "step_number"
+      ],
+      "title": "SolutionStep",
+      "type": "object"
+    },
+    "SourcePage": {
+      "additionalProperties": false,
+      "properties": {
+        "file_version": {
+          "description": "SHA-256 of the PDF file.",
+          "title": "File Version",
+          "type": "string"
+        },
+        "orientation": {
+          "enum": [
+            "portrait",
+            "landscape"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "pdf_page_index": {
+          "description": "Order of the sheet in the PDF, starting at 1.",
+          "minimum": 1,
+          "title": "Pdf Page Index",
+          "type": "integer"
+        },
+        "printed_page_number": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "As printed; None when the page prints none.",
+          "title": "Printed Page Number"
+        },
+        "source_name": {
+          "title": "Source Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_name",
+        "file_version",
+        "pdf_page_index",
+        "printed_page_number",
+        "orientation"
+      ],
+      "title": "SourcePage",
+      "type": "object"
+    },
+    "Table": {
+      "additionalProperties": false,
+      "description": "الجداول",
+      "properties": {
+        "anchor_drawings": {
+          "default": [],
+          "description": "Indices of the drawing regions of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Drawings",
+          "type": "array"
+        },
+        "anchor_images": {
+          "default": [],
+          "description": "Indices of the embedded images of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Images",
+          "type": "array"
+        },
+        "anchor_words": {
+          "default": [],
+          "description": "Indices of the text-layer words of the element itself.",
+          "items": {
+            "type": "integer"
+          },
+          "title": "Anchor Words",
+          "type": "array"
+        },
+        "bbox": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Bbox",
+          "type": "array"
+        },
+        "cells": {
+          "items": {
+            "$ref": "#/$defs/TableCell"
+          },
+          "minItems": 1,
+          "title": "Cells",
+          "type": "array"
+        },
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "footnotes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Footnotes",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_\\-]+/p\\d{3}/[a-z][a-z0-9.]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "position_source": {
+          "$ref": "#/$defs/PositionSource"
+        },
+        "reading_order": {
+          "minimum": 0,
+          "title": "Reading Order",
+          "type": "integer"
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContentSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "shown_as_wrong": {
+          "default": false,
+          "description": "The book prints this as a wrong answer, crossed out or headed so. Left out of the file when false.",
+          "title": "Shown As Wrong",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "text_layer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The original text-layer string of the anchored lines, unedited.",
+          "title": "Text Layer"
+        },
+        "type": {
+          "const": "table",
+          "default": "table",
+          "title": "Type",
+          "type": "string"
+        },
+        "units": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Units",
+          "type": "array"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the reader could not settle (D37); nothing may rely on it.",
+          "title": "Unresolved"
+        }
+      },
+      "required": [
+        "id",
+        "reading_order",
+        "bbox",
+        "position_source",
+        "direction",
+        "cells"
+      ],
+      "title": "Table",
+      "type": "object"
+    },
+    "TableCell": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        },
+        "column": {
+          "description": "Counted from the reading start: the right edge for an Arabic table.",
+          "minimum": 0,
+          "title": "Column",
+          "type": "integer"
+        },
+        "column_span": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Column Span",
+          "type": "integer"
+        },
+        "header": {
+          "anyOf": [
+            {
+              "enum": [
+                "column",
+                "row"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Header"
+        },
+        "row": {
+          "minimum": 0,
+          "title": "Row",
+          "type": "integer"
+        },
+        "row_span": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Row Span",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "row",
+        "column",
+        "text"
+      ],
+      "title": "TableCell",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "coordinates": {
+      "const": "page_relative_top_left",
+      "default": "page_relative_top_left",
+      "title": "Coordinates",
+      "type": "string"
+    },
+    "elements": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "definition_law": "#/$defs/DefinitionLaw",
+            "equation": "#/$defs/Equation",
+            "example": "#/$defs/Example",
+            "figure": "#/$defs/Figure",
+            "figure_part": "#/$defs/FigurePart",
+            "heading": "#/$defs/Heading",
+            "option": "#/$defs/Option",
+            "paragraph": "#/$defs/Paragraph",
+            "practice": "#/$defs/Practice",
+            "question": "#/$defs/Question",
+            "solution_step": "#/$defs/SolutionStep",
+            "table": "#/$defs/Table"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Heading"
+          },
+          {
+            "$ref": "#/$defs/Paragraph"
+          },
+          {
+            "$ref": "#/$defs/DefinitionLaw"
+          },
+          {
+            "$ref": "#/$defs/Equation"
+          },
+          {
+            "$ref": "#/$defs/Table"
+          },
+          {
+            "$ref": "#/$defs/Figure"
+          },
+          {
+            "$ref": "#/$defs/FigurePart"
+          },
+          {
+            "$ref": "#/$defs/Example"
+          },
+          {
+            "$ref": "#/$defs/SolutionStep"
+          },
+          {
+            "$ref": "#/$defs/Practice"
+          },
+          {
+            "$ref": "#/$defs/Question"
+          },
+          {
+            "$ref": "#/$defs/Option"
+          }
+        ]
+      },
+      "title": "Elements",
+      "type": "array"
+    },
+    "page": {
+      "$ref": "#/$defs/SourcePage"
+    },
+    "reader": {
+      "title": "Reader",
+      "type": "string"
+    },
+    "relations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Relation"
+      },
+      "title": "Relations",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sections": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BookSection"
+      },
+      "title": "Sections",
+      "type": "array"
+    }
+  },
+  "required": [
+    "reader",
+    "page",
+    "elements"
+  ],
+  "title": "PageRecord",
+  "type": "object"
+}

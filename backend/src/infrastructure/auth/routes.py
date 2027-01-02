@@ -14,21 +14,38 @@ password of their own, and are mounted behind the budget crudauth counts a passw
 against, which is the account's rather than the caller's address.
 """
 
+from contextvars import ContextVar
 from typing import Annotated, Any, cast
 
 from crudauth import Principal
 from crudauth.account import build_account_router
 from crudauth.email.router import build_email_router
 from crudauth.exceptions import ForbiddenException
+from crudauth.hooks import HookContext
 from crudauth.ratelimit import KeyBy
 from crudauth.transports.session.management import build_session_management_router
 from crudauth.utils import is_cross_site
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.routing import APIRoute
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...modules.s01_identity.recovery.after_reset import void_the_recovery_code
+from ...modules.s01_identity.student.exceptions import PasswordRequiredError
+from ...modules.s01_identity.student.service import is_student_account
+from ...modules.s01_identity.study.service import study_browser
 from ...modules.s01_identity.user.crud import crud_users
 from ..dependencies import AsyncSessionDep
 from ..logging import get_logger
+from .browser import (
+    BROWSER_METADATA,
+    browser_key,
+    browser_token,
+    check_password,
+    make_room,
+    remember_account,
+    remember_after_new_password,
+    remember_browser,
+)
 from .dependencies import get_optional_principal, get_session_principal
 from .deps import OAuth2FormDep, a_redirect_a_link_can_carry, body_a_database_can_hold
 from .setup import auth as crud_auth
@@ -44,29 +61,73 @@ SESSION_ONLY_PATHS = ("/change-password", "/email/change-request")
 PASSWORD_BUDGET_PATHS = ("/email/change-request",)
 """The crudauth routes whose own password check counts against the account's budget."""
 
+STAFF_SESSION_PATHS = ("/logout-all", "/sessions/{session_handle}")
+"""The crudauth routes that end other sessions and ask for no password.
+
+A student types it first (D160): the account may be open on the family's tablet. Theirs are under
+``/students/me/sessions``.
+"""
+
 PASSWORD_ATTEMPT_ACTION = "change_password"
 """The action that budget is counted under, the one crudauth's password change uses."""
 
 _password_budget = crud_auth.rate_limit(PASSWORD_ATTEMPT_ACTION, key=KeyBy.USER)
 
 
+async def _a_student_types_the_password(
+    principal: Annotated[Principal, Depends(get_session_principal)], db: AsyncSessionDep
+) -> None:
+    """Refuse a student account, whatever its session.
+
+    Raises:
+        PasswordRequiredError: The account is a student's.
+    """
+    if await is_student_account(db, principal.user_id):
+        raise PasswordRequiredError(f"account {principal.user_id} is a student's")
+
+
+_under_way: ContextVar[tuple[Request, Response]] = ContextVar("_under_way")
+
+
+async def _hand_over_the_answer(request: Request, response: Response) -> None:
+    """crudauth's routes for a new password leave no cookie themselves, and do not hand their answer to a hook."""
+    _under_way.set((request, response))
+
+
+async def _keep_this_browser_known(user: dict[str, Any], *, db: AsyncSession, context: HookContext) -> None:
+    """After a new password, or a stranger could lock the student's own device until its next sign-in (D282)."""
+    await remember_after_new_password(db, *_under_way.get(), user["username"])
+
+
+async def _after_password_reset(user: dict[str, Any], *, db: AsyncSession, context: HookContext) -> None:
+    await void_the_recovery_code(user, db=db, context=context)
+    await _keep_this_browser_known(user, db=db, context=context)
+
+
+crud_auth.hooks.on_after_password_changed = _keep_this_browser_known
+crud_auth.hooks.on_after_password_reset = _after_password_reset
+
+
 def _mount(source: APIRouter) -> None:
     """Mount ``source``'s routes under ``router``, each with the gates its path calls for."""
-    open_router, session_only, counted = APIRouter(), APIRouter(), APIRouter()
+    open_router, session_only, counted, staff = APIRouter(), APIRouter(), APIRouter(), APIRouter()
     for route in source.routes:
         api_route = cast(APIRoute, route)
         api_route.tags = []
         if api_route.path in PASSWORD_BUDGET_PATHS:
             counted.routes.append(api_route)
+        elif api_route.path in STAFF_SESSION_PATHS:
+            staff.routes.append(api_route)
         else:
             target = session_only if api_route.path in SESSION_ONLY_PATHS else open_router
             target.routes.append(api_route)
 
-    guards = [Depends(body_a_database_can_hold), Depends(a_redirect_a_link_can_carry)]
+    guards = [Depends(body_a_database_can_hold), Depends(a_redirect_a_link_can_carry), Depends(_hand_over_the_answer)]
     session = Depends(get_session_principal)
     router.include_router(open_router, dependencies=guards)
     router.include_router(session_only, dependencies=[*guards, session])
     router.include_router(counted, dependencies=[*guards, session, Depends(_password_budget)])
+    router.include_router(staff, dependencies=[*guards, Depends(_a_student_types_the_password)])
 
 
 _account_router = build_account_router(crud_auth, crud_auth.sessions)
@@ -103,12 +164,14 @@ root_routers: tuple[APIRouter, ...] = (_with_the_redirect_guard(crud_auth.oauth_
             - A new session is created
             - A session ID is set as an HTTP-only cookie
             - A CSRF token is generated for protection against CSRF attacks
+            - A browser ID is set as an HTTP-only cookie, to recognise a registered device later
 
             With remember_me=true the session cookie persists across browser
             restarts; otherwise it ends with the browser session.
 
             The endpoint is protected by rate limiting to prevent brute force attacks.
-            After multiple failed attempts, further login attempts will be temporarily blocked.
+            After three wrong passwords the device waits, and a device that signed in to the
+            account before is not stopped by what others type (D282).
             A request the browser marks as sent from another site is refused, so a
             third-party page can't sign a visitor into an account it controls.
             """,
@@ -137,16 +200,28 @@ async def login(
     if is_cross_site(request):
         raise ForbiddenException("Cross-site login requests are not allowed.")
 
-    user = await crud_auth.authenticate_password(db, form_data.username, form_data.password, request=request)
-    return await session_transport.complete_login(
+    user = await check_password(db, form_data.username, form_data.password, request)
+    browser = browser_token(request)
+    account_id = crud_auth.repo.user_id(user)
+    replaced = request.cookies.get(crud_auth.sessions.session_cookie_name)
+    await make_room(account_id, await study_browser(db, account_id), replaced)
+    signed_in = await session_transport.complete_login(
         request,
         response,
         user,
         {
             "remember_me": remember_me,
-            "metadata": {"login_type": "password", "username": crud_auth.repo.get(user, "username")},
+            "metadata": {
+                "login_type": "password",
+                "username": crud_auth.repo.get(user, "username"),
+                BROWSER_METADATA: browser_key(browser, account_id),
+            },
         },
     )
+    remember_browser(response, browser)
+    remember_account(request, response, browser, user)
+
+    return signed_in
 
 
 @router.post(

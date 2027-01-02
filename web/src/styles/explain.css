@@ -1,0 +1,168 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part is written beside its component, as in app-system.css. */
+/*
+ * What «فيديو الشرح» (film.css) and MathLab (mathlab.css) share: the place they
+ * take over the page of the book (D253), the question cut out of its page, and
+ * a few words where something did not come. Its classes begin with `ex-`.
+ */
+@layer components {
+  .ex-full {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    overflow: hidden;
+    background: var(--face);
+    &:where(dialog):not([open]) {
+      display: none;
+    }
+    & :focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    & [hidden] {
+      display: none;
+    }
+  }
+
+  /* the question, cut out of its page */
+  .ex-clip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    align-content: start;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--face);
+  }
+  .ex-typed {
+    font-size: 16px;
+    line-height: 28px;
+  }
+  .ex-cut {
+    width: var(--w);
+    max-width: 100%;
+    /* Maths stands at the left of the page, and words at the right. */
+    justify-self: end;
+  }
+  .ex-cut-right {
+    justify-self: start;
+  }
+  .ex-sideways {
+    position: sticky;
+    right: 0;
+    display: none;
+  }
+  .ex-cut-figure {
+    justify-self: center;
+  }
+  .ex-cut-choice {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: center;
+    justify-self: start;
+    max-width: 100%;
+  }
+  .ex-notice {
+    &:not(:empty) {
+      margin-bottom: 16px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--face);
+    }
+    &:has([data-study-stop], [data-locked]) {
+      padding: 0;
+    }
+    & .app-quiet {
+      margin-inline-end: 8px;
+    }
+  }
+  .ex-hints {
+    display: grid;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .ex-alone {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 12px;
+    padding: 32px;
+    overflow: auto;
+    background: var(--face);
+    &.xm-notes {
+      margin-top: 0;
+    }
+  }
+
+  /* a line of maths, typed */
+  .ex-editor {
+    position: fixed;
+    z-index: 8;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 16px;
+    width: min(608px, calc(100% - 32px));
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--face);
+    box-shadow: var(--lift);
+  }
+  .ex-field {
+    min-height: 56px;
+    padding-inline: 8px;
+    overflow: hidden;
+    border: 1px solid var(--control);
+    border-radius: 8px;
+    font-size: 28px;
+    line-height: 36px;
+    &:focus-within {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+  }
+  .ex-sign {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--tint);
+    font-weight: 600;
+    &:active {
+      background: var(--edge);
+    }
+    &:disabled {
+      color: var(--soft);
+    }
+  }
+  .ex-sign-other {
+    background: var(--face);
+    color: var(--link);
+  }
+
+  @media (max-width: 700px) {
+    /* The words over it and the question itself share the width. */
+    .ex-clip[data-pair] {
+      grid-template-columns: minmax(0, 168fr) minmax(0, 145fr);
+      gap: 12px;
+      align-items: end;
+    }
+    /* A long line stays large enough to be read, and is drawn sideways. */
+    .ex-cut[data-wide] {
+      width: calc(var(--w) * 0.7);
+      max-width: none;
+    }
+    .ex-sideways {
+      display: block;
+    }
+    .ex-alone {
+      padding: 16px;
+    }
+  }
+}

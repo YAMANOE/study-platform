@@ -50,7 +50,9 @@ from testcontainers.postgres import PostgresContainer  # noqa: E402
 
 from src.infrastructure.config.settings import get_settings  # noqa: E402
 from src.infrastructure.database.session import Base, async_session, build_engine  # noqa: E402
+from src.infrastructure.handover import drain  # noqa: E402
 from src.interfaces.main import app  # noqa: E402
+from src.modules.s01_identity.contact import senders  # noqa: E402
 from tests.wiring import PYTEST_PLUGINS  # noqa: E402
 
 TEST_DATABASE_URL = get_settings().DATABASE_URL
@@ -117,12 +119,14 @@ def test_db_url(pg_url: str) -> str:
 
 
 @pytest_asyncio.fixture(scope="function")
-async def test_db_engine(test_db_url):
-    """Create a SQLAlchemy engine for testing."""
+async def test_db_engine(test_db_url, monkeypatch):
+    """Create a SQLAlchemy engine for testing. The development sender of codes writes there too."""
     engine = build_engine(test_db_url)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    monkeypatch.setattr(senders, "open_session", async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False))
     yield engine
+    await drain()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()

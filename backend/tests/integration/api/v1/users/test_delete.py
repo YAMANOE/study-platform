@@ -51,11 +51,11 @@ async def test_soft_delete_wrong_user(
     client: AsyncClient,
     db_session: AsyncSession,
     test_user: dict,
+    make_account,
 ):
     """Test that users cannot delete other users' accounts."""
     other_user_data = generate_unique_user_data("other")
-    create_response = await client.post("/api/v1/users/", json=other_user_data)
-    assert create_response.status_code == 201
+    await make_account(**other_user_data)
     other_username = other_user_data["username"]
 
     response = await auth_client.delete(f"/api/v1/users/{other_username}")

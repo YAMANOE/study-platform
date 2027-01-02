@@ -1,0 +1,1359 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * The calm system of the inside of the app, and the layer on a page of the book
+ * (D257). Every value is of its token list: text 14/20, 16/24, 20/28, 28/36,
+ * 40/56, radii 8 and 16, one shadow, one easing. Do not add another.
+ * Its classes begin with `app-` (the frame) and `bk-` (the book).
+ */
+@layer components {
+  /*
+   * The colours. The light ones stand on the app and again on whatever is
+   * printed paper, which stays as printed in the dark (styles/dark.css).
+   */
+  .app-root,
+  .app-paper,
+  .bk-leaf,
+  .bk-mini,
+  .ex-clip,
+  .sj-picture,
+  .sj-door-picture:has(img) {
+    --sky: #eaf4fe;
+    /* What stands on the sky: a sheet, a card, a field. */
+    --face: #ffffff;
+    /* The marked one of a few, on a track. */
+    --chosen: #ffffff;
+    --blue: #146ee2;
+    --hover: #105dc2;
+    --deep: #0c4a9c;
+    --tint: #e3effd;
+    --edge: #bfdbfd;
+    --ink: #1f1e24;
+    --soft: #5c5c66;
+    --line: #e6e6ec;
+    --link: #0f57b8;
+    --control: #83838f;
+    --good: #26795f;
+    --bad: #c50220;
+    --warn: #8a5700;
+    --warn-tint: #fff1d0;
+    --lift: 0 8px 24px rgb(12 74 156 / 0.16);
+    --key-main: #146ee2;
+    --key-main-hover: #105dc2;
+    --key-main-press: #0c4a9c;
+    --key-main-text: #ffffff;
+    --key-second: rgb(12 74 156 / 0.1);
+    --key-second-hover: rgb(12 74 156 / 0.16);
+    --key-second-press: rgb(12 74 156 / 0.22);
+    --key-second-text: #1f1e24;
+    --key-chip: rgb(12 74 156 / 0.08);
+    --key-quiet-text: #0f57b8;
+    --key-quiet-text-hover: #0c4a9c;
+    --key-off: rgb(31 30 36 / 0.06);
+    --key-off-text: #5c5c66;
+  }
+  :root[data-theme="dark"] .app-root {
+    --sky: #0b1a33;
+    --face: #13274a;
+    --chosen: #1e3963;
+    --blue: #2470da;
+    --hover: #1c62c4;
+    --deep: #8fc0ff;
+    --tint: #1e3963;
+    --edge: #2a456f;
+    --ink: #edf3fc;
+    --soft: #afc0da;
+    --line: #2a456f;
+    --link: #8fc0ff;
+    --control: #7e95b8;
+    --good: #62d0a4;
+    --bad: #ff8a96;
+    --warn: #f0b45a;
+    --warn-tint: #43381f;
+    --lift: 0 0 0 1px #2a456f, 0 12px 48px rgb(0 0 0 / 0.5);
+    --key-main: #2470da;
+    --key-main-hover: #1c62c4;
+    --key-main-press: #1553ab;
+    --key-main-text: #ffffff;
+    --key-second: rgb(143 192 255 / 0.15);
+    --key-second-hover: rgb(143 192 255 / 0.22);
+    --key-second-press: rgb(143 192 255 / 0.3);
+    --key-second-text: #edf3fc;
+    --key-chip: rgb(143 192 255 / 0.12);
+    --key-quiet-text: #8fc0ff;
+    --key-quiet-text-hover: #b9d8ff;
+    --key-off: rgb(237 243 252 / 0.06);
+    --key-off-text: #afc0da;
+  }
+
+  .app-root {
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --fast: 120ms var(--ease);
+    --slow: 240ms var(--ease);
+    --m: 28px;
+    --pad: 24px;
+    /* The width of the side panel, and the middle of what is left beside it. */
+    --side: 0px;
+    --mid: calc((100% - var(--side)) / 2);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100dvh;
+    overflow: clip;
+    background: var(--sky);
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 24px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /*
+   * The keys, family 1 «صافٍ»: flat colour, as wide as their words, no edge and
+   * no shadow. The second key and the chip are a veil of blue, so they work on
+   * white, on sky and on the paper of a page.
+   */
+  .app-root {
+    --key-h: 40px;
+    --key-x: 20px;
+    --key-x2: 16px;
+    --key-r: 8px;
+    --key-chip-h: 28px;
+    --key-chip-x: 10px;
+    --key-chip-r: 6px;
+  }
+  .app-root :focus-visible:not(dialog *) {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  /* text */
+  .app-t14 {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .app-t28 {
+    font-size: 28px;
+    line-height: 36px;
+    font-weight: 700;
+  }
+  .app-strong {
+    font-weight: 600;
+  }
+  .app-soft {
+    color: var(--soft);
+  }
+  .app-no {
+    color: var(--warn);
+  }
+  .app-icon {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* the bar at the top of a running exam. The frame of the other screens is in frame.css */
+  .app-top {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 1368px;
+    height: calc(64px + env(safe-area-inset-top));
+    margin-inline: auto;
+    padding-inline: var(--m);
+    padding-top: env(safe-area-inset-top);
+  }
+  .app-initial {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: var(--face);
+    font-weight: 700;
+  }
+  .app-menu-line {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 176px;
+    min-height: 48px;
+    padding-inline: 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    text-align: start;
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--tint);
+    }
+    &:active {
+      background: var(--edge);
+    }
+  }
+
+  /* the title, and the white sheet: the panel at the right, the canvas at the left */
+  .app-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    max-width: 1368px;
+    min-height: 84px;
+    margin-inline: auto;
+    /* The middle of the name is at 32, where the handle of the panel is. */
+    padding: 0 var(--m) 20px;
+    & > h1 {
+      min-width: 0;
+      /* Clipped where the line ends, and not under its letters. */
+      margin-block: -8px;
+      padding-block: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 700;
+    }
+  }
+  .app-square {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--key-h);
+    height: var(--key-h);
+    border-radius: var(--key-r);
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--key-second);
+    }
+    &:active {
+      background: var(--key-second-press);
+    }
+    &[aria-disabled="true"] {
+      background: none;
+      color: var(--key-off-text);
+      cursor: default;
+    }
+    /* Its icon of 24 stands on the edge of the sheet. */
+    .app-title > & {
+      margin-inline-start: calc((24px - var(--key-h)) / 2);
+    }
+  }
+  .app-sheet {
+    display: grid;
+    flex: none;
+    grid-template-columns: 272px minmax(0, 1fr);
+    align-content: start;
+    width: calc(100% - 2 * var(--m));
+    max-width: 1312px;
+    margin: 0 auto 96px;
+    padding: var(--pad) var(--pad) 32px;
+    border-radius: 18px;
+    background: var(--face);
+  }
+  .app-sheet-plain {
+    display: block;
+  }
+  /* A sheet with no name over it does not hang from the edge of the window. */
+  .app-sheet:first-child {
+    margin-top: 24px;
+  }
+  .app-panel {
+    width: 288px;
+    padding-inline-end: 16px;
+  }
+  .app-stick {
+    position: sticky;
+    top: 24px;
+  }
+  .app-canvas {
+    min-width: 0;
+    margin-inline-start: 16px;
+    padding-inline-start: 16px;
+    border-inline-start: 1px solid var(--line);
+    container: canvas / inline-size;
+  }
+  .app-lead {
+    min-height: 128px;
+    & > p {
+      overflow-x: clip;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & > p:first-child,
+    & > .app-t28 {
+      margin-bottom: 4px;
+    }
+  }
+  .app-dot {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-inline-start: 8px;
+    border-radius: 8px;
+    vertical-align: -3px;
+  }
+  .app-part {
+    margin-top: 24px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+  }
+
+  /* keys: main, second, quiet. The chip of the book is `bk-key` */
+  .app-key {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: fit-content;
+    max-width: 100%;
+    height: var(--key-h);
+    padding-inline: var(--key-x2);
+    border-radius: var(--key-r);
+    background: var(--key-second);
+    color: var(--key-second-text);
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    transition:
+      background-color var(--fast),
+      color var(--fast);
+    & > .app-icon {
+      color: var(--link);
+    }
+    &:hover {
+      background: var(--key-second-hover);
+    }
+    &:active {
+      background: var(--key-second-press);
+    }
+  }
+  .app-key-main {
+    padding-inline: var(--key-x);
+    background: var(--key-main);
+    color: var(--key-main-text);
+    &:hover {
+      background: var(--key-main-hover);
+    }
+    &:active {
+      background: var(--key-main-press);
+    }
+  }
+  .app-key:is([aria-disabled="true"], :disabled) {
+    background: var(--key-off);
+    color: var(--key-off-text);
+    cursor: default;
+    & > .app-icon {
+      color: inherit;
+    }
+  }
+  /* A ring in the place of the words, so the key keeps its width. */
+  .app-key[aria-busy="true"] {
+    background: var(--key-second);
+    color: transparent;
+    cursor: progress;
+    & > * {
+      opacity: 0;
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 16px;
+      height: 16px;
+      margin: auto;
+      border: 2px solid var(--link);
+      border-top-color: transparent;
+      border-radius: 8px;
+      animation: app-turn 800ms linear infinite;
+    }
+    &.app-key-main {
+      background: var(--key-main);
+      &::after {
+        border-color: var(--key-main-text);
+        border-top-color: transparent;
+      }
+    }
+  }
+  /* The name of a lesson can be long: the key grows instead of cutting it. */
+  .app-key-long {
+    height: auto;
+    min-height: var(--key-h);
+    padding-block: 8px;
+    white-space: normal;
+  }
+  .app-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  /* the quiet key: words alone, in the colour of a link */
+  .app-quiet {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-height: var(--key-h);
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: var(--key-r);
+    color: var(--key-quiet-text);
+    font-weight: 600;
+    transition:
+      background-color var(--fast),
+      color var(--fast);
+    &:hover {
+      background: var(--key-second);
+      color: var(--key-quiet-text-hover);
+    }
+    &:active {
+      background: var(--key-second-press);
+      color: var(--key-quiet-text-hover);
+    }
+    &[aria-disabled="true"] {
+      background: none;
+      color: var(--key-off-text);
+      cursor: default;
+    }
+  }
+  /* a quiet action with its icon: as wide as its words */
+  .app-act {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    align-items: center;
+    width: fit-content;
+    max-width: calc(100% + 16px);
+    min-height: var(--key-h);
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: var(--key-r);
+    font-weight: 600;
+    text-align: start;
+    transition: background-color var(--fast);
+    & .app-icon {
+      color: var(--link);
+    }
+    & > :is(.pl-plus, .app-soft) {
+      margin-inline-start: 8px;
+    }
+    /* A word in Latin letters: its own start is at the left. */
+    & > .xm-plus {
+      margin-inline-end: 8px;
+    }
+    & > .app-t14 {
+      margin-inline-start: 12px;
+    }
+    &:is(a, button):hover {
+      background: var(--key-second);
+    }
+    &:is(a, button):active {
+      background: var(--key-second-press);
+    }
+    /* A line of a list ends with an arrow, at the end of the line. */
+    &:has(> .app-icon ~ .app-icon) {
+      width: calc(100% + 16px);
+    }
+  }
+  .app-choice {
+    height: var(--key-h);
+    min-width: 72px;
+    padding-inline: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--key-r);
+    background: var(--face);
+    text-align: center;
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--sky);
+    }
+    &[aria-pressed="true"] {
+      border: 2px solid var(--blue);
+      background: var(--tint);
+      font-weight: 600;
+    }
+  }
+  /* One of two, such as «يوم» and «أسبوع»: the chosen one is marked. It is not
+     a second blue key. */
+  .app-two {
+    display: flex;
+    gap: 2px;
+    width: fit-content;
+    padding: 3px;
+    border-radius: var(--key-r);
+    background: var(--key-chip);
+    & > * {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-width: 56px;
+      height: calc(var(--key-h) - 6px);
+      padding-inline: 10px;
+      border-radius: 5px;
+      color: var(--soft);
+      font-weight: 500;
+      white-space: nowrap;
+      transition:
+        background-color var(--fast),
+        color var(--fast);
+      /* The whole height of the frame can be pressed. */
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -3px -1px;
+      }
+      &:hover {
+        color: var(--ink);
+      }
+      &:is([aria-current="page"], [aria-pressed="true"]) {
+        background: var(--chosen);
+        color: var(--link);
+        font-weight: 600;
+        box-shadow: 0 0 0 1px rgb(12 74 156 / 0.14);
+      }
+    }
+  }
+
+  /* what floats */
+  .app-tell {
+    position: fixed;
+    z-index: 5;
+    bottom: calc(32px + env(safe-area-inset-bottom));
+    left: var(--mid);
+    width: max-content;
+    max-width: calc(100% - var(--side) - 32px);
+    padding: 12px 16px;
+    transform: translateX(-50%);
+    border-radius: 16px;
+    background: var(--ink);
+    color: var(--face);
+    &:empty {
+      display: none;
+    }
+  }
+
+  @media (max-width: 1120px) {
+    .app-root {
+      --m: 24px;
+    }
+  }
+  /* one with `useSmall` of components/app/small.ts */
+  @media (max-width: 860px) {
+    .app-root {
+      --m: 16px;
+      --pad: 16px;
+    }
+    .app-top {
+      align-items: center;
+      height: calc(56px + env(safe-area-inset-top));
+    }
+    .app-title {
+      min-height: 76px;
+      padding-bottom: 0;
+    }
+    .app-sheet {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      width: 100%;
+      margin-bottom: 0;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+      border-radius: 18px 18px 0 0;
+    }
+    .app-sheet-plain {
+      display: block;
+    }
+    .app-panel {
+      width: auto;
+      padding: 0;
+    }
+    .app-lead {
+      min-height: 124px;
+    }
+    .app-canvas {
+      margin: 24px 0 0;
+      padding: 24px 0 0;
+      border: 0;
+      border-top: 1px solid var(--line);
+    }
+    .app-tell {
+      bottom: calc(80px + env(safe-area-inset-bottom));
+    }
+  }
+
+  /* The thumb needs 44 whatever the eye sees. */
+  @media (max-width: 860px), (pointer: coarse) {
+    .app-root {
+      --key-h: 44px;
+    }
+  }
+  @media (max-width: 860px) {
+    .app-root {
+      --key-chip-h: 32px;
+    }
+  }
+
+  /* ---- a page of the book. The page is a picture; ours lies in an opening of it, never on the print ---- */
+  .bk-leaf {
+    position: relative;
+    overflow: clip;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--face);
+  }
+  .bk-source {
+    position: absolute;
+  }
+  .bk-slice {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: auto;
+  }
+  .bk-row {
+    position: relative;
+  }
+  .bk-split {
+    display: flex;
+    align-items: flex-start;
+  }
+  /* one blank row of the page itself, stretched, so the side of a frame goes on through the opening */
+  .bk-paper {
+    display: block;
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 0;
+  }
+  /* an opening: the blank paper of the page first. It grows only by what is missing */
+  .bk-gap {
+    --lines: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .bk-gap-held {
+    min-height: calc(42px + (var(--lines) - 1) * 36px);
+  }
+  .bk-line {
+    position: absolute;
+    inset-inline: 0;
+    height: calc(32px + (var(--lines) - 1) * 36px);
+    .bk-over > & {
+      bottom: 6px;
+    }
+    .bk-under > & {
+      top: 6px;
+    }
+  }
+  .bk-cell {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    direction: ltr;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    & > * {
+      flex: none;
+      direction: rtl;
+    }
+  }
+  .bk-cell-rtl {
+    direction: rtl;
+    flex-direction: row;
+    justify-content: flex-start;
+  }
+  .bk-name {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .bk-stay {
+    margin-inline: 4px;
+    padding-inline: 8px;
+    border-radius: 8px;
+    background: #d9fae4;
+    color: #044421;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  /* the chip above a question, on the paper itself */
+  .bk-key {
+    gap: 4px;
+    height: var(--key-chip-h);
+    padding-inline: var(--key-chip-x);
+    border-radius: var(--key-chip-r);
+    background: var(--key-chip);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    &:hover {
+      background: var(--key-second-hover);
+    }
+    &:active {
+      background: var(--key-second-press);
+    }
+  }
+  .bk-key-icon {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+  }
+
+  @media (max-width: 860px), (pointer: coarse) {
+    .bk-key {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 50% -2px auto;
+        height: 44px;
+        margin-top: -22px;
+      }
+    }
+    /* Not cut at the opening, and above what is pressed on the page. */
+    .bk-over {
+      overflow: visible;
+      & > .bk-line {
+        z-index: 2;
+      }
+    }
+  }
+
+  .bk-code {
+    position: absolute;
+    bottom: 4px;
+    color: #ffffff;
+    font-size: 9px;
+    line-height: 12px;
+    opacity: 0.2;
+    pointer-events: none;
+  }
+
+  /* a question is pressed on the page itself */
+  .bk-hit {
+    position: absolute;
+    mix-blend-mode: multiply;
+    transition: background-color var(--fast);
+    &:hover,
+    &[aria-expanded="true"] {
+      background: var(--sky);
+    }
+    &:active {
+      background: var(--edge);
+    }
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+  .bk-zoom {
+    position: absolute;
+    z-index: 1;
+    transition: background-color var(--fast);
+    &:hover {
+      background: rgb(20 110 226 / 0.08);
+    }
+    &:active {
+      background: rgb(20 110 226 / 0.2);
+    }
+  }
+
+  /* under a question at rest: the blurred solution is itself the key */
+  .bk-rest {
+    display: flex;
+    flex: 1 1 0;
+    gap: 4px;
+    min-width: 0;
+    max-width: 320px;
+  }
+  .bk-under .bk-cell {
+    padding-right: 8px;
+  }
+  .bk-under .bk-cell-rtl {
+    padding-inline: 0 8px;
+  }
+  .bk-show {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: var(--key-chip-h);
+    padding-inline: var(--key-chip-x);
+    overflow: hidden;
+    border-radius: var(--key-chip-r);
+    background: var(--key-chip);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--key-second-hover);
+    }
+    &:active {
+      background: var(--key-second-press);
+    }
+  }
+  .bk-blur {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    overflow: hidden;
+    & > span {
+      display: block;
+      filter: blur(4px);
+      font-size: 14px;
+      line-height: 24px;
+      text-align: left;
+      white-space: nowrap;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  }
+
+  /* the opening whole: hints, then the solution */
+  .bk-panel {
+    overflow: hidden;
+    background: var(--sky);
+    container: panel / inline-size;
+  }
+  .bk-slip {
+    display: grid;
+    gap: 16px;
+    padding: 8px 9.5% 24px 7.1%;
+    & > * {
+      min-width: 0;
+    }
+  }
+  /* a formula on a line of its own begins where the words do */
+  .bk-slip [data-formula] {
+    text-align: right;
+  }
+  .bk-slip-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bk-solution {
+    position: relative;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--face);
+  }
+  .bk-words {
+    outline: 0;
+    transition: filter var(--slow);
+    &[inert] {
+      filter: blur(6px);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  }
+  .bk-steps {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    & > li {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 0 24px;
+      align-items: center;
+    }
+    & > li > :only-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @container panel (max-width: 559px) {
+    .bk-solution {
+      padding: 12px;
+    }
+    .bk-steps > li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* a phone */
+  .bk-legend {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 32px;
+    font-size: 14px;
+    line-height: 20px;
+    & > span {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    & .app-icon {
+      color: var(--link);
+    }
+  }
+  .bk-small .app-panel {
+    display: contents;
+  }
+  .bk-small .app-canvas {
+    margin: 0 -16px;
+    padding-top: 0;
+    border: 0;
+  }
+  .bk-small .bk-leaf {
+    border-width: 1px 0;
+    border-radius: 0;
+  }
+  .bk-whole {
+    position: relative;
+    & .bk-over.bk-gap-held {
+      min-height: calc(36px + (var(--lines) - 1) * 32px);
+    }
+    & .bk-under.bk-gap-held {
+      min-height: calc(18px + (var(--lines) - 1) * 16px);
+    }
+    & .bk-over > .bk-line {
+      bottom: 4px;
+      height: calc(28px + (var(--lines) - 1) * 32px);
+    }
+    & .bk-under > .bk-line {
+      top: 3px;
+      height: calc(12px + (var(--lines) - 1) * 16px);
+    }
+    & .bk-stay {
+      padding-inline: 4px;
+    }
+    & .bk-blur {
+      position: absolute;
+      height: 12px;
+      border-radius: 8px;
+      background: var(--sky);
+      & > span {
+        margin-top: -6px;
+      }
+    }
+  }
+
+  @media (max-width: 860px) {
+    .bk-index-pages {
+      flex: 1 0 100%;
+      gap: 8px;
+    }
+    .bk-index-page {
+      flex: 1;
+    }
+  }
+
+  /* and its elements one under the other, cut from the same picture */
+  .bk-parts {
+    --whole: min(860px, calc((100cqw - 16px) / 0.64));
+    display: grid;
+    gap: 16px;
+    padding: 16px 0 24px;
+    animation: bk-grow 240ms var(--ease);
+  }
+  .bk-part {
+    min-width: 0;
+    scroll-margin-top: calc(64px + env(safe-area-inset-top));
+  }
+  .bk-part-unit {
+    border-top: 1px solid var(--line);
+  }
+  .bk-crop {
+    display: block;
+    max-width: calc(100% - 16px);
+    height: auto;
+    margin-inline: 8px;
+  }
+  .bk-crop-left {
+    margin-left: 8px;
+    margin-right: auto;
+  }
+  .bk-crop-right {
+    margin-left: auto;
+    margin-right: 8px;
+  }
+  .bk-crop-middle {
+    margin-inline: auto;
+  }
+  .bk-doors {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 56px;
+    padding-inline: 12px;
+    direction: ltr;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    & > * {
+      direction: rtl;
+    }
+  }
+  .bk-doors-rtl {
+    direction: rtl;
+    flex-direction: row;
+    justify-content: flex-start;
+  }
+  .bk-doors > .bk-stay {
+    margin-inline: auto 0;
+    order: 1;
+  }
+  .bk-part .bk-hit {
+    position: static;
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding-block: 8px;
+    & svg {
+      mix-blend-mode: multiply;
+    }
+  }
+  .bk-part .bk-slip {
+    gap: 12px;
+    padding: 8px 12px 16px;
+  }
+  .bk-under-part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--sky);
+    & > .bk-blur {
+      height: 48px;
+      padding: 12px 8px;
+      border-radius: 8px;
+      background: var(--face);
+      & > span {
+        filter: blur(6px);
+        font-size: 16px;
+        font-weight: 600;
+      }
+    }
+  }
+
+  /* a page not as wide: the chips keep their words and give their sides */
+  @container canvas (max-width: 760px) {
+    .bk-wide .bk-key,
+    .bk-wide .bk-show {
+      padding-inline: 7px;
+    }
+  }
+  /* a small page (a window of 1024): the letters of two rows are closer */
+  @container canvas (max-width: 680px) {
+    .bk-wide .bk-gap-held {
+      min-height: calc(45px + (var(--lines) - 1) * 36px);
+    }
+    .bk-wide .bk-under > .bk-line {
+      top: 9px;
+    }
+    .bk-wide .bk-over > .bk-line {
+      bottom: 9px;
+    }
+    .bk-wide .bk-key,
+    .bk-wide .bk-show {
+      padding-inline: 4px;
+    }
+    .bk-wide .bk-show {
+      gap: 4px;
+    }
+  }
+
+  /* ---- the book's own contents pages, each printed line pressable ---- */
+  .bk-index-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+  }
+  .bk-index-pages {
+    display: flex;
+    gap: 16px;
+  }
+  .bk-index-page {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 56px;
+    border-radius: 8px;
+    text-align: start;
+    & b {
+      display: block;
+      font-weight: 600;
+    }
+    &[aria-pressed="true"] b {
+      color: var(--link);
+    }
+  }
+  .bk-mini {
+    position: relative;
+    flex: none;
+    width: 40px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    transition: border-color var(--fast);
+    .bk-index-page:hover & {
+      border-color: var(--blue);
+    }
+    .bk-index-page[aria-pressed="true"] & {
+      outline: 2px solid var(--blue);
+    }
+  }
+  .bk-mark {
+    position: absolute;
+    border-inline-start: 4px solid var(--subject-edge);
+    border-radius: 8px;
+    background: var(--subject-tint);
+    mix-blend-mode: multiply;
+    pointer-events: none;
+    .bk-mini & {
+      inset-inline: 4%;
+      height: 5.24%;
+    }
+  }
+  .bk-mark-words {
+    position: absolute;
+    transform: translateY(-50%);
+    padding-inline: 4px;
+    background: var(--subject-tint);
+    color: var(--subject-text);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .bk-print-line {
+    position: absolute;
+    &:has(.bk-card) {
+      z-index: 3;
+    }
+  }
+  .bk-print-hit {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+    color: var(--link);
+    transition: background-color var(--fast);
+    &:hover {
+      background: rgb(20 110 226 / 0.08);
+    }
+    &:active {
+      background: rgb(20 110 226 / 0.2);
+    }
+    &[aria-expanded="true"],
+    .bk-found > & {
+      outline: 2px solid var(--blue);
+      outline-offset: -2px;
+    }
+  }
+  .bk-card {
+    position: absolute;
+    top: calc(100% + 4px);
+    inset-inline: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 24px;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--face);
+    box-shadow: var(--lift);
+    animation: bk-card 240ms var(--ease);
+    & > .app-act {
+      margin-inline: 0;
+    }
+  }
+  .bk-unit-zoom {
+    position: absolute;
+    inset-inline: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 4px;
+    border-top: 1px solid var(--edge);
+    color: var(--link);
+    transition: background-color var(--fast);
+    &:active {
+      background: rgb(20 110 226 / 0.2);
+    }
+    & > .app-icon {
+      box-sizing: content-box;
+      padding: 4px;
+      border-radius: 8px;
+      background: var(--face);
+    }
+  }
+  .bk-unit {
+    animation: bk-grow 240ms var(--ease);
+    & > .app-act {
+      width: 100%;
+      max-width: none;
+      margin-inline: 0;
+      padding-inline: 12px;
+      border-radius: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    & .bk-print-line {
+      position: relative;
+    }
+    & .bk-print-hit {
+      position: relative;
+      min-height: 48px;
+      height: auto;
+      border-radius: 0;
+      overflow: hidden;
+      & > .app-icon {
+        position: absolute;
+        left: 4px;
+      }
+      & > svg:not(.app-icon) {
+        display: block;
+        min-width: 0;
+        height: auto;
+      }
+    }
+    & .bk-card {
+      position: static;
+      display: block;
+      border-radius: 0;
+      background: var(--sky);
+      box-shadow: none;
+      & > .app-act {
+        margin-inline: -8px;
+      }
+    }
+  }
+  .bk-here > .bk-print-hit,
+  .bk-here > .bk-here-words {
+    border-inline-start: 4px solid var(--subject-edge);
+    background: var(--subject-tint);
+    color: var(--subject-text);
+    & > svg:not(.app-icon) {
+      mix-blend-mode: multiply;
+    }
+  }
+  .bk-here-words {
+    padding: 0 12px 8px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .bk-jump {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+    & > :is(label, p) {
+      grid-column: 1 / -1;
+    }
+    & > input {
+      width: 100%;
+      height: var(--key-h);
+      padding-inline: 12px;
+      border: 1px solid var(--control);
+      border-radius: 8px;
+      background: var(--face);
+    }
+  }
+  .bk-list-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    padding-inline: 8px;
+    border-bottom: 1px solid var(--line);
+    transition: background-color var(--fast);
+    &:is(a):hover {
+      background: var(--sky);
+    }
+  }
+}
+
+@keyframes app-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes bk-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes bk-card {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/*
+ * The keys of the older screens (components/ui/button.tsx), where they stand
+ * inside the app: a lock, a device, the plan. Outside any layer, since those
+ * keys are made of utilities. Before the log-in they keep their own look.
+ */
+.app-root .ui-key-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  width: fit-content;
+  min-width: 0;
+  min-height: var(--key-h);
+  padding: 0 var(--key-x);
+  border-radius: var(--key-r);
+  background: var(--key-main);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  &:hover {
+    background: var(--key-main-hover);
+  }
+  &:active {
+    background: var(--key-main-press);
+  }
+  &[aria-disabled="true"] {
+    background: var(--key-off);
+    color: var(--key-off-text);
+    cursor: default;
+  }
+}
+.app-root .ui-key-quiet {
+  min-height: var(--key-h);
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: var(--key-r);
+  color: var(--key-quiet-text);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  text-decoration: none;
+  &:hover {
+    background: var(--key-second);
+    color: var(--key-quiet-text-hover);
+  }
+  &:active {
+    background: var(--key-second-press);
+    color: var(--key-quiet-text-hover);
+  }
+  &[aria-disabled="true"] {
+    background: none;
+    color: var(--key-off-text);
+    cursor: default;
+  }
+}

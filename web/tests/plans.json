@@ -1,0 +1,465 @@
+{
+  "plans": [
+    {
+      "key": "basic",
+      "title": "Basic",
+      "feature_count": 43,
+      "added_count": 43
+    },
+    {
+      "key": "plus",
+      "title": "Plus",
+      "feature_count": 56,
+      "added_count": 13
+    },
+    {
+      "key": "pro",
+      "title": "Pro",
+      "feature_count": 61,
+      "added_count": 5
+    }
+  ],
+  "features": [
+    {
+      "key": "book.library",
+      "section": "الكتاب والدراسة",
+      "title": "جميع مواد الصف والمسار في «موادي» وكتابا الطالب والتمارين بفهرسين مستقلين",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.full_page",
+      "section": "الكتاب والدراسة",
+      "title": "الصفحة أو الصفحتان كاملتان مع الفروع والرسوم المتعددة والمشتركة",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.search",
+      "section": "الكتاب والدراسة",
+      "title": "البحث بالمادة والكتاب والصفحة والسؤال والعودة للمرجع المطابق",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.photo_search",
+      "section": "الكتاب والدراسة",
+      "title": "تصوير السؤال أو رسمته للعثور على الأصل، مع استيضاح المطابقات المتعددة",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.saved_place",
+      "section": "الكتاب والدراسة",
+      "title": "اختيار نقطة البداية وحفظ موضع كل كتاب ونقل الملاحظات والتظليل عند ثبوت التطابق",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.open_activity",
+      "section": "الكتاب والدراسة",
+      "title": "فتح النشاط من مكانه وطرق الحل المرجعية المتعددة",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.lesson_end",
+      "section": "الكتاب والدراسة",
+      "title": "صفحة الختام بمدخل الملخص والخريطة والاختبار الذاتي والامتحان وأسئلة السنوات",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.summary_and_map",
+      "section": "الكتاب والدراسة",
+      "title": "الملخص الشامل والخريطة الذهنية التفاعلية والرجوع إلى موضع الفكرة",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.past_questions",
+      "section": "الكتاب والدراسة",
+      "title": "أرشيف أسئلة السنوات وسجل المحاولات",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.red_sheet",
+      "section": "الكتاب والدراسة",
+      "title": "الورقة الحمراء للحفظ والتغطية المقترحة وتعديل مواضعها وحفظها",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.text_help",
+      "section": "الكتاب والدراسة",
+      "title": "تحديد الدليل في النص وترجمة الإنجليزية حسب السياق وتبسيط العربية",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.physics_values",
+      "section": "الكتاب والدراسة",
+      "title": "تجربة تغيير معطيات الفيزياء وتوقع النتيجة وعرض الأثر",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.atom_counter",
+      "section": "الكتاب والدراسة",
+      "title": "عدّاد الذرات في الكيمياء أثناء التدريب عند الطلب",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.biology_labels",
+      "section": "الكتاب والدراسة",
+      "title": "التدريب على أسماء أجزاء الرسم ووظائفها في الأحياء",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.history_order",
+      "section": "الكتاب والدراسة",
+      "title": "ترتيب أحداث التاريخ وربط الحدث بسببه",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "book.class_preparation",
+      "section": "الكتاب والدراسة",
+      "title": "التحضير الشخصي للحصة وبطاقة سؤال المعلّم",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "video.recorded",
+      "section": "الفيديو والسبورة",
+      "title": "فيديوهات الشرح المسجلة وشخصية المادة وصوتها والمقدمة القابلة للتخطي",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "video.board_sync",
+      "section": "الفيديو والسبورة",
+      "title": "تزامن السبورة والصوت والكتابة والتوقف والاستئناف والضغط أو التحديد بالقلم",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "video.pauses",
+      "section": "الفيديو والسبورة",
+      "title": "الوقفات الاختيارية داخل الفيديو ومراجعة خطوة و«حلّ لحالك» والعودة للدرس",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "video.what_is_this",
+      "section": "الفيديو والسبورة",
+      "title": "شرح «شو هاي؟» المحفوظ عند تطابق العنصر والسياق",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "video.change_values",
+      "section": "الفيديو والسبورة",
+      "title": "تغيير القيم والحركة والمقارنة ضمن قالب مفحوص دون إنشاء فيديو جديد",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "video.follow_up_question",
+      "section": "الفيديو والسبورة",
+      "title": "سؤال متابعة كتابي مفتوح وشرح بديل مخصص للسياق",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "video.voice_dialogue",
+      "section": "الفيديو والسبورة",
+      "title": "حوار صوتي مباشر عن المشهد والتبديل بين الكلام والكتابة",
+      "plans": ["pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "mathlab.sheet",
+      "section": "الفيديو والسبورة",
+      "title": "ورقة MathLab والقلم والرسم وإكمال الحل يدويًا مع حفظ السؤال",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "mathlab.draft",
+      "section": "الفيديو والسبورة",
+      "title": "حفظ المسودة والتراجع واستعادة آخر عمل محفوظ بعد عودة الاتصال أو نقل الجهاز",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "mathlab.approved_answer",
+      "section": "الفيديو والسبورة",
+      "title": "عرض الإجابة المعتمدة ومصدرها وخطواتها وتفسير البدائل عند السماح",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "mathlab.read_steps",
+      "section": "الفيديو والسبورة",
+      "title": "قراءة خطوات الحل المكتوبة وتأكيد الرموز الملتبسة والتحقق من الطرق البديلة",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "mathlab.review_steps",
+      "section": "الفيديو والسبورة",
+      "title": "مراجعة سطر أو الحل كله وتفسير أول خطأ وأثر التعديل وفصل الشطب والحساب الجانبي",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "mathlab.paper_solution",
+      "section": "الفيديو والسبورة",
+      "title": "تصوير حل ورقي أو رفعه من عدة صفحات وربطه بالفرع عبر رمز مؤقت والتعليق عليه وتصحيحه",
+      "plans": ["pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.question_bank",
+      "section": "التدريب والتقييم",
+      "title": "بنك أسئلة المنصة بعمق وتسلسل بنوك المعلّمين مع تنويع التطبيقات ومنع إعادة السؤال نفسه",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.hints",
+      "section": "التدريب والتقييم",
+      "title": "تلميحات التدريب المتاحة ضمن الحد المعتمد، تلميحان للسؤال كحد أقصى",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": [
+        {
+          "maximum": 2,
+          "per": "question"
+        }
+      ]
+    },
+    {
+      "key": "practice.similar_question",
+      "section": "التدريب والتقييم",
+      "title": "سؤال مشابه للجميع في التدريب",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.foundations",
+      "section": "التدريب والتقييم",
+      "title": "مكتبة التأسيس وأمثلة المهارات المشتركة وتمارينها",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.placement_test",
+      "section": "التدريب والتقييم",
+      "title": "اختبار البداية الاختياري",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.diagnosis",
+      "section": "التدريب والتقييم",
+      "title": "تشخيص مستمر وردّ التعثر إلى مهارة سابقة ومسار تأسيسي حسب الحاجة",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.adaptive",
+      "section": "التدريب والتقييم",
+      "title": "التدريب المتكيّف وتخصيص عدد التطبيقات وتشخيص الأخطاء المفاهيمية",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.self_test",
+      "section": "التدريب والتقييم",
+      "title": "اختبار النفس والتصحيح بعد التسليم الكامل وفلاتر النتائج حسب الفكرة والتدرب على الأخطاء",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.thinking",
+      "section": "التدريب والتقييم",
+      "title": "أنشطة التفكير T07–T18 من فهم المطلوب إلى بناء المسألة وتحدّي الطريقة الأقصر",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "practice.weekly_challenge",
+      "section": "التدريب والتقييم",
+      "title": "ترشيح نشاط تفكير مخصص والتحدي الأسبوعي الفردي حسب المستوى",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "exam.scopes",
+      "section": "التدريب والتقييم",
+      "title": "امتحانات الدرس والوحدة والنطاق المخصص والمحاكاة الوزارية ونموذج مكافئ",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "exam.session",
+      "section": "التدريب والتقييم",
+      "title": "امتحان ثابت اختيار من متعدد وتوقيت وحفظ وتنقل وعلامات مراجعة ومسودة بلا مساعدة",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "exam.results",
+      "section": "التدريب والتقييم",
+      "title": "نتائج فورية بعد التسليم وسجل «امتحاناتي» والفلاتر والمقارنة والشريط الزمني",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "exam.personal_advice",
+      "section": "التدريب والتقييم",
+      "title": "نصيحة شخصية بعد الامتحان مبنية على المحاولة",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "progress.record",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "سجل التقدم والنتائج مع فصل تقدم المدرسة والتعلم الخارجي عن الإتقان",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "assistant.memory",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "ذاكرة تعليمية لكل مادة وتعديل التفضيلات والتفصيل واللهجة",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "assistant.explain_back",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "«خلّيني أشرحلك» كتابةً مع ملاحظات على الفهم",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "assistant.explain_back_voice",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "«خلّيني أشرحلك» بالصوت",
+      "plans": ["pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "assistant.study_request",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "تنفيذ طلب دراسي مركّب بالكتابة ضمن الصلاحيات",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "assistant.voice_requests",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "تنفيذ الطلبات وإعداد الجدول بالصوت",
+      "plans": ["pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "progress.mastery",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "تحليل إتقان كل فكرة ودفتر الأخطاء التلقائي ولوحة الجاهزية للامتحان",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "plan.manual_week",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "تنظيم يدوي للأسبوع وفتح مهمة اليوم من موضعها",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "plan.smart",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "خطة ذكية وتوزيع تلقائي بإذن و«خفّف يومي» ومعاينة التغييرات وخطة طوارئ الامتحان",
+      "plans": ["plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "assistant.voice_review",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "مراجعة صوتية تفاعلية أثناء الاتصال مع حفظ موضع العودة للكتاب",
+      "plans": ["pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "plan.notifications",
+      "section": "متابعة الطالب والتخطيط",
+      "title": "تنبيهات الدراسة المتاحة والملخص اليومي وتفضيلات التوقيت والهدوء",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "rights.support",
+      "section": "حقوق مشتركة",
+      "title": "الدعم والتذاكر ومتابعة البلاغ والتحقق الفردي من الحل",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "rights.corrections",
+      "section": "حقوق مشتركة",
+      "title": "تصحيح الخلل المثبت في المحتوى والنتائج وحفظ المحاولة",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "rights.account",
+      "section": "حقوق مشتركة",
+      "title": "الحساب الشخصي واستعادة الوصول واستبدال الرمز",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "rights.devices",
+      "section": "حقوق مشتركة",
+      "title": "إدارة ثلاثة أجهزة مسجلة وجلسة دراسة نشطة واحدة وحماية البيانات والمحتوى",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": [
+        {
+          "maximum": 3,
+          "per": "registered_devices"
+        },
+        {
+          "maximum": 1,
+          "per": "active_study_sessions"
+        }
+      ]
+    },
+    {
+      "key": "rights.other_coverage",
+      "section": "حقوق مشتركة",
+      "title": "استمرار التغطية الأخرى السارية مع استقلال اشتراك المدرسة",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "rights.phone_first",
+      "section": "حقوق مشتركة",
+      "title": "واجهة تبدأ بالهاتف وإجراء رئيسي واضح وعودة تحفظ الموضع",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    },
+    {
+      "key": "rights.study_continues",
+      "section": "حقوق مشتركة",
+      "title": "استمرار الكتب والفيديو والتدريب عند بلوغ حد خدمة شخصية حتى انتهاء الاشتراك",
+      "plans": ["basic", "plus", "pro"],
+      "fixed_limits": []
+    }
+  ]
+}

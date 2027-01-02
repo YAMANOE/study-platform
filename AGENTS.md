@@ -1,6 +1,6 @@
 # Rules for coding agents in this repository
 
-The owner's project rules are in `docs/plan/AGENTS.md` (Arabic). They are binding. Read that file first, then the plan file for the system you are touching (`docs/plan/README-AR.md` lists them; `docs/plan/00-Progress.md` is the decision log, D01 to D252).
+The owner's project rules are in `docs/plan/AGENTS.md` (Arabic). They are binding. Read that file first, then the plan file for the system you are touching (`docs/plan/README-AR.md` lists them; `docs/plan/00-Progress.md` is the decision log, D01 to D254).
 
 Rules that most often decide a change:
 

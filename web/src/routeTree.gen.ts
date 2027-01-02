@@ -10,19 +10,63 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as StudentRouteImport } from './routes/_student'
+import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as RecoverRouteImport } from './routes/recover'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as StudentIndexRouteImport } from './routes/_student/index'
+import { Route as StudentArrangeRouteImport } from './routes/_student/arrange'
+import { Route as StudentDevicesRouteImport } from './routes/_student/devices'
+import { Route as StudentExamsRouteImport } from './routes/_student/exams'
+import { Route as StudentFieldRouteImport } from './routes/_student/field'
+import { Route as StudentPlanRouteImport } from './routes/_student/plan'
 import { Route as StudentProgressRouteImport } from './routes/_student/progress'
+import { Route as StudentRecoveryCodeRouteImport } from './routes/_student/recovery-code'
 import { Route as StudentSubjectsRouteImport } from './routes/_student/subjects'
+import { Route as StudentTodayRouteImport } from './routes/_student/today'
+import { Route as StudentWeekRouteImport } from './routes/_student/week'
+import { Route as ConsentWithdrawRouteImport } from './routes/consent_.withdraw'
+import { Route as DevMathlabRouteImport } from './routes/dev.mathlab'
+import { Route as ExamAttemptIdRouteImport } from './routes/exam.$attemptId'
+import { Route as RecoverHelpRouteImport } from './routes/recover_.help'
+import { Route as RecoverRequestRouteImport } from './routes/recover_.request'
+import { Route as SignupIndexRouteImport } from './routes/signup.index'
+import { Route as SignupClassRouteImport } from './routes/signup.class'
+import { Route as SignupCodeRouteImport } from './routes/signup.code'
+import { Route as SignupVerifyRouteImport } from './routes/signup.verify'
+import { Route as SoonDoorRouteImport } from './routes/soon.$door'
+import { Route as StudentExamsExamIdRouteImport } from './routes/_student/exams_.$examId'
+import { Route as StudentLeftBookIdRouteImport } from './routes/_student/left.$bookId'
+import { Route as StudentPlanConsentRouteImport } from './routes/_student/plan_.consent'
+import { Route as StudentProgressMistakesRouteImport } from './routes/_student/progress_.mistakes'
+import { Route as StudentResultAttemptIdRouteImport } from './routes/_student/result.$attemptId'
+import { Route as StudentTaskTaskIdRouteImport } from './routes/_student/task.$taskId'
+import { Route as StudentBookBookIdIndexRouteImport } from './routes/_student/book.$bookId.index'
+import { Route as StudentBookBookIdPageRouteImport } from './routes/_student/book.$bookId.$page'
+import { Route as StudentProgressGradeTitleRouteImport } from './routes/_student/progress_.$grade.$title'
+import { Route as StudentProgressMistakesCardIdRouteImport } from './routes/_student/progress_.mistakes_.$cardId'
+import { Route as StudentSubjectsGradeTitleRouteImport } from './routes/_student/subjects_.$grade.$title'
+import { Route as StudentBookBookIdLessonFirstRouteImport } from './routes/_student/book.$bookId.lesson.$first'
+import { Route as StudentBookBookIdLessonFirstSummaryRouteImport } from './routes/_student/book.$bookId.lesson.$first_.summary'
+import { Route as StudentBookBookIdLessonFirstTestRouteImport } from './routes/_student/book.$bookId.lesson.$first_.test'
 
 const StudentRoute = StudentRouteImport.update({
   id: '/_student',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConsentRoute = ConsentRouteImport.update({
+  id: '/consent',
+  path: '/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecoverRoute = RecoverRouteImport.update({
+  id: '/recover',
+  path: '/recover',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -35,9 +79,39 @@ const StudentIndexRoute = StudentIndexRouteImport.update({
   path: '/',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentArrangeRoute = StudentArrangeRouteImport.update({
+  id: '/arrange',
+  path: '/arrange',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentDevicesRoute = StudentDevicesRouteImport.update({
+  id: '/devices',
+  path: '/devices',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentExamsRoute = StudentExamsRouteImport.update({
+  id: '/exams',
+  path: '/exams',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentFieldRoute = StudentFieldRouteImport.update({
+  id: '/field',
+  path: '/field',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentPlanRoute = StudentPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => StudentRoute,
+} as any)
 const StudentProgressRoute = StudentProgressRouteImport.update({
   id: '/progress',
   path: '/progress',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentRecoveryCodeRoute = StudentRecoveryCodeRouteImport.update({
+  id: '/recovery-code',
+  path: '/recovery-code',
   getParentRoute: () => StudentRoute,
 } as any)
 const StudentSubjectsRoute = StudentSubjectsRouteImport.update({
@@ -45,49 +119,405 @@ const StudentSubjectsRoute = StudentSubjectsRouteImport.update({
   path: '/subjects',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentTodayRoute = StudentTodayRouteImport.update({
+  id: '/today',
+  path: '/today',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentWeekRoute = StudentWeekRouteImport.update({
+  id: '/week',
+  path: '/week',
+  getParentRoute: () => StudentRoute,
+} as any)
+const ConsentWithdrawRoute = ConsentWithdrawRouteImport.update({
+  id: '/consent_/withdraw',
+  path: '/consent/withdraw',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevMathlabRoute = DevMathlabRouteImport.update({
+  id: '/dev/mathlab',
+  path: '/dev/mathlab',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExamAttemptIdRoute = ExamAttemptIdRouteImport.update({
+  id: '/exam/$attemptId',
+  path: '/exam/$attemptId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecoverHelpRoute = RecoverHelpRouteImport.update({
+  id: '/recover_/help',
+  path: '/recover/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecoverRequestRoute = RecoverRequestRouteImport.update({
+  id: '/recover_/request',
+  path: '/recover/request',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupIndexRoute = SignupIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SignupRoute,
+} as any)
+const SignupClassRoute = SignupClassRouteImport.update({
+  id: '/class',
+  path: '/class',
+  getParentRoute: () => SignupRoute,
+} as any)
+const SignupCodeRoute = SignupCodeRouteImport.update({
+  id: '/code',
+  path: '/code',
+  getParentRoute: () => SignupRoute,
+} as any)
+const SignupVerifyRoute = SignupVerifyRouteImport.update({
+  id: '/verify',
+  path: '/verify',
+  getParentRoute: () => SignupRoute,
+} as any)
+const SoonDoorRoute = SoonDoorRouteImport.update({
+  id: '/soon/$door',
+  path: '/soon/$door',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudentExamsExamIdRoute = StudentExamsExamIdRouteImport.update({
+  id: '/exams_/$examId',
+  path: '/exams/$examId',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentLeftBookIdRoute = StudentLeftBookIdRouteImport.update({
+  id: '/left/$bookId',
+  path: '/left/$bookId',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentPlanConsentRoute = StudentPlanConsentRouteImport.update({
+  id: '/plan_/consent',
+  path: '/plan/consent',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentProgressMistakesRoute = StudentProgressMistakesRouteImport.update({
+  id: '/progress_/mistakes',
+  path: '/progress/mistakes',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentResultAttemptIdRoute = StudentResultAttemptIdRouteImport.update({
+  id: '/result/$attemptId',
+  path: '/result/$attemptId',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentTaskTaskIdRoute = StudentTaskTaskIdRouteImport.update({
+  id: '/task/$taskId',
+  path: '/task/$taskId',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentBookBookIdIndexRoute = StudentBookBookIdIndexRouteImport.update({
+  id: '/book/$bookId/',
+  path: '/book/$bookId/',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentBookBookIdPageRoute = StudentBookBookIdPageRouteImport.update({
+  id: '/book/$bookId/$page',
+  path: '/book/$bookId/$page',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentProgressGradeTitleRoute =
+  StudentProgressGradeTitleRouteImport.update({
+    id: '/progress_/$grade/$title',
+    path: '/progress/$grade/$title',
+    getParentRoute: () => StudentRoute,
+  } as any)
+const StudentProgressMistakesCardIdRoute =
+  StudentProgressMistakesCardIdRouteImport.update({
+    id: '/progress_/mistakes_/$cardId',
+    path: '/progress/mistakes/$cardId',
+    getParentRoute: () => StudentRoute,
+  } as any)
+const StudentSubjectsGradeTitleRoute =
+  StudentSubjectsGradeTitleRouteImport.update({
+    id: '/subjects_/$grade/$title',
+    path: '/subjects/$grade/$title',
+    getParentRoute: () => StudentRoute,
+  } as any)
+const StudentBookBookIdLessonFirstRoute =
+  StudentBookBookIdLessonFirstRouteImport.update({
+    id: '/book/$bookId/lesson/$first',
+    path: '/book/$bookId/lesson/$first',
+    getParentRoute: () => StudentRoute,
+  } as any)
+const StudentBookBookIdLessonFirstSummaryRoute =
+  StudentBookBookIdLessonFirstSummaryRouteImport.update({
+    id: '/book/$bookId/lesson/$first_/summary',
+    path: '/book/$bookId/lesson/$first/summary',
+    getParentRoute: () => StudentRoute,
+  } as any)
+const StudentBookBookIdLessonFirstTestRoute =
+  StudentBookBookIdLessonFirstTestRouteImport.update({
+    id: '/book/$bookId/lesson/$first_/test',
+    path: '/book/$bookId/lesson/$first/test',
+    getParentRoute: () => StudentRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof StudentIndexRoute
+  '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
-  '/signup': typeof SignupRoute
+  '/recover': typeof RecoverRoute
+  '/signup': typeof SignupRouteWithChildren
+  '/arrange': typeof StudentArrangeRoute
+  '/devices': typeof StudentDevicesRoute
+  '/exams': typeof StudentExamsRoute
+  '/field': typeof StudentFieldRoute
+  '/plan': typeof StudentPlanRoute
   '/progress': typeof StudentProgressRoute
+  '/recovery-code': typeof StudentRecoveryCodeRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/today': typeof StudentTodayRoute
+  '/week': typeof StudentWeekRoute
+  '/consent/withdraw': typeof ConsentWithdrawRoute
+  '/dev/mathlab': typeof DevMathlabRoute
+  '/exam/$attemptId': typeof ExamAttemptIdRoute
+  '/recover/help': typeof RecoverHelpRoute
+  '/recover/request': typeof RecoverRequestRoute
+  '/signup/class': typeof SignupClassRoute
+  '/signup/code': typeof SignupCodeRoute
+  '/signup/verify': typeof SignupVerifyRoute
+  '/soon/$door': typeof SoonDoorRoute
+  '/signup/': typeof SignupIndexRoute
+  '/exams/$examId': typeof StudentExamsExamIdRoute
+  '/left/$bookId': typeof StudentLeftBookIdRoute
+  '/plan/consent': typeof StudentPlanConsentRoute
+  '/progress/mistakes': typeof StudentProgressMistakesRoute
+  '/result/$attemptId': typeof StudentResultAttemptIdRoute
+  '/task/$taskId': typeof StudentTaskTaskIdRoute
+  '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
+  '/progress/$grade/$title': typeof StudentProgressGradeTitleRoute
+  '/progress/mistakes/$cardId': typeof StudentProgressMistakesCardIdRoute
+  '/subjects/$grade/$title': typeof StudentSubjectsGradeTitleRoute
+  '/book/$bookId/': typeof StudentBookBookIdIndexRoute
+  '/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
+  '/book/$bookId/lesson/$first/summary': typeof StudentBookBookIdLessonFirstSummaryRoute
+  '/book/$bookId/lesson/$first/test': typeof StudentBookBookIdLessonFirstTestRoute
 }
 export interface FileRoutesByTo {
+  '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
-  '/signup': typeof SignupRoute
+  '/recover': typeof RecoverRoute
+  '/arrange': typeof StudentArrangeRoute
+  '/devices': typeof StudentDevicesRoute
+  '/exams': typeof StudentExamsRoute
+  '/field': typeof StudentFieldRoute
+  '/plan': typeof StudentPlanRoute
   '/progress': typeof StudentProgressRoute
+  '/recovery-code': typeof StudentRecoveryCodeRoute
   '/subjects': typeof StudentSubjectsRoute
+  '/today': typeof StudentTodayRoute
+  '/week': typeof StudentWeekRoute
+  '/consent/withdraw': typeof ConsentWithdrawRoute
+  '/dev/mathlab': typeof DevMathlabRoute
+  '/exam/$attemptId': typeof ExamAttemptIdRoute
+  '/recover/help': typeof RecoverHelpRoute
+  '/recover/request': typeof RecoverRequestRoute
+  '/signup/class': typeof SignupClassRoute
+  '/signup/code': typeof SignupCodeRoute
+  '/signup/verify': typeof SignupVerifyRoute
+  '/soon/$door': typeof SoonDoorRoute
   '/': typeof StudentIndexRoute
+  '/signup': typeof SignupIndexRoute
+  '/exams/$examId': typeof StudentExamsExamIdRoute
+  '/left/$bookId': typeof StudentLeftBookIdRoute
+  '/plan/consent': typeof StudentPlanConsentRoute
+  '/progress/mistakes': typeof StudentProgressMistakesRoute
+  '/result/$attemptId': typeof StudentResultAttemptIdRoute
+  '/task/$taskId': typeof StudentTaskTaskIdRoute
+  '/book/$bookId/$page': typeof StudentBookBookIdPageRoute
+  '/progress/$grade/$title': typeof StudentProgressGradeTitleRoute
+  '/progress/mistakes/$cardId': typeof StudentProgressMistakesCardIdRoute
+  '/subjects/$grade/$title': typeof StudentSubjectsGradeTitleRoute
+  '/book/$bookId': typeof StudentBookBookIdIndexRoute
+  '/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
+  '/book/$bookId/lesson/$first/summary': typeof StudentBookBookIdLessonFirstSummaryRoute
+  '/book/$bookId/lesson/$first/test': typeof StudentBookBookIdLessonFirstTestRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_student': typeof StudentRouteWithChildren
+  '/consent': typeof ConsentRoute
   '/login': typeof LoginRoute
-  '/signup': typeof SignupRoute
+  '/recover': typeof RecoverRoute
+  '/signup': typeof SignupRouteWithChildren
+  '/_student/arrange': typeof StudentArrangeRoute
+  '/_student/devices': typeof StudentDevicesRoute
+  '/_student/exams': typeof StudentExamsRoute
+  '/_student/field': typeof StudentFieldRoute
+  '/_student/plan': typeof StudentPlanRoute
   '/_student/progress': typeof StudentProgressRoute
+  '/_student/recovery-code': typeof StudentRecoveryCodeRoute
   '/_student/subjects': typeof StudentSubjectsRoute
+  '/_student/today': typeof StudentTodayRoute
+  '/_student/week': typeof StudentWeekRoute
+  '/consent_/withdraw': typeof ConsentWithdrawRoute
+  '/dev/mathlab': typeof DevMathlabRoute
+  '/exam/$attemptId': typeof ExamAttemptIdRoute
+  '/recover_/help': typeof RecoverHelpRoute
+  '/recover_/request': typeof RecoverRequestRoute
+  '/signup/class': typeof SignupClassRoute
+  '/signup/code': typeof SignupCodeRoute
+  '/signup/verify': typeof SignupVerifyRoute
+  '/soon/$door': typeof SoonDoorRoute
   '/_student/': typeof StudentIndexRoute
+  '/signup/': typeof SignupIndexRoute
+  '/_student/exams_/$examId': typeof StudentExamsExamIdRoute
+  '/_student/left/$bookId': typeof StudentLeftBookIdRoute
+  '/_student/plan_/consent': typeof StudentPlanConsentRoute
+  '/_student/progress_/mistakes': typeof StudentProgressMistakesRoute
+  '/_student/result/$attemptId': typeof StudentResultAttemptIdRoute
+  '/_student/task/$taskId': typeof StudentTaskTaskIdRoute
+  '/_student/book/$bookId/$page': typeof StudentBookBookIdPageRoute
+  '/_student/progress_/$grade/$title': typeof StudentProgressGradeTitleRoute
+  '/_student/progress_/mistakes_/$cardId': typeof StudentProgressMistakesCardIdRoute
+  '/_student/subjects_/$grade/$title': typeof StudentSubjectsGradeTitleRoute
+  '/_student/book/$bookId/': typeof StudentBookBookIdIndexRoute
+  '/_student/book/$bookId/lesson/$first': typeof StudentBookBookIdLessonFirstRoute
+  '/_student/book/$bookId/lesson/$first_/summary': typeof StudentBookBookIdLessonFirstSummaryRoute
+  '/_student/book/$bookId/lesson/$first_/test': typeof StudentBookBookIdLessonFirstTestRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/signup' | '/progress' | '/subjects'
+  fullPaths:
+    | '/'
+    | '/consent'
+    | '/login'
+    | '/recover'
+    | '/signup'
+    | '/arrange'
+    | '/devices'
+    | '/exams'
+    | '/field'
+    | '/plan'
+    | '/progress'
+    | '/recovery-code'
+    | '/subjects'
+    | '/today'
+    | '/week'
+    | '/consent/withdraw'
+    | '/dev/mathlab'
+    | '/exam/$attemptId'
+    | '/recover/help'
+    | '/recover/request'
+    | '/signup/class'
+    | '/signup/code'
+    | '/signup/verify'
+    | '/soon/$door'
+    | '/signup/'
+    | '/exams/$examId'
+    | '/left/$bookId'
+    | '/plan/consent'
+    | '/progress/mistakes'
+    | '/result/$attemptId'
+    | '/task/$taskId'
+    | '/book/$bookId/$page'
+    | '/progress/$grade/$title'
+    | '/progress/mistakes/$cardId'
+    | '/subjects/$grade/$title'
+    | '/book/$bookId/'
+    | '/book/$bookId/lesson/$first'
+    | '/book/$bookId/lesson/$first/summary'
+    | '/book/$bookId/lesson/$first/test'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/signup' | '/progress' | '/subjects' | '/'
+  to:
+    | '/consent'
+    | '/login'
+    | '/recover'
+    | '/arrange'
+    | '/devices'
+    | '/exams'
+    | '/field'
+    | '/plan'
+    | '/progress'
+    | '/recovery-code'
+    | '/subjects'
+    | '/today'
+    | '/week'
+    | '/consent/withdraw'
+    | '/dev/mathlab'
+    | '/exam/$attemptId'
+    | '/recover/help'
+    | '/recover/request'
+    | '/signup/class'
+    | '/signup/code'
+    | '/signup/verify'
+    | '/soon/$door'
+    | '/'
+    | '/signup'
+    | '/exams/$examId'
+    | '/left/$bookId'
+    | '/plan/consent'
+    | '/progress/mistakes'
+    | '/result/$attemptId'
+    | '/task/$taskId'
+    | '/book/$bookId/$page'
+    | '/progress/$grade/$title'
+    | '/progress/mistakes/$cardId'
+    | '/subjects/$grade/$title'
+    | '/book/$bookId'
+    | '/book/$bookId/lesson/$first'
+    | '/book/$bookId/lesson/$first/summary'
+    | '/book/$bookId/lesson/$first/test'
   id:
     | '__root__'
     | '/_student'
+    | '/consent'
     | '/login'
+    | '/recover'
     | '/signup'
+    | '/_student/arrange'
+    | '/_student/devices'
+    | '/_student/exams'
+    | '/_student/field'
+    | '/_student/plan'
     | '/_student/progress'
+    | '/_student/recovery-code'
     | '/_student/subjects'
+    | '/_student/today'
+    | '/_student/week'
+    | '/consent_/withdraw'
+    | '/dev/mathlab'
+    | '/exam/$attemptId'
+    | '/recover_/help'
+    | '/recover_/request'
+    | '/signup/class'
+    | '/signup/code'
+    | '/signup/verify'
+    | '/soon/$door'
     | '/_student/'
+    | '/signup/'
+    | '/_student/exams_/$examId'
+    | '/_student/left/$bookId'
+    | '/_student/plan_/consent'
+    | '/_student/progress_/mistakes'
+    | '/_student/result/$attemptId'
+    | '/_student/task/$taskId'
+    | '/_student/book/$bookId/$page'
+    | '/_student/progress_/$grade/$title'
+    | '/_student/progress_/mistakes_/$cardId'
+    | '/_student/subjects_/$grade/$title'
+    | '/_student/book/$bookId/'
+    | '/_student/book/$bookId/lesson/$first'
+    | '/_student/book/$bookId/lesson/$first_/summary'
+    | '/_student/book/$bookId/lesson/$first_/test'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   StudentRoute: typeof StudentRouteWithChildren
+  ConsentRoute: typeof ConsentRoute
   LoginRoute: typeof LoginRoute
-  SignupRoute: typeof SignupRoute
+  RecoverRoute: typeof RecoverRoute
+  SignupRoute: typeof SignupRouteWithChildren
+  ConsentWithdrawRoute: typeof ConsentWithdrawRoute
+  DevMathlabRoute: typeof DevMathlabRoute
+  ExamAttemptIdRoute: typeof ExamAttemptIdRoute
+  RecoverHelpRoute: typeof RecoverHelpRoute
+  RecoverRequestRoute: typeof RecoverRequestRoute
+  SoonDoorRoute: typeof SoonDoorRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,11 +529,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/consent': {
+      id: '/consent'
+      path: '/consent'
+      fullPath: '/consent'
+      preLoaderRoute: typeof ConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recover': {
+      id: '/recover'
+      path: '/recover'
+      fullPath: '/recover'
+      preLoaderRoute: typeof RecoverRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -120,11 +564,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentIndexRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/arrange': {
+      id: '/_student/arrange'
+      path: '/arrange'
+      fullPath: '/arrange'
+      preLoaderRoute: typeof StudentArrangeRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/devices': {
+      id: '/_student/devices'
+      path: '/devices'
+      fullPath: '/devices'
+      preLoaderRoute: typeof StudentDevicesRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/exams': {
+      id: '/_student/exams'
+      path: '/exams'
+      fullPath: '/exams'
+      preLoaderRoute: typeof StudentExamsRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/field': {
+      id: '/_student/field'
+      path: '/field'
+      fullPath: '/field'
+      preLoaderRoute: typeof StudentFieldRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/plan': {
+      id: '/_student/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof StudentPlanRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/_student/progress': {
       id: '/_student/progress'
       path: '/progress'
       fullPath: '/progress'
       preLoaderRoute: typeof StudentProgressRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/recovery-code': {
+      id: '/_student/recovery-code'
+      path: '/recovery-code'
+      fullPath: '/recovery-code'
+      preLoaderRoute: typeof StudentRecoveryCodeRouteImport
       parentRoute: typeof StudentRoute
     }
     '/_student/subjects': {
@@ -134,28 +620,280 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentSubjectsRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/today': {
+      id: '/_student/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof StudentTodayRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/week': {
+      id: '/_student/week'
+      path: '/week'
+      fullPath: '/week'
+      preLoaderRoute: typeof StudentWeekRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/consent_/withdraw': {
+      id: '/consent_/withdraw'
+      path: '/consent/withdraw'
+      fullPath: '/consent/withdraw'
+      preLoaderRoute: typeof ConsentWithdrawRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/mathlab': {
+      id: '/dev/mathlab'
+      path: '/dev/mathlab'
+      fullPath: '/dev/mathlab'
+      preLoaderRoute: typeof DevMathlabRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/exam/$attemptId': {
+      id: '/exam/$attemptId'
+      path: '/exam/$attemptId'
+      fullPath: '/exam/$attemptId'
+      preLoaderRoute: typeof ExamAttemptIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recover_/help': {
+      id: '/recover_/help'
+      path: '/recover/help'
+      fullPath: '/recover/help'
+      preLoaderRoute: typeof RecoverHelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recover_/request': {
+      id: '/recover_/request'
+      path: '/recover/request'
+      fullPath: '/recover/request'
+      preLoaderRoute: typeof RecoverRequestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup/': {
+      id: '/signup/'
+      path: '/'
+      fullPath: '/signup/'
+      preLoaderRoute: typeof SignupIndexRouteImport
+      parentRoute: typeof SignupRoute
+    }
+    '/signup/class': {
+      id: '/signup/class'
+      path: '/class'
+      fullPath: '/signup/class'
+      preLoaderRoute: typeof SignupClassRouteImport
+      parentRoute: typeof SignupRoute
+    }
+    '/signup/code': {
+      id: '/signup/code'
+      path: '/code'
+      fullPath: '/signup/code'
+      preLoaderRoute: typeof SignupCodeRouteImport
+      parentRoute: typeof SignupRoute
+    }
+    '/signup/verify': {
+      id: '/signup/verify'
+      path: '/verify'
+      fullPath: '/signup/verify'
+      preLoaderRoute: typeof SignupVerifyRouteImport
+      parentRoute: typeof SignupRoute
+    }
+    '/soon/$door': {
+      id: '/soon/$door'
+      path: '/soon/$door'
+      fullPath: '/soon/$door'
+      preLoaderRoute: typeof SoonDoorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_student/exams_/$examId': {
+      id: '/_student/exams_/$examId'
+      path: '/exams/$examId'
+      fullPath: '/exams/$examId'
+      preLoaderRoute: typeof StudentExamsExamIdRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/left/$bookId': {
+      id: '/_student/left/$bookId'
+      path: '/left/$bookId'
+      fullPath: '/left/$bookId'
+      preLoaderRoute: typeof StudentLeftBookIdRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/plan_/consent': {
+      id: '/_student/plan_/consent'
+      path: '/plan/consent'
+      fullPath: '/plan/consent'
+      preLoaderRoute: typeof StudentPlanConsentRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/progress_/mistakes': {
+      id: '/_student/progress_/mistakes'
+      path: '/progress/mistakes'
+      fullPath: '/progress/mistakes'
+      preLoaderRoute: typeof StudentProgressMistakesRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/result/$attemptId': {
+      id: '/_student/result/$attemptId'
+      path: '/result/$attemptId'
+      fullPath: '/result/$attemptId'
+      preLoaderRoute: typeof StudentResultAttemptIdRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/task/$taskId': {
+      id: '/_student/task/$taskId'
+      path: '/task/$taskId'
+      fullPath: '/task/$taskId'
+      preLoaderRoute: typeof StudentTaskTaskIdRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/book/$bookId/': {
+      id: '/_student/book/$bookId/'
+      path: '/book/$bookId'
+      fullPath: '/book/$bookId/'
+      preLoaderRoute: typeof StudentBookBookIdIndexRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/book/$bookId/$page': {
+      id: '/_student/book/$bookId/$page'
+      path: '/book/$bookId/$page'
+      fullPath: '/book/$bookId/$page'
+      preLoaderRoute: typeof StudentBookBookIdPageRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/progress_/$grade/$title': {
+      id: '/_student/progress_/$grade/$title'
+      path: '/progress/$grade/$title'
+      fullPath: '/progress/$grade/$title'
+      preLoaderRoute: typeof StudentProgressGradeTitleRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/progress_/mistakes_/$cardId': {
+      id: '/_student/progress_/mistakes_/$cardId'
+      path: '/progress/mistakes/$cardId'
+      fullPath: '/progress/mistakes/$cardId'
+      preLoaderRoute: typeof StudentProgressMistakesCardIdRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/subjects_/$grade/$title': {
+      id: '/_student/subjects_/$grade/$title'
+      path: '/subjects/$grade/$title'
+      fullPath: '/subjects/$grade/$title'
+      preLoaderRoute: typeof StudentSubjectsGradeTitleRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/book/$bookId/lesson/$first': {
+      id: '/_student/book/$bookId/lesson/$first'
+      path: '/book/$bookId/lesson/$first'
+      fullPath: '/book/$bookId/lesson/$first'
+      preLoaderRoute: typeof StudentBookBookIdLessonFirstRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/book/$bookId/lesson/$first_/summary': {
+      id: '/_student/book/$bookId/lesson/$first_/summary'
+      path: '/book/$bookId/lesson/$first/summary'
+      fullPath: '/book/$bookId/lesson/$first/summary'
+      preLoaderRoute: typeof StudentBookBookIdLessonFirstSummaryRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/_student/book/$bookId/lesson/$first_/test': {
+      id: '/_student/book/$bookId/lesson/$first_/test'
+      path: '/book/$bookId/lesson/$first/test'
+      fullPath: '/book/$bookId/lesson/$first/test'
+      preLoaderRoute: typeof StudentBookBookIdLessonFirstTestRouteImport
+      parentRoute: typeof StudentRoute
+    }
   }
 }
 
 interface StudentRouteChildren {
+  StudentArrangeRoute: typeof StudentArrangeRoute
+  StudentDevicesRoute: typeof StudentDevicesRoute
+  StudentExamsRoute: typeof StudentExamsRoute
+  StudentFieldRoute: typeof StudentFieldRoute
+  StudentPlanRoute: typeof StudentPlanRoute
   StudentProgressRoute: typeof StudentProgressRoute
+  StudentRecoveryCodeRoute: typeof StudentRecoveryCodeRoute
   StudentSubjectsRoute: typeof StudentSubjectsRoute
+  StudentTodayRoute: typeof StudentTodayRoute
+  StudentWeekRoute: typeof StudentWeekRoute
   StudentIndexRoute: typeof StudentIndexRoute
+  StudentExamsExamIdRoute: typeof StudentExamsExamIdRoute
+  StudentLeftBookIdRoute: typeof StudentLeftBookIdRoute
+  StudentPlanConsentRoute: typeof StudentPlanConsentRoute
+  StudentProgressMistakesRoute: typeof StudentProgressMistakesRoute
+  StudentResultAttemptIdRoute: typeof StudentResultAttemptIdRoute
+  StudentTaskTaskIdRoute: typeof StudentTaskTaskIdRoute
+  StudentBookBookIdPageRoute: typeof StudentBookBookIdPageRoute
+  StudentProgressGradeTitleRoute: typeof StudentProgressGradeTitleRoute
+  StudentProgressMistakesCardIdRoute: typeof StudentProgressMistakesCardIdRoute
+  StudentSubjectsGradeTitleRoute: typeof StudentSubjectsGradeTitleRoute
+  StudentBookBookIdIndexRoute: typeof StudentBookBookIdIndexRoute
+  StudentBookBookIdLessonFirstRoute: typeof StudentBookBookIdLessonFirstRoute
+  StudentBookBookIdLessonFirstSummaryRoute: typeof StudentBookBookIdLessonFirstSummaryRoute
+  StudentBookBookIdLessonFirstTestRoute: typeof StudentBookBookIdLessonFirstTestRoute
 }
 
 const StudentRouteChildren: StudentRouteChildren = {
+  StudentArrangeRoute: StudentArrangeRoute,
+  StudentDevicesRoute: StudentDevicesRoute,
+  StudentExamsRoute: StudentExamsRoute,
+  StudentFieldRoute: StudentFieldRoute,
+  StudentPlanRoute: StudentPlanRoute,
   StudentProgressRoute: StudentProgressRoute,
+  StudentRecoveryCodeRoute: StudentRecoveryCodeRoute,
   StudentSubjectsRoute: StudentSubjectsRoute,
+  StudentTodayRoute: StudentTodayRoute,
+  StudentWeekRoute: StudentWeekRoute,
   StudentIndexRoute: StudentIndexRoute,
+  StudentExamsExamIdRoute: StudentExamsExamIdRoute,
+  StudentLeftBookIdRoute: StudentLeftBookIdRoute,
+  StudentPlanConsentRoute: StudentPlanConsentRoute,
+  StudentProgressMistakesRoute: StudentProgressMistakesRoute,
+  StudentResultAttemptIdRoute: StudentResultAttemptIdRoute,
+  StudentTaskTaskIdRoute: StudentTaskTaskIdRoute,
+  StudentBookBookIdPageRoute: StudentBookBookIdPageRoute,
+  StudentProgressGradeTitleRoute: StudentProgressGradeTitleRoute,
+  StudentProgressMistakesCardIdRoute: StudentProgressMistakesCardIdRoute,
+  StudentSubjectsGradeTitleRoute: StudentSubjectsGradeTitleRoute,
+  StudentBookBookIdIndexRoute: StudentBookBookIdIndexRoute,
+  StudentBookBookIdLessonFirstRoute: StudentBookBookIdLessonFirstRoute,
+  StudentBookBookIdLessonFirstSummaryRoute:
+    StudentBookBookIdLessonFirstSummaryRoute,
+  StudentBookBookIdLessonFirstTestRoute: StudentBookBookIdLessonFirstTestRoute,
 }
 
 const StudentRouteWithChildren =
   StudentRoute._addFileChildren(StudentRouteChildren)
 
+interface SignupRouteChildren {
+  SignupClassRoute: typeof SignupClassRoute
+  SignupCodeRoute: typeof SignupCodeRoute
+  SignupVerifyRoute: typeof SignupVerifyRoute
+  SignupIndexRoute: typeof SignupIndexRoute
+}
+
+const SignupRouteChildren: SignupRouteChildren = {
+  SignupClassRoute: SignupClassRoute,
+  SignupCodeRoute: SignupCodeRoute,
+  SignupVerifyRoute: SignupVerifyRoute,
+  SignupIndexRoute: SignupIndexRoute,
+}
+
+const SignupRouteWithChildren =
+  SignupRoute._addFileChildren(SignupRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   StudentRoute: StudentRouteWithChildren,
+  ConsentRoute: ConsentRoute,
   LoginRoute: LoginRoute,
-  SignupRoute: SignupRoute,
+  RecoverRoute: RecoverRoute,
+  SignupRoute: SignupRouteWithChildren,
+  ConsentWithdrawRoute: ConsentWithdrawRoute,
+  DevMathlabRoute: DevMathlabRoute,
+  ExamAttemptIdRoute: ExamAttemptIdRoute,
+  RecoverHelpRoute: RecoverHelpRoute,
+  RecoverRequestRoute: RecoverRequestRoute,
+  SoonDoorRoute: SoonDoorRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -21,6 +21,7 @@ from src.infrastructure.database.health import (
     the_schema_is_current,
 )
 from src.infrastructure.database.session import Base
+from src.wiring import events as _every_ledger_declared  # noqa: F401  the tables exist before the fixture creates them
 from tests.silent_server import silent_server
 
 pytestmark = pytest.mark.asyncio

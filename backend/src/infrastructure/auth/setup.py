@@ -17,10 +17,21 @@ route gates on it.
 
 from typing import Any
 
-from crudauth import AuthHooks, CookieConfig, CRUDAuth, EmailConfig, NewUserContext, OAuthCredentials, SessionTransport
+from crudauth import (
+    AuthHooks,
+    CookieConfig,
+    CRUDAuth,
+    EmailConfig,
+    HookContext,
+    NewUserContext,
+    OAuthCredentials,
+    SessionTransport,
+)
 from crudauth.constants import DEFAULT_FRESH_SIGN_IN_SECONDS
-from crudauth.ratelimit import LockoutConfig
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...modules.s01_identity.contact.after_email_change import record_the_confirmed_email
+from ...modules.s01_identity.recovery.after_reset import void_the_recovery_code
 from ...modules.s01_identity.user.constants import NAME_MAX_LENGTH
 from ...modules.s01_identity.user.models import User
 from ...wiring.email import EMAIL_SENDER
@@ -32,6 +43,7 @@ from ..database.session import async_session
 from .audit import record_a_lockout, record_a_refused_login
 from .evictions import end_every_session_through
 from .limiter import build_rate_limiter, rate_limiter_redis_client
+from .lockout import DeviceLockout
 from .oauth_profile import refresh_the_provider_profile
 from .password_policy import password_policy
 from .store import database_store
@@ -119,6 +131,21 @@ def _oauth_providers() -> dict[str, OAuthCredentials]:
 
 
 session_transport = _session_transport()
+_end_the_sessions = end_every_session_through(session_transport)
+
+
+async def _after_email_changed(user: dict[str, Any], *, db: AsyncSession, context: HookContext) -> None:
+    """End the account's sessions, then keep a student's record of the address right."""
+    await _end_the_sessions(user, db=db, context=context)
+    await record_the_confirmed_email(user, db=db, context=context)
+
+
+async def _after_a_refused_login(identifier: str, *, user: dict[str, Any] | None, reason: str, context: HookContext) -> None:
+    await record_a_refused_login(identifier, user=user, reason=reason, context=context)
+    if isinstance(auth.runtime.lockout, DeviceLockout) and context.ip_address is not None:
+        await auth.runtime.lockout.record_wrong(context.ip_address)
+
+
 email_config = EmailConfig(sender=EMAIL_SENDER, frontend_url=settings.FRONTEND_URL.rstrip("/"))
 
 auth = CRUDAuth(
@@ -129,19 +156,14 @@ auth = CRUDAuth(
     transports=[session_transport, *EXTRA_TRANSPORTS],
     database_store=database_store if _session_backend() == SessionBackend.DATABASE else None,
     rate_limiter=build_rate_limiter(),
-    lockout=LockoutConfig(
-        max_attempts=settings.LOGIN_MAX_ATTEMPTS,
-        attempt_window_seconds=settings.LOGIN_ATTEMPT_WINDOW_SECONDS,
-        lockout_base_seconds=settings.LOGIN_LOCKOUT_BASE_SECONDS,
-        lockout_max_seconds=settings.LOGIN_LOCKOUT_MAX_SECONDS,
-    ),
     trusted_proxy_hops=settings.TRUSTED_PROXY_HOPS,
     fresh_sign_in_seconds=_fresh_sign_in_seconds(),
     hooks=AuthHooks(
-        on_login_failed=record_a_refused_login,
+        on_login_failed=_after_a_refused_login,
         on_lockout=record_a_lockout,
         on_oauth_login=refresh_the_provider_profile,
-        on_after_email_changed=end_every_session_through(session_transport),
+        on_after_password_reset=void_the_recovery_code,
+        on_after_email_changed=_after_email_changed,
     ),
     password_policy=password_policy,
     new_user_fields=_new_user_fields,
@@ -154,6 +176,16 @@ auth = CRUDAuth(
         "callback_path": "/callback/{provider}",
     },
     oauth_response_mode="redirect",
+)
+
+auth.runtime.lockout = DeviceLockout(
+    auth.runtime.rate_limiter,
+    max_attempts=settings.LOGIN_MAX_ATTEMPTS,
+    account_attempts=settings.LOGIN_MAX_ATTEMPTS_ACCOUNT,
+    address_attempts=settings.LOGIN_MAX_ATTEMPTS_ADDRESS,
+    attempt_window_seconds=settings.LOGIN_ATTEMPT_WINDOW_SECONDS,
+    lockout_base_seconds=settings.LOGIN_LOCKOUT_BASE_SECONDS,
+    lockout_max_seconds=settings.LOGIN_LOCKOUT_MAX_SECONDS,
 )
 
 

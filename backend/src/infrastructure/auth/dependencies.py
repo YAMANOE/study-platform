@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...modules.s01_identity.user.crud import crud_users
 from ..config.settings import settings
 from ..database.session import async_session
+from .admin_door import without_powers_elsewhere
 from .scope import carries_a_scope
 from .setup import auth
 
@@ -30,7 +31,7 @@ async def get_current_principal(
     (``principal.metadata["session_id"]``) or the transport can depend on it and
     tests can override it. Raises 401 when there is no valid session.
     """
-    return principal
+    return await without_powers_elsewhere(principal)
 
 
 async def get_session_principal(
@@ -41,7 +42,7 @@ async def get_session_principal(
     Only the session transport is tried, so a request authenticated by another
     credential — an API key — answers 401 here however valid that credential is.
     """
-    return principal
+    return await without_powers_elsewhere(principal)
 
 
 async def get_freshly_signed_in_principal(

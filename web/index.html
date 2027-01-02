@@ -6,6 +6,27 @@
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#CFE7FE" />
     <link rel="icon" href="data:," />
+    <script>
+      // Before the first paint, so that a dark screen never begins white. It
+      // says what src/lib/look.ts says, which takes over once it has loaded.
+      try {
+        if (
+          /(^|; )csrf_token=/.test(document.cookie) &&
+          !/^\/(login|signup|recover|consent|soon|dev)(\/|$)/.test(
+            location.pathname,
+          ) &&
+          (localStorage.getItem("look") === "dark" ||
+            (localStorage.getItem("look") !== "light" &&
+              matchMedia("(prefers-color-scheme: dark)").matches))
+        ) {
+          document.documentElement.dataset.theme = "dark"
+          document.querySelector("meta[name=color-scheme]").content = "dark"
+          document.querySelector("meta[name=theme-color]").content = "#0B1A33"
+        }
+      } catch (_) {
+        // No storage here: the page begins light.
+      }
+    </script>
     <title>منصة التعلّم</title>
   </head>
   <body>

@@ -1,0 +1,746 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: a part of a component is written beside it, and never competes with the state of another. */
+/*
+ * «خطتي» and «تقدّمي», inside the calm frame of app-system.css and with its
+ * tokens only. The classes begin with `pl-`. A subject's three colours come
+ * from `subjectStyle` on the block itself.
+ */
+@layer components {
+  .pl-t20 {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+  }
+  .pl-plus {
+    flex: none;
+    padding-inline: 8px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: var(--face);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .pl-idle {
+    color: var(--soft);
+    &:hover,
+    &:active {
+      color: var(--soft);
+    }
+    & > .app-icon {
+      color: var(--soft);
+    }
+  }
+
+  /* the seven days, and the lessons of a unit: equal columns */
+  .pl-strip {
+    display: grid;
+    grid-template-columns: repeat(var(--k, 7), minmax(0, 1fr));
+    border-bottom: 1px solid var(--line);
+    &:not(.pl-lessons) {
+      margin-inline-start: 56px;
+    }
+  }
+  .pl-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    min-height: 64px;
+    padding-bottom: 8px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 20px;
+    text-align: center;
+    & > b {
+      display: grid;
+      place-items: center;
+      min-width: 32px;
+      height: 32px;
+      border-radius: 16px;
+      font-size: 16px;
+      font-weight: 600;
+      transition: background-color var(--fast);
+    }
+    &:hover > b {
+      background: var(--tint);
+    }
+    &:active > b {
+      background: var(--edge);
+    }
+    &.pl-today {
+      font-weight: 700;
+      & > b {
+        color: var(--link);
+        font-weight: 700;
+      }
+    }
+    /* A ring, and no blue ground: the blue key of the screen is one. */
+    &:is([aria-current="page"], [aria-pressed="true"]) > b,
+    .pl-strip:not(:has([aria-current="page"])) > &.pl-today > b {
+      background: var(--key-chip);
+      color: var(--link);
+      box-shadow: inset 0 0 0 1.5px var(--link);
+    }
+  }
+  .pl-weeks {
+    display: flex;
+    align-items: center;
+    margin-inline-start: 12px;
+    & > .app-square {
+      margin-inline-start: 0;
+    }
+  }
+  .pl-this-week {
+    display: grid;
+    place-items: center;
+    min-width: 64px;
+    min-height: var(--key-h);
+    border-radius: var(--key-r);
+    color: var(--soft);
+    font-weight: 600;
+    transition: background-color var(--fast);
+    &:hover {
+      background: var(--key-second);
+      color: var(--ink);
+    }
+    &:active {
+      background: var(--key-second-press);
+    }
+  }
+  .pl-none {
+    display: grid;
+    justify-items: start;
+    max-width: 480px;
+    padding-top: 24px;
+    & > p {
+      margin-top: 8px;
+    }
+  }
+
+  /* a real page of the book, or a piece of it, under a line of ours */
+  .pl-page {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    & .bk-code {
+      color: var(--ink);
+    }
+  }
+  .pl-page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 48px;
+    padding: 8px 16px;
+    background: var(--subject-tint);
+    color: var(--subject-text);
+    font-weight: 600;
+  }
+
+  /* the round mark of a subject: a line round it, and full once proved */
+  .pl-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--subject-edge);
+    border-radius: 8px;
+    color: var(--face);
+  }
+  .pl-mark-none {
+    border: 1px solid var(--control);
+  }
+  .pl-mark-full {
+    background: var(--subject-edge);
+  }
+
+  /* a line of a list: its mark, two lines of words, and one thing at the end */
+  .pl-line {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0;
+    min-height: 48px;
+    border-radius: 8px;
+    transition: background-color var(--fast);
+    &:is(a):hover {
+      background: var(--sky);
+    }
+    &:is(a):active {
+      background: var(--tint);
+    }
+  }
+  .pl-words {
+    min-width: 0;
+    & > :first-child {
+      overflow-wrap: anywhere;
+      font-weight: 600;
+    }
+    & > :last-child:not(:first-child) {
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+  .pl-end {
+    padding-inline-start: 12px;
+    white-space: nowrap;
+  }
+
+  /* «تقدّمي»: its three entries, and the subjects with their own three counts */
+  .pl-entries {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    /* Twice, over a line of a list that is wider than its card. */
+    &.pl-entries > .app-act {
+      display: flex;
+      gap: 12px;
+      width: auto;
+      max-width: none;
+      min-height: 52px;
+      margin: 0;
+      padding-inline: 16px;
+      border-radius: 14px;
+      background: var(--face);
+      box-shadow: var(--sh);
+      font-weight: 500;
+      &:is(a):hover {
+        background: var(--tint);
+      }
+      /* What is said of it stands at the end of its line. */
+      & > :last-child {
+        flex: none;
+        margin-inline: auto 0;
+      }
+      & > .app-icon:last-child {
+        color: var(--soft);
+      }
+    }
+  }
+  .pl-dot {
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--subject-edge);
+  }
+  .pl-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)) 16px;
+    gap: 0 8px;
+    align-items: center;
+    min-height: 48px;
+    margin-inline: -10px;
+    padding-inline: 10px;
+    border-radius: 12px;
+    transition: background-color var(--fast);
+    &:is(a):hover {
+      background: var(--sky);
+    }
+    &:is(a):active {
+      background: var(--tint);
+    }
+  }
+  .pl-row-head {
+    min-height: 36px;
+    margin-top: 4px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .pl-row-name {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    font-weight: 600;
+  }
+  .pl-row-none {
+    grid-column: 2 / 5;
+  }
+
+  /* ideas solved alone, added up week by week: the columns of «لوحتي» */
+  .pl-weeks-chart {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-top: 8px;
+    & > button > span {
+      align-items: center;
+      width: 24px;
+      height: 176px;
+      padding-top: 24px;
+      & > b {
+        font-size: 14px;
+        line-height: 20px;
+        font-weight: 600;
+      }
+      & > i {
+        width: 100%;
+        flex: none;
+      }
+    }
+  }
+  /* the mark of an exam as it was given, a piece for each */
+  .pl-results {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    & a {
+      display: block;
+      margin-inline: -10px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      transition: background-color var(--fast);
+      &:hover {
+        background: var(--sky);
+      }
+    }
+    & small {
+      display: block;
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+    & .hm-marks {
+      gap: 2px;
+      margin-top: 8px;
+    }
+  }
+  .pl-result-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 600;
+    & > :last-child {
+      white-space: nowrap;
+    }
+  }
+  .pl-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 24px;
+    margin-top: 12px;
+    color: var(--soft);
+    font-size: 14px;
+    line-height: 20px;
+    & > span {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    & i {
+      width: 16px;
+      height: 16px;
+    }
+  }
+  .pl-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 32px;
+    margin-top: 8px;
+  }
+  .pl-first {
+    margin-block: 16px;
+    & > li {
+      display: grid;
+      align-content: center;
+      min-height: 80px;
+      padding-block: 16px;
+      border-top: 1px solid var(--line);
+      &:last-child {
+        border-bottom: 1px solid var(--line);
+      }
+    }
+  }
+
+  /* one subject: a column for each lesson of the unit */
+  .pl-lane {
+    display: grid;
+    grid-template-columns: repeat(var(--k), minmax(0, 1fr));
+    min-height: 48px;
+    & > * {
+      display: flex;
+      flex-wrap: wrap;
+      align-content: center;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding-block: 4px;
+      border-inline-start: 1px solid var(--line);
+      transition: background-color var(--fast);
+      &:last-child {
+        border-inline-end: 1px solid var(--line);
+      }
+      &[data-on="true"] {
+        background: var(--sky);
+      }
+    }
+  }
+  .pl-map {
+    padding-block: 12px 18px;
+  }
+  .pl-lane-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 8px;
+    padding-top: 16px;
+  }
+  .pl-idea {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto 16px;
+    align-items: center;
+    column-gap: 8px;
+    width: calc(100% + 20px);
+    min-height: 52px;
+    margin-inline: -10px;
+    padding-inline: 10px;
+    border-radius: 12px;
+    text-align: start;
+    transition: background-color var(--fast);
+    & > :nth-child(2) {
+      font-weight: 500;
+    }
+    & > .app-icon {
+      transition: transform var(--slow);
+    }
+    &:hover {
+      background: var(--sky);
+    }
+    &[aria-expanded="true"] > .app-icon {
+      transform: scaleY(-1);
+    }
+  }
+  .pl-tries {
+    padding: 0 24px 16px 0;
+    & a {
+      display: grid;
+      grid-template-columns: 104px minmax(0, 1fr) auto;
+      gap: 0 8px;
+      align-items: center;
+      min-height: 48px;
+      border-radius: 8px;
+      transition: background-color var(--fast);
+      &:hover {
+        background: var(--sky);
+      }
+    }
+  }
+  .pl-yes {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--good);
+    font-weight: 600;
+  }
+
+  /* a choice in a list of the system */
+  .pl-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    & select {
+      height: var(--key-h);
+      box-shadow: var(--sh);
+      &:not([data-set="true"]) {
+        border-color: transparent;
+      }
+    }
+    & .app-icon {
+      top: calc(var(--key-h) / 2 - 8px);
+    }
+    .pl-map > & {
+      grid-template-columns: minmax(0, 360px);
+      margin-bottom: 8px;
+      & select {
+        background: var(--key-second);
+        box-shadow: none;
+      }
+    }
+  }
+  .pl-select {
+    position: relative;
+    display: block;
+    & > .app-icon {
+      position: absolute;
+      top: 16px;
+      left: 12px;
+      color: var(--link);
+      pointer-events: none;
+    }
+    & > select {
+      width: 100%;
+      height: 48px;
+      padding: 0 12px 0 32px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--face);
+      text-overflow: ellipsis;
+      appearance: none;
+      cursor: pointer;
+      transition: background-color var(--fast);
+      &:hover {
+        background: var(--sky);
+      }
+      &[data-set="true"] {
+        border: 2px solid var(--blue);
+        background: var(--tint);
+        font-weight: 600;
+      }
+    }
+  }
+
+  /* «دفتر أخطائي»: a card is a block of its subject */
+  .pl-notebook {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .pl-notebook-bar {
+    justify-content: space-between;
+  }
+  .pl-cards {
+    display: grid;
+    gap: 12px;
+    & > li > .app-quiet {
+      margin-inline: 12px;
+    }
+  }
+  .pl-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 16px;
+    padding: 14px 20px;
+    border-radius: 16px;
+    background: var(--subject-tint);
+    color: var(--subject-text);
+    transition: box-shadow var(--slow);
+    &:hover {
+      box-shadow: var(--sh-high);
+    }
+    & > :nth-child(even) {
+      justify-self: end;
+      white-space: nowrap;
+    }
+    & > :nth-child(1) {
+      font-weight: 700;
+    }
+    & > :nth-child(2) {
+      line-height: 28px;
+      font-weight: 600;
+    }
+    & .pl-dot {
+      margin-inline-end: 8px;
+      vertical-align: -1px;
+    }
+  }
+  .pl-card-done {
+    background: var(--face);
+    box-shadow: var(--sh);
+    color: var(--ink);
+    & > :nth-child(n + 3) {
+      color: var(--soft);
+    }
+  }
+  .pl-question {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+  }
+  .pl-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    & > li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      & > div {
+        flex: 1;
+        min-width: 0;
+      }
+      &[data-state="wrong"] {
+        border: 2px solid var(--blue);
+        background: var(--tint);
+      }
+      &[data-state="correct"] {
+        border: 2px solid var(--good);
+      }
+    }
+  }
+  .pl-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    margin-top: 16px;
+    & dt {
+      padding-bottom: 8px;
+      font-weight: 600;
+    }
+    & dd {
+      min-height: 48px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      font-size: 20px;
+      line-height: 28px;
+    }
+  }
+  .pl-why {
+    padding: 12px 16px;
+    border: 2px solid var(--blue);
+    border-radius: 8px;
+    background: var(--tint);
+  }
+  /* a formula on a line of its own begins where the words do */
+  :is(.pl-compare, .pl-steps, .pl-why) [data-formula] {
+    text-align: right;
+  }
+  .pl-steps {
+    display: grid;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .pl-note {
+    display: block;
+    width: 100%;
+    min-height: 80px;
+    margin-block: 8px;
+    padding: 12px;
+    border: 1px solid var(--control);
+    border-radius: 8px;
+    background: var(--face);
+    resize: vertical;
+    &::placeholder {
+      color: var(--soft);
+      opacity: 1;
+    }
+  }
+  .pl-times {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 10px;
+  }
+  .pl-time {
+    display: grid;
+    align-content: start;
+    height: 100%;
+    min-height: 54px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: var(--face);
+    box-shadow: var(--sh);
+    transition: background-color var(--fast);
+    & > b {
+      font-weight: 600;
+    }
+    & > span {
+      color: var(--soft);
+      font-size: 14px;
+      line-height: 20px;
+    }
+    &:hover {
+      background: var(--tint);
+    }
+  }
+  .pl-ends {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+  }
+
+  @media (max-width: 860px) {
+    .pl-weeks {
+      justify-content: center;
+      margin: 0 0 8px;
+    }
+    .pl-entries,
+    .pl-ends,
+    .pl-columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pl-entries {
+      gap: 8px;
+    }
+    .pl-ends {
+      gap: 16px;
+    }
+    .pl-times {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .pl-notebook-bar > .app-two {
+      width: 100%;
+      & > * {
+        flex: 1;
+      }
+    }
+    .pl-row {
+      grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) 16px;
+      gap: 0 4px;
+      font-size: 14px;
+      line-height: 20px;
+    }
+    .pl-row-name {
+      font-size: 16px;
+    }
+    .pl-lessons {
+      .pl-day > span {
+        display: none;
+      }
+      .pl-day {
+        min-height: 48px;
+      }
+    }
+    .pl-strip:not(.pl-lessons) {
+      margin-inline-start: 0;
+    }
+    .pl-filters {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      & > :only-child {
+        grid-column: 1 / -1;
+      }
+    }
+    .pl-tries {
+      padding-inline-start: 0;
+      & a {
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding-block: 4px;
+        & > :nth-child(2) {
+          grid-row: 2;
+          grid-column: 1 / -1;
+        }
+      }
+    }
+    .pl-card {
+      padding: 12px 16px;
+      & > :nth-child(n + 3) {
+        grid-column: 1 / -1;
+        justify-self: start;
+        white-space: normal;
+      }
+    }
+    .pl-options {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pl-compare dd {
+      font-size: 16px;
+      line-height: 24px;
+    }
+  }
+  @media (max-width: 379px) {
+    .app-two > * {
+      min-width: 48px;
+      padding-inline: 8px;
+    }
+  }
+}

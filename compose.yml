@@ -1,10 +1,11 @@
 # The whole platform on one machine: `cp .env.example .env`, fill the empty secrets, then
 # `docker compose up --build`. The site is on http://localhost:8080, the API on http://localhost:8000.
-name: platform
+# `scripts/run-local.sh` does all of it, the books included (docs/run-local.md).
+name: study-platform
 
 x-backend: &backend
   build: ./backend
-  image: platform-backend
+  image: study-platform-backend
   restart: unless-stopped
   env_file:
     - path: .env
@@ -22,8 +23,11 @@ x-backend: &backend
     SESSION_REDIS_HOST: redis
     RATE_LIMITER_REDIS_HOST: redis
     TASKIQ_REDIS_HOST: redis
-    # One proxy, the web service's nginx, stands in front of the API.
+    LIBRARY_STORAGE_DIR: /data/library
+    # One proxy, the web service's nginx, stands in front of the API. Behind Cloudflare's tunnel there are two (.env.example).
     TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+    EDGE: ${EDGE:-none}
+    WEB_BIND: ${WEB_BIND:-127.0.0.1}
 
 services:
   db:
@@ -44,6 +48,8 @@ services:
   redis:
     image: redis:7
     restart: unless-stopped
+    # Kept on disk, here and wherever else it runs: a limiter that starts empty gives every student a new day of pages and
+    # frees every locked account.
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
@@ -62,10 +68,14 @@ services:
       db:
         condition: service_healthy
 
+  # The library's page images. To load books: docker compose run --rm -v /path/to/books:/books:ro api
+  #   python -m src.modules.s05_library.load --records /books/records --pages /books/pages --book-meta /books/books.json
   api:
     <<: *backend
+    volumes:
+      - library-data:/data/library
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on: &after-the-migrations
       migrate:
         condition: service_completed_successfully
@@ -76,7 +86,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 20s
+      # A slow machine takes a minute and more to import everything. An answer ends the wait at once.
+      start_period: 180s
 
   worker:
     <<: *backend
@@ -91,15 +102,19 @@ services:
 
   web:
     build: ./web
+    image: study-platform-web
     restart: unless-stopped
     environment:
       API_UPSTREAM: http://api:8000
     ports:
-      - "8080:8080"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
+        # nginx looks the API's address up once, when it starts.
+        restart: true
 
 volumes:
   db-data:
   redis-data:
+  library-data:

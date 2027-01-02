@@ -16,9 +16,7 @@ class UserExistsError(ResourceExistsError):
 
 
 class EmailAlreadyRegisteredError(UserExistsError):
-    """Raised when a signup names an address that already has an account.
+    """Raised when a new account names an address that already has one.
 
-    Its own error because a signup answers it the way it answers a signup that worked: the
-    address is the caller's to know only if they hold the account. Anything that lets this
-    reach a client reads as the conflict it inherits from.
+    Only staff create accounts here, so they are told; it answers as the conflict it inherits from.
     """

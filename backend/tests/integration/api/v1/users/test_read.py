@@ -111,20 +111,9 @@ async def test_profile_lookup_never_carries_an_email(
         "a" * 25,
     ],
 )
-async def test_a_username_signup_accepts_can_be_looked_up(
-    client: AsyncClient, superuser_auth_client: AsyncClient, username: str
-):
+async def test_a_username_signup_accepts_can_be_looked_up(superuser_auth_client: AsyncClient, make_account, username: str):
     """The profile response must describe what the column holds, not a stricter rule."""
-    signup = await client.post(
-        "/api/v1/users/",
-        json={
-            "name": "Lookup Target",
-            "username": username,
-            "email": f"{username}@example.com",
-            "password": "Password123!",
-        },
-    )
-    assert signup.status_code == 201
+    await make_account(name="Lookup Target", username=username, email=f"{username}@example.com", password="Password123!")
 
     response = await superuser_auth_client.get(f"/api/v1/users/{username}")
 

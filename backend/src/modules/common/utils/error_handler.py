@@ -5,6 +5,7 @@ import uuid as uuid_mod
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import TimeoutError as NoConnectionError
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
@@ -12,7 +13,14 @@ from ....infrastructure.http_exceptions import (
     HTTPException,
 )
 from ....infrastructure.logging import get_logger
-from ..constants import EXCEPTION_MAPPING, GENERIC_ERROR_MESSAGE, INVALID_REQUEST_MESSAGE, SUPPORT_ID_LENGTH
+from ..constants import (
+    BUSY_MESSAGE,
+    BUSY_SECONDS,
+    EXCEPTION_MAPPING,
+    GENERIC_ERROR_MESSAGE,
+    INVALID_REQUEST_MESSAGE,
+    SUPPORT_ID_LENGTH,
+)
 from ..exceptions import DomainError
 
 logger = get_logger()
@@ -85,6 +93,18 @@ def register_exception_handlers(app: FastAPI) -> None:
             content={"detail": INVALID_REQUEST_MESSAGE, "support_id": support_id},
         )
 
+    @app.exception_handler(NoConnectionError)
+    async def busy_exception_handler(request: Request, exc: NoConnectionError) -> JSONResponse:
+        """Every connection to the database stayed in use: too many requests at once, and nothing wrong with this one."""
+        support_id = generate_support_id()
+        logger.error(f"No database connection came free [{support_id}] on {request.method} {request.url.path}")
+
+        return JSONResponse(
+            status_code=503,
+            content={"detail": BUSY_MESSAGE, "code": "busy", "retry_after": BUSY_SECONDS, "support_id": support_id},
+            headers={"Retry-After": str(BUSY_SECONDS)},
+        )
+
     @app.exception_handler(DomainError)
     async def domain_exception_handler(request: Request, exc: DomainError) -> JSONResponse:
         support_id = generate_support_id()
@@ -96,6 +116,8 @@ def register_exception_handlers(app: FastAPI) -> None:
             content={
                 "detail": http_exception.detail,
                 **({"code": exc.code} if exc.code is not None else {}),
+                **exc.extra,
                 "support_id": support_id,
             },
+            headers={"Retry-After": str(exc.extra["retry_after"])} if "retry_after" in exc.extra else None,
         )
