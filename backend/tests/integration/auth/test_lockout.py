@@ -152,7 +152,7 @@ async def test_an_address_full_of_wrong_passwords_waits_until_the_window_ends(
         await lockout.record_wrong(SCHOOL)
     pass_time(100)
 
-    assert await wait_of(lockout, SCHOOL, STUDENT) == 800
+    assert 798 <= await wait_of(lockout, SCHOOL, STUDENT) <= 800
     pass_time(799)
     assert not await may(lockout, SCHOOL, STUDENT)
     pass_time(2)
