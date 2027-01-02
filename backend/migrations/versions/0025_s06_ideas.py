@@ -1,7 +1,7 @@
 """s06 the ideas of a lesson, and the idea of each question
 
 Revision ID: 0025
-Revises: 0026
+Revises: 0023
 Create Date: 2027-01-02
 
 """
@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "0025"
-down_revision: str | Sequence[str] | None = "0026"
+down_revision: str | Sequence[str] | None = "0023"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
