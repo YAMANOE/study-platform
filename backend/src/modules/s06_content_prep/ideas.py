@@ -337,5 +337,17 @@ async def registered_among(db: AsyncSession, idea_ids: Collection[str]) -> set[s
     return set(found)
 
 
+async def questions_of(db: AsyncSession, idea_ids: Collection[str]) -> dict[str, set[str]]:
+    """The questions of which each of these is the main idea. Whether a question may be used is S07's to say."""
+    found = await db.execute(
+        select(QuestionIdea.idea_id, QuestionIdea.question_id).where(QuestionIdea.idea_id.in_(idea_ids), QuestionIdea.main)
+    )
+    questions: dict[str, set[str]] = {}
+    for idea_id, question_id in found.tuples():
+        questions.setdefault(idea_id, set()).add(question_id)
+
+    return questions
+
+
 def written(content: dict[str, Any]) -> str:
     return json.dumps(content, ensure_ascii=False, indent=1)

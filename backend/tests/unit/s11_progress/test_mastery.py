@@ -77,16 +77,19 @@ def test_a_subject_can_have_numbers_of_its_own(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(mastery.METHOD_OF_SUBJECT, "التاريخ", InARow(name="history", right=2))
     two = [right(0, "a"), right(1, "b")]
 
-    assert categorise(two, method_for("التاريخ", idea_is_registered=True)) is Category.INDEPENDENT
-    assert categorise(two, method_for("الرياضيات", idea_is_registered=True)) is Category.NEEDS_REVIEW
+    assert categorise(two, method_for("التاريخ", idea_is_registered=True, questions=8)) is Category.INDEPENDENT
+    assert categorise(two, method_for("الرياضيات", idea_is_registered=True, questions=8)) is Category.NEEDS_REVIEW
 
 
-def test_nothing_is_judged_before_both_conditions_hold(monkeypatch: pytest.MonkeyPatch):
+def test_nothing_is_judged_before_all_three_conditions_hold(monkeypatch: pytest.MonkeyPatch):
     """When this fails because reviews were switched on: «خطتي» must read ``Standing.due`` in the same commit (D286)."""
-    assert method_for("الرياضيات", idea_is_registered=True) is None
+    assert method_for("الرياضيات", idea_is_registered=True, questions=8) is None
     monkeypatch.setattr(mastery, "REVIEWS_ARE_PLANNED", True)
-    assert method_for("الرياضيات", idea_is_registered=False) is None
-    assert method_for("الرياضيات", idea_is_registered=True) is METHOD
+    assert method_for("الرياضيات", idea_is_registered=False, questions=8) is None
+    assert method_for("الرياضيات", idea_is_registered=True, questions=7) is None
+    assert method_for("الرياضيات", idea_is_registered=True, questions=8) is METHOD
+    monkeypatch.setitem(mastery.METHOD_OF_SUBJECT, "التاريخ", InARow(questions_needed=12))
+    assert method_for("التاريخ", idea_is_registered=True, questions=8) is None
 
     assert categorise(MASTERED, None) is None
     assert categorise([], None) is Category.UNTRIED

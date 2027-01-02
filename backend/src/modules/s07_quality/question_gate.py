@@ -62,6 +62,13 @@ async def _usable(db: AsyncSession, use: Use, placed: Sequence[Placed]) -> list[
     return [one for one in placed if (one.question_id, one.version) in usable]
 
 
+async def usable_among(db: AsyncSession, use: Use, question_ids: Collection[str]) -> set[str]:
+    """Those of these questions that may be used for this now."""
+    row = QuestionRelease
+
+    return set(await db.scalars(select(row.question_id).where(row.question_id.in_(question_ids), row.is_current, _allow(use))))
+
+
 def _allow(use: Use) -> Any:
     return getattr(QuestionRelease, f"allow_{use.value}")
 

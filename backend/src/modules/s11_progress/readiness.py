@@ -5,7 +5,9 @@ from collections import Counter
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..s06_content_prep.ideas import registered_among
+from ..s06_content_prep.ideas import questions_of, registered_among
+from ..s07_quality.question_gate import usable_among
+from ..s07_quality.question_rules import Use
 from .mastery import Try, categorise, method_for
 from .mistakes import list_mistakes
 from .record import count, evidence_of
@@ -35,9 +37,11 @@ async def read_board(
     cards = await list_mistakes(db, student_id, subject=subject, lesson=lesson, state="active")
     still_open = Counter(card.idea for card in cards.mistakes if card.grade == grade)
     registered = await registered_among(db, standings)
+    of_idea = await questions_of(db, registered)
+    usable = await usable_among(db, Use.MASTERY, {one for questions in of_idea.values() for one in questions})
     used = None
     for idea, standing in standings.items():
-        method = method_for(subject, idea_is_registered=idea in registered)
+        method = method_for(subject, idea_is_registered=idea in registered, questions=len(usable & of_idea.get(idea, set())))
         used = used or method
         standing.category = categorise(history[idea], method)
         standing.open_mistakes = still_open[idea]

@@ -49,6 +49,9 @@ class Method(Protocol):
     @property
     def name(self) -> str: ...
 
+    @property
+    def questions_needed(self) -> int: ...
+
     def stand(self, history: Sequence[Try]) -> Standing:
         """Of one idea, from at least one try, the oldest first."""
         ...
@@ -70,6 +73,9 @@ class InARow:
     check_after_mistake: int = 2
     reviews: tuple[int, ...] = (3, 7, 21, 60)
     """Days to the next review. One step for each day that ends right."""
+    questions_needed: int = 8
+    """Different questions an idea must have before it is judged. With four, two in three of the ideas called mastered were not,
+    in the simulation behind D286."""
 
     def stand(self, history: Sequence[Try]) -> Standing:
         run: list[date] = []
@@ -115,16 +121,17 @@ REVIEWS_ARE_PLANNED = False
 reviews most of what the rule calls mastered is forgotten by the exam (D286). No setting, so nobody can switch it on early."""
 
 
-def method_for(subject: str, *, idea_is_registered: bool) -> Method | None:
+def method_for(subject: str, *, idea_is_registered: bool, questions: int) -> Method | None:
     """The method that may judge this idea today, or ``None`` (D286).
 
-    Both must hold: the idea is in the confirmed register of its lesson, and reviews are planned. Before that, every
-    question carries an idea name of its own, and no number of answers means anything.
+    All three must hold: the idea is in the confirmed register of its lesson, reviews are planned, and the bank has enough
+    different ``questions`` on it that may prove mastery.
     """
-    if not (idea_is_registered and REVIEWS_ARE_PLANNED):
+    method = METHOD_OF_SUBJECT.get(subject, METHOD)
+    if not (idea_is_registered and REVIEWS_ARE_PLANNED and questions >= method.questions_needed):
         return None
 
-    return METHOD_OF_SUBJECT.get(subject, METHOD)
+    return method
 
 
 def categorise(history: Sequence[Try], method: Method | None) -> Category | None:

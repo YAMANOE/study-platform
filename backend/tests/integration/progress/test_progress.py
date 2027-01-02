@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from uuid import UUID, uuid4
 
 import pytest
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.modules.common.events import EventEnvelope, dispatch_pending
 from src.modules.s04_entitlements.catalogue import Plan
 from src.modules.s04_entitlements.models import Entitlement
+from src.modules.s07_quality.question_rules import Use
 from src.modules.s08_practice.ledger import LEDGER as PRACTICE
 from src.modules.s09_exams.evidence import read_evidence
 from src.modules.s09_exams.ledger import LEDGER as EXAMS
@@ -458,7 +460,18 @@ async def test_readiness_says_no_category_until_a_method_is_there(plus: Seat, mo
     async def one_is(_: AsyncSession, ideas: Collection[str]) -> set[str]:
         return {registered} & set(ideas)
 
+    async def of_it(_: AsyncSession, ideas: Collection[str]) -> dict[str, set[str]]:
+        return {idea: {f"GM-{number:03d}" for number in range(8)} for idea in ideas}
+
+    async def but(left_out: int, _: AsyncSession, use: Use, questions: Collection[str]) -> set[str]:
+        assert use is Use.MASTERY
+        return set(sorted(questions)[left_out:])
+
     monkeypatch.setattr(readiness, "registered_among", one_is)
+    monkeypatch.setattr(readiness, "questions_of", of_it)
+    monkeypatch.setattr(readiness, "usable_among", partial(but, 1))
+    assert (await get(plus, "readiness", subject="الرياضيات")).json()["method"] is None
+    monkeypatch.setattr(readiness, "usable_among", partial(but, 0))
     board = (await get(plus, "readiness", subject="الرياضيات")).json()
     assert board["method"] == mastery.METHOD.name
     assert [one["category"] for one in board["ideas"]] == [None, "needs_review", None, "untried"]

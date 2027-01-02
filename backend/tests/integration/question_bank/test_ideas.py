@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.modules.s06_content_prep import ideas
 from src.modules.s06_content_prep.ideas import IdeaFileError
 from src.modules.s06_content_prep.models import Idea, QuestionIdea
+from src.modules.s07_quality.question_gate import usable_among
+from src.modules.s07_quality.question_rules import Use
 from tests.integration.library.conftest import BOOK, Shelf
 from tests.integration.question_bank.helpers import FIRST_PAGE, Sets, fill_library, question
 
@@ -72,6 +74,15 @@ async def test_only_what_both_agents_say_is_kept(files: Files, db_session: Async
     kept = await standing(db_session)
     assert "GM-010" not in kept
     assert (kept["GM-001"], kept["GM-002"], kept["GM-009"]) == ([ONE, TWO], [ONE], [TWO])
+    questions = await ideas.questions_of(db_session, [ONE, TWO])
+    assert {idea: len(found) for idea, found in questions.items()} == {ONE: 5, TWO: 4}
+
+
+async def test_only_what_may_prove_mastery_is_counted(files: Files, sets: Sets, db_session: AsyncSession):
+    """The set came without the options-only gate, so it is for practice alone."""
+    names = [one["id"] for one in places()]
+    assert await usable_among(db_session, Use.MASTERY, names) == set()
+    assert await usable_among(db_session, Use.PRACTICE, names) == set(names)
 
 
 async def test_under_nine_in_ten_nothing_is_kept_and_no_idea_twice_is_no_agreement(files: Files, db_session: AsyncSession):
