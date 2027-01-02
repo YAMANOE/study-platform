@@ -36,6 +36,10 @@ PermissionSource = Callable[[AsyncSession, int], Awaitable[Collection[str]]]
 """Answers which permission names a user holds; the authorization checks ask every one."""
 
 
+RefusalRecorder = Callable[[AsyncSession, int, str], Awaitable[None]]
+"""Keeps that a member of staff asked for something their permissions do not allow: who, and the permission."""
+
+
 RateLimitResolver = Callable[[Request, Any], Awaitable[RateLimit | None]]
 """Answers the limit for a request, or ``None`` to let the next resolver decide."""
 
