@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..common.events import record_event
 from .ledger import LEDGER
 from .models import GeneratedQuestion, GeneratedQuestionVersion, GenerationRun
-from .question_content import Candidate, Placed, ProtectedPlace, QuestionContent, Stored
+from .question_content import WITHHELD, Candidate, Placed, ProtectedPlace, QuestionContent, Stored
 
 CANDIDATE_READY = "CandidateReady"
 """A version of a question waits for S07 (D200)."""
@@ -73,11 +73,13 @@ async def store_candidate(
         .order_by(GeneratedQuestionVersion.version)
     )
     versions = {row.content_hash: row.version for row in known}
-    if candidate.content is None and forget_earlier:
-        await _forget_words(db, candidate.question_id, values["protected_place"])
+    if candidate.content is None and candidate.protected_place is not None and forget_earlier:
+        await forget_words(db, candidate.question_id, candidate.protected_place)
     if content_hash in versions:
         if candidate.content is not None:
             await _bring_back(db, candidate.question_id, versions[content_hash], values)
+        if candidate.repair is None:
+            await _forget_repair(db, candidate.question_id, versions[content_hash])
         return versions[content_hash], "unchanged"
 
     version = max(versions.values(), default=0) + 1
@@ -94,13 +96,26 @@ async def store_candidate(
     return version, "added" if version == 1 else "new_version"
 
 
-async def _forget_words(db: AsyncSession, question_id: str, place: dict[str, Any]) -> None:
+async def forget_words(db: AsyncSession, question_id: str, place: ProtectedPlace) -> None:
     """A verse or a hadith was found in the question after it was stored: the versions before lose their words too (D258)."""
     row = GeneratedQuestionVersion
     await db.execute(
         update(row)
         .where(row.question_id == question_id, row.content.is_not(None))
-        .values(content=None, repair=None, protected_place=func.coalesce(row.protected_place, cast(place, JSONB)))
+        .values(
+            content=None,
+            repair=None,
+            skill=WITHHELD,
+            protected_place=func.coalesce(row.protected_place, cast(place.model_dump(mode="json"), JSONB)),
+        )
+    )
+
+
+async def _forget_repair(db: AsyncSession, question_id: str, version: int) -> None:
+    """The remark on what was repaired may hold the very words that were repaired away."""
+    row = GeneratedQuestionVersion
+    await db.execute(
+        update(row).where(row.question_id == question_id, row.version == version, row.repair.is_not(None)).values(repair=None)
     )
 
 
@@ -109,7 +124,7 @@ async def _bring_back(db: AsyncSession, question_id: str, version: int, values: 
     await db.execute(
         update(row)
         .where(row.question_id == question_id, row.version == version, row.content.is_(None))
-        .values({name: values[name] for name in ("content", "repair", "protected_place")})
+        .values({name: values[name] for name in ("content", "repair", "skill", "protected_place")})
     )
 
 

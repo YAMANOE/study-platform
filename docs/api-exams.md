@@ -121,7 +121,7 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 
 ## 9. The exam file
 
-`uv run python -m src.modules.s09_exams.load --exam FILE [--unreviewed]`. The contract is `s07_quality/exam_release.py`, which belongs to S07 and is what its approval will send; until S07 exists the file stands in for it.
+`uv run python -m src.modules.s09_exams.load --exam FILE --scripture-digests DIR (--ledger FILE | --unreviewed)`. The contract is `s07_quality/exam_release.py`, which belongs to S07 and is what its approval will send; until S07 exists the file stands in for it.
 
 ```json
 {
@@ -134,7 +134,8 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 }
 ```
 
-- `approved_by` names the teacher. A question without one stops the load. `--unreviewed` takes it for local use, and the student is told.
+- `approved_by` names the teacher. A question without one stops the load, and so does a file whose `exam_sha256` has no line with `use: full` in the ledger (`docs/api-question-bank.md`, section 3). `--unreviewed` asks for neither: for local use only, refused outside a developer's machine, and the student is told.
+- Words of a verse or a hadith in any text or drawing stop the load, and so does a run that two fields may make by chance. Words of one page alone are not compared here.
 - A lesson exam has `"kind": "lesson"` and `"lesson": {"book_id", "first_page"}`. `"counted_by_school": true` makes a counted school exam. Who may see one waits for S02: today it is listed like any other.
 - A unit exam may name its lessons: `"lessons": [{"book_id", "first_page"}]`, and each question may then name one of them in `"lesson"`. Both are optional. An exam loaded before 2026-12-31 without them is still "unchanged" when its file is loaded again.
 - A figure is SVG of at most 256 KiB that points at nothing outside itself. `description` must not give the answer away.

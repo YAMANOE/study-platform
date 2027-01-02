@@ -17,18 +17,15 @@ from src.modules.s07_quality.ledger import LEDGER
 from src.modules.s07_quality.load_questions import load, main
 from src.modules.s07_quality.models import QuestionCheck, QuestionLoad, QuestionRelease
 from src.modules.s07_quality.protected_wording import (
-    GLOSSARY_FILE,
     PAGE_FILE,
     RUN_FILES,
-    VERSE_ONLY_FILE,
-    WINDOW_FILES,
     page_digests,
 )
 from src.modules.s07_quality.question_rules import Grant, OptionsOnly, Reason, State, Stock, Use
 from src.modules.s07_quality.schemas import LoadReport
 from src.modules.s10_assistant.scripture import digest
 from tests.integration.entitlements.helpers import events
-from tests.integration.library.conftest import BOOK, Shelf
+from tests.integration.library.conftest import BOOK, Shelf, no_digests
 from tests.integration.question_bank.helpers import (
     CONFIRMED,
     FAILED,
@@ -231,8 +228,7 @@ async def test_nothing_is_loaded_when_the_digests_are_missing(sets: Sets, db_ses
 
 
 def write_digests(directory: Path, on_page: str = "") -> Path:
-    for name in (*RUN_FILES, *WINDOW_FILES, GLOSSARY_FILE, VERSE_ONLY_FILE):
-        (directory / name).write_bytes(b"")
+    no_digests(directory)
     on_it = [one for count in (1, 2) for one in page_digests(f"{BOOK}/p010", on_page, count)]
     (directory / PAGE_FILE).write_bytes(b"".join(on_it))
     return directory
@@ -389,7 +385,8 @@ def _options(*correct: str) -> list[dict[str, Any]]:
 async def test_a_broken_record_is_refused_alone(sets: Sets, db_session: AsyncSession, entry: dict[str, Any], code: str):
     report = await sets.load(db_session, [entry, question(2)])
 
-    assert codes(report) == {entry["id"]: code}
+    # What is no id is not repeated.
+    assert codes(report) == {entry["id"] if entry["id"] == "GM-001" else "entry 1": code}
     assert "كم" not in "".join(one.detail for one in report.refused)
     assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
 
@@ -529,10 +526,14 @@ async def test_an_old_verdict_says_nothing_about_a_repair(sets: Sets, db_session
         ({"compare_sha256": "0"}, "no line"),
         ({"generated_sha256": "0"}, "changed since the checker handed back: generated"),
         ({"summary_sha256": "0"}, "changed since the checker handed back: summary"),
-        ({"checker_agent": "writer"}, "two different agents"),
-        ({"checker_agent": ""}, "two different agents"),
-        ({"recorded_by": "writer"}, "only the orchestrator"),
-        ({"use": "everything"}, "everything"),
+        ({"checker_agent": "writer"}, "three different ones"),
+        ({"checker_agent": " Writer\u200f "}, "three different ones"),
+        ({"checker_agent": ""}, "three different ones"),
+        ({"checker_agent": ["a"]}, "three different ones"),
+        ({"recorded_by": None}, "three different ones"),
+        ({"recorded_by": "Checker"}, "three different ones"),
+        ({"recorded_by": "someone"}, "only the orchestrator"),
+        ({"use": "everything"}, "use is neither"),
     ],
 )
 async def test_verdicts_the_ledger_does_not_vouch_for_stop_the_load(
@@ -561,7 +562,7 @@ async def test_a_set_given_for_practice_opens_neither_mastery_nor_exams(
 
 async def test_full_use_that_is_taken_back_closes_mastery(sets: Sets, db_session: AsyncSession):
     generated, checked = sets.generated([question(1)]), sets.checked([verdict("GM-001")], **PASSED)
-    await load(db_session, generated=generated, checked=checked, ledger=sets.ledger(generated, checked))
+    await load(db_session, generated=generated, checked=checked, ledger=sets.ledger(generated, checked), full=True)
     assert await usable(db_session, Use.MASTERY) == ["GM-001"]
     narrowed = sets.ledger(generated, checked, use="practice_only")
     await load(db_session, generated=generated, checked=checked, ledger=narrowed)
@@ -575,7 +576,11 @@ async def test_a_run_that_two_fields_make_by_chance_waits_for_the_checker(sets: 
     meeting = question(1, text="ما معنى كلمات", hints=["مصنوعة هنا", "تلميح ثانٍ"])
     await sets.load(db_session, [meeting], scripture_digests=digests)
     assert (await reasons_of(db_session, "GM-001"))[0] == State.HELD
-    await sets.load(db_session, [meeting], [{**verdict("GM-001"), **CLEARED}], scripture_digests=digests, name="cleared")
+    # «None» alone is not enough: the checker names the two fields it read together.
+    await sets.load(db_session, [meeting], [{**verdict("GM-001"), **CLEARED}], scripture_digests=digests, name="plain")
+    assert (await reasons_of(db_session, "GM-001"))[0] == State.HELD
+    named = {**verdict("GM-001"), **CLEARED, "wording_cleared_in": ["stem", "hint 1"]}
+    await sets.load(db_session, [meeting], [named], scripture_digests=digests, name="cleared")
     assert (await reasons_of(db_session, "GM-001"))[0] == State.CONFIRMED
 
 

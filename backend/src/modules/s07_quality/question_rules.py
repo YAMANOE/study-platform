@@ -67,6 +67,8 @@ class Reason(StrEnum):
     """It depends on a verse or a hadith, which only a page's picture may show."""
     WORDING_REMOVED = "wording_removed"
     """It held words of a verse or a hadith. They were not stored."""
+    WORDING_SUSPECTED = "wording_suspected"
+    """It was in use, and may hold words of a verse or a hadith. It waits for a checker who looks at them."""
     SPECIALIST = "specialist"
     """A specialist in the subject has to see it first."""
     LATER_LESSON = "later_lesson"

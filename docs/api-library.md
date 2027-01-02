@@ -19,8 +19,10 @@ POSTGRES_DB=platform_night SESSION_SECURE_COOKIES=false SECRET_KEY=$(openssl ran
 
 ```
 B=/home/claude/work/books/out
-POSTGRES_DB=platform_night uv run python -m src.modules.s05_library.load --records $B/records --pages $B/pages --book-meta $B/book-meta.json
+POSTGRES_DB=platform_night uv run python -m src.modules.s05_library.load --records $B/records --pages $B/pages --book-meta $B/book-meta.json --scripture-digests $D
 ```
+
+`$D` is the folder of digests in `docs/scripture-digests.md`: Islamic education, Arabic and the history of Jordan are refused without it.
 
 ## What it is
 

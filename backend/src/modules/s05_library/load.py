@@ -1,6 +1,7 @@
 """Load page records and page images into the library.
 
     uv run python -m src.modules.s05_library.load --records DIR --pages DIR --book-meta FILE [--solutions FILE] [--hints FILE]
+        [--scripture-digests DIR | --scripture-check FILE]
 
 It stands in for the approved release S07 will send (D200) until S07 exists, so every page it writes is
 ``unreviewed``. ``FILE`` is a JSON list with one ``BookMeta`` per book. The image of a page is
@@ -15,8 +16,10 @@ the solution it has.
 The hints file is optional too, with the same rules: a JSON object from question id to its two hints. Hints are S08's
 (D200), which writes them itself, in this transaction.
 
-A record, a solution or a hint in which words of a verse or a hadith are typed stops the load, and nothing switches that
-off (``typed_scripture``).
+A record, a solution or a hint in which words of a verse, a hadith or an athar are typed stops the load, and nothing switches
+that off (``typed_scripture``). A book of a subject that prints them is refused without ``--scripture-digests``, the digests of
+what the books quote. Where those cannot be, ``--scripture-check`` is the result of the same check made elsewhere on these very
+files; they are then compared here with the Quran alone.
 
 Everything is checked before anything is written, and one transaction holds the whole load.
 """
@@ -39,8 +42,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...infrastructure.config.settings import settings
 from ...infrastructure.database.session import dispose_engine, local_session
 from ..common.events import record_event
-from ..common.schemas import refuse_unencodable_text
+from ..common.schemas import problem_in, refuse_unencodable_text
 from ..s06_content_prep.page_record import PageRecord
+from ..s07_quality.protected_wording import SCRIPTURE_SUBJECTS, ProtectedWording
 from ..s08_practice.hints import publish_hints
 from ..s08_practice.schemas import PreparedHints
 from .constants import (
@@ -63,7 +67,7 @@ from .models import BookEdition, BookPage, QuestionSolution
 from .schemas import Solution
 from .service import list_lessons
 from .storage import PageImage, read_png, store_image
-from .typed_scripture import typed_in, typed_in_element
+from .typed_scripture import typed_in_files
 
 
 class BookMeta(BaseModel):
@@ -112,11 +116,15 @@ class _Page:
     image: PageImage
 
 
+def _problem(error: OSError | ValueError) -> str:
+    return str(error) if isinstance(error, OSError) else problem_in(error)
+
+
 def _read_books(path: Path) -> dict[str, BookMeta]:
     try:
         listed = TypeAdapter(list[BookMeta]).validate_json(path.read_bytes())
     except (OSError, ValidationError) as error:
-        raise LoadError(f"{path.name}: {error}") from error
+        raise LoadError(f"{path.name}: {_problem(error)}") from error
 
     books = {book.id: book for book in listed}
     if len(books) != len(listed):
@@ -130,9 +138,6 @@ def _read_page(path: Path, pages: Path, books: dict[str, BookMeta]) -> _Page:
         checked = PageRecord.model_validate_json(path.read_bytes())
         record = checked.model_dump(mode="json")
         refuse_unencodable_text("the record", record)
-        for element in record["elements"]:
-            if why := typed_in_element(element):
-                raise ValueError(f"{element['id']}: {why}")
         source = checked.page
         book = books.get(source.source_name)
         if book is None:
@@ -145,7 +150,7 @@ def _read_page(path: Path, pages: Path, books: dict[str, BookMeta]) -> _Page:
             raise ValueError("the printed page number is too long")
         image = read_png(pages / f"{book.id}-p{source.pdf_page_index:03d}.png")
     except (OSError, ValueError) as error:
-        raise LoadError(f"{path.name}: {error}") from error
+        raise LoadError(f"{path.name}: {_problem(error)}") from error
 
     return _Page(
         book_id=book.id,
@@ -170,14 +175,40 @@ def _read_solutions(path: Path) -> dict[str, Solution]:
     try:
         return TypeAdapter(dict[QuestionId, Solution]).validate_json(path.read_bytes())
     except (OSError, ValidationError) as error:
-        raise LoadError(f"{path.name}: {error}") from error
+        raise LoadError(f"{path.name}: {_problem(error)}") from error
 
 
 def _read_hints(path: Path) -> dict[str, PreparedHints]:
     try:
         return TypeAdapter(dict[QuestionId, PreparedHints]).validate_json(path.read_bytes())
     except (OSError, ValidationError) as error:
-        raise LoadError(f"{path.name}: {error}") from error
+        raise LoadError(f"{path.name}: {_problem(error)}") from error
+
+
+def _refuse_scripture(
+    subjects: set[str], records: list[Path], by_id: list[Path], digests: Path | None, check: Path | None
+) -> None:
+    """
+    Raises:
+        LoadError: Wording is typed somewhere, or nothing here could tell.
+    """
+    try:
+        if check is not None:
+            passed = json.loads(check.read_bytes())["files"]
+            other = [
+                file.name
+                for file in (*records, *by_id)
+                if passed.get(file.name) != hashlib.sha256(file.read_bytes()).hexdigest()
+            ]
+            if other:
+                raise LoadError(f"{check.name}: made for other files than these: {', '.join(other[:5])}")
+        elif digests is None and subjects & SCRIPTURE_SUBJECTS:
+            raise LoadError(f"{', '.join(sorted(subjects & SCRIPTURE_SUBJECTS))}: --scripture-digests is needed")
+        found = typed_in_files(records, by_id, ProtectedWording(digests=digests))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise LoadError(f"the check for verses and hadiths could not be made: {type(error).__name__}") from error
+    if found:
+        raise LoadError("; ".join(f"{name}: {why}" for name, why in sorted(found.items())))
 
 
 async def load(
@@ -189,6 +220,8 @@ async def load(
     storage: Path,
     solutions: Path | None = None,
     hints: Path | None = None,
+    scripture_digests: Path | None = None,
+    scripture_check: Path | None = None,
 ) -> LoadReport:
     """Validate the files, store the images and write the rows, then commit.
 
@@ -199,7 +232,8 @@ async def load(
         LoadError: A file is not valid, or does not agree with the others.
     """
     books = _read_books(book_meta)
-    read = [_read_page(path, pages, books) for path in sorted(records.glob("*.json"))]
+    files = sorted(records.glob("*.json"))
+    read = [_read_page(path, pages, books) for path in files]
     if not read:
         raise LoadError(f"no records in {records}")
     if len({(page.book_id, page.pdf_page) for page in read}) != len(read):
@@ -207,10 +241,9 @@ async def load(
 
     solved = _read_solutions(solutions) if solutions is not None else {}
     hinted = _read_hints(hints) if hints is not None else {}
-    for file in filter(None, (solutions, hints)):
-        for question_id, written in json.loads(file.read_bytes()).items():
-            if why := typed_in(written):
-                raise LoadError(f"{file.name}: {question_id}: {why}")
+    subjects = {books[page.book_id].title for page in read}
+    by_id = [file for file in (solutions, hints) if file is not None]
+    _refuse_scripture(subjects, files, by_id, scripture_digests, scripture_check)
 
     for page in read:
         store_image(storage, page.image)
@@ -384,6 +417,8 @@ async def _run(arguments: argparse.Namespace) -> LoadReport:
                 storage=settings.LIBRARY_STORAGE_DIR,
                 solutions=arguments.solutions,
                 hints=arguments.hints,
+                scripture_digests=arguments.scripture_digests,
+                scripture_check=arguments.scripture_check,
             )
     finally:
         await dispose_engine()
@@ -396,6 +431,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--book-meta", type=Path, required=True, help="JSON list describing the books")
     parser.add_argument("--solutions", type=Path, help="JSON object from question id to its solution")
     parser.add_argument("--hints", type=Path, help="JSON object from question id to its two hints")
+    compared = parser.add_mutually_exclusive_group()
+    compared.add_argument("--scripture-digests", type=Path, help="digests of the verses and hadiths the books quote")
+    compared.add_argument("--scripture-check", type=Path, help="the result of the check, made elsewhere on these files")
 
     try:
         report = asyncio.run(_run(parser.parse_args(argv)))

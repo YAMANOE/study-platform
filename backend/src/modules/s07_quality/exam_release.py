@@ -4,6 +4,7 @@ S07 has no tables yet, so a release comes from a JSON file. When it has, it buil
 in S09 changes. The answers and the solutions travel here and nowhere else before a student submits.
 """
 
+import html
 import re
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, ConfigDict, Field, ValidationError, model_validator
 
-from ..common.schemas import EncodableText
+from ..common.schemas import EncodableText, problem_in
 
 FIGURE_MAX_BYTES = 256 * 1024
 MAX_QUESTIONS = 100
@@ -69,6 +70,11 @@ class ReleasedFigure(_Part):
     description: ShortText | None = None
     """What a student who cannot see it is told. It must not give the answer away."""
 
+    @property
+    def words(self) -> str:
+        """All that is written in it, in a comment or an attribute too."""
+        return f"{html.unescape(self.svg)} {self.description or ''}"
+
 
 class ReleasedOption(_Part):
     id: Annotated[str, Field(pattern=r"^[a-z0-9]{1,8}$")]
@@ -109,6 +115,19 @@ class ReleasedQuestion(_Part):
             raise ValueError("the answer is said to be wrong")
 
         return self
+
+    def fields(self) -> dict[str, str]:
+        """Every text of it, by name."""
+        written = {
+            "text": self.text,
+            "figure": self.figure and self.figure.words,
+            "idea": self.idea,
+            **{f"solution {number}": step for number, step in enumerate(self.solution, 1)},
+            **{f"option {one.id}": one.text for one in self.options},
+            **{f"reason {one.id}": one.why_wrong for one in self.options},
+        }
+
+        return {name: text for name, text in written.items() if text}
 
 
 class ExamRelease(_Part):
@@ -163,5 +182,7 @@ def read_release(path: Path) -> ExamRelease:
     """
     try:
         return ExamRelease.model_validate_json(path.read_bytes())
-    except (OSError, ValidationError) as error:
+    except OSError as error:
         raise ReleaseError(f"{path.name}: {error}") from error
+    except ValidationError as error:
+        raise ReleaseError(f"{path.name}: {problem_in(error)}") from error

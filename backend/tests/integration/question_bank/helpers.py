@@ -1,6 +1,5 @@
 """Made-up questions on a made-up book, written as the generator and the checker write their files."""
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -8,6 +7,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.s07_quality.load_questions import load
+from src.modules.s07_quality.question_files import hashes_of, read_generated
 from src.modules.s07_quality.question_rules import Stock
 from src.modules.s07_quality.schemas import LoadReport
 from tests.integration.library.conftest import BOOK, Shelf, record
@@ -80,10 +80,6 @@ def verdict(question_id: str, said: str = CONFIRMED, **changes: Any) -> dict[str
     }
 
 
-def sha256(file: Path) -> str:
-    return hashlib.sha256(file.read_bytes()).hexdigest()
-
-
 class Sets:
     """The folders of the two agents."""
 
@@ -108,9 +104,7 @@ class Sets:
         line = {
             "generator_agent": "writer",
             "checker_agent": "checker",
-            "generated_sha256": sha256(generated / "generated.json"),
-            "compare_sha256": sha256(checked / "compare.json"),
-            "summary_sha256": sha256(checked / "summary.json"),
+            **hashes_of(checked, read_generated(generated)),
             "recorded_by": "orchestrator",
             "use": "full",
             **changes,
@@ -131,22 +125,27 @@ class Sets:
         scripture_digests: Path | None = None,
         page_records: Path | None = None,
         stock: Stock = Stock.PRACTICE,
+        said: dict[str, str | None] | None = None,
         **summary: Any,
     ) -> LoadReport:
-        """Every question confirmed, unless told otherwise."""
+        """Every question confirmed and given full use, unless told otherwise. ``said`` changes the line of the ledger."""
         if verdicts is None:
             verdicts = [verdict(one["id"]) for one in questions]
+        if summary == PASSED:
+            summary = {"options_only_gate": {"result": "passed", "guessed": 0, "tried": len(questions)}}
         generated, checked = self.generated(questions, name), self.checked(verdicts, name, **summary)
         return await load(
             db,
             generated=generated,
             checked=checked,
-            ledger=self.ledger(generated, checked),
+            ledger=self.ledger(generated, checked, **(said or {})),
+            full=(said or {}).get("use", "full") == "full",
             scripture_digests=scripture_digests,
             page_records=page_records,
             stock=stock,
         )
 
 
-PASSED = {"options_only_gate": {"result": "passed", "guessed": 25, "tried": 100}}
+PASSED = {"options_only_gate": {"result": "passed", "guessed": 0, "tried": 1}}
+"""Of a set of one. ``Sets.load`` counts its own."""
 FAILED = {"options_only_gate": {"result": "failed", "guessed": 51, "tried": 100}}
