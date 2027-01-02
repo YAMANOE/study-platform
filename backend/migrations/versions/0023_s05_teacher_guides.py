@@ -4,7 +4,7 @@ They ground the assistant beside the student's books. In tables of their own, so
 student's books can show one. Nothing is loaded into them yet.
 
 Revision ID: 0023
-Revises: 0019
+Revises: 0022
 Create Date: 2027-01-01
 
 """
@@ -17,7 +17,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "0023"
-down_revision: str | Sequence[str] | None = "0019"
+down_revision: str | Sequence[str] | None = "0022"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

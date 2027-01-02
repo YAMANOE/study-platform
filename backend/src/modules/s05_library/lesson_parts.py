@@ -13,12 +13,13 @@ from .schemas import LawExample, LessonCheck, LessonLaw, LessonParts, LessonPict
 from .service import list_activities, require_lesson
 
 VOWEL_SIGNS = re.compile("[\u064b-\u0652\u0670]")
-CHECK_LABELS = ("أتحقق من فهمي", "أتحقق من تعلمي")
-"""What the loaded books print over the box, without vowel signs: they do not all write them alike."""
+CHECK_LABELS = {"أتحقق", "أتحقق من فهمي", "أتحقق من تعلمي"}
+"""What the loaded books print over the box, without vowel signs: they do not all write them alike. The science books print the
+first. The whole label counts, so that a box which only begins so is no such box."""
 
 
 def is_check(label: str | None) -> bool:
-    return label is not None and VOWEL_SIGNS.sub("", label).strip().startswith(CHECK_LABELS)
+    return label is not None and VOWEL_SIGNS.sub("", label).strip(" :") in CHECK_LABELS
 
 
 async def read_lesson_parts(db: AsyncSession, book_id: str, first_page: int, image_url_of: Callable[[int], str]) -> LessonParts:

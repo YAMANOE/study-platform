@@ -80,8 +80,9 @@ async def save_position(
     asked: PositionWrite, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep
 ) -> Response:
     """The place to return to (D228). It says nothing about what was watched or mastered."""
-    await check_activities(db, caller.student.id, "video.board_sync", [asked.activity_id])
-    return (await service.save_position(db, caller.student.id, operation_id, asked)).as_response()
+    standing = await check_activities(db, caller.student.id, "video.board_sync", [asked.activity_id])
+    done = await service.save_position(db, caller.student.id, operation_id, asked, consented=standing.consented)
+    return done.as_response()
 
 
 @router.get(
@@ -115,8 +116,9 @@ async def save_sheet(
     When a plan ends, a sheet that was begun can still be saved, and so can the first save of one that was open.
     """
     after_end = ENDED_LONG_AGO if asked.base_revision else LAST_SAVE
-    await check_activities(db, caller.student.id, "mathlab.sheet", [asked.activity_id], after_end)
-    return (await service.save_sheet(db, caller.student.id, operation_id, asked)).as_response()
+    standing = await check_activities(db, caller.student.id, "mathlab.sheet", [asked.activity_id], after_end)
+    done = await service.save_sheet(db, caller.student.id, operation_id, asked, consented=standing.consented)
+    return done.as_response()
 
 
 @router.post(
@@ -277,8 +279,9 @@ async def save_place(
     asked: PlaceWrite, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep
 ) -> Response:
     """Each book keeps its own (D54)."""
-    await check_place(db, caller.student.id, asked)
-    return (await lessons.save_place(db, caller.student.id, operation_id, asked)).as_response()
+    standing = await check_place(db, caller.student.id, asked)
+    done = await lessons.save_place(db, caller.student.id, operation_id, asked, consented=standing.consented)
+    return done.as_response()
 
 
 @router.get(

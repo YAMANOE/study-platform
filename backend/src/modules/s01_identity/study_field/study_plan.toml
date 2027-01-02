@@ -1,0 +1,98 @@
+# The fields («الحقول») a grade 12 student chooses from, and the subjects of each (D248).
+#
+# This file is the only place that names them. `exam` says what the ministry's exam does with a subject:
+#   required   every student of the field sits it
+#   choice     studied at school; the student sits one of these
+#   none       studied at school, with no ministry exam
+# `name` is also how a subject finds its books: the library's `title` of a book has to be the same words.
+#
+# `confirmed` is true only where the words were read in an official source. While one subject of a field is not
+# confirmed, students are shown no subject list for that field and their shelf is not narrowed by it. To confirm one,
+# check it in the ministry's own document, then change `confirmed` and `source` here. The program reads the file at start.
+
+curriculum_version = "2026/2027"
+
+[sources.council]
+name = "وكالة الأنباء الأردنية (بترا): قرار مجلس التربية والتعليم"
+date = 2026-01-13
+url = "https://petra.gov.jo/ar/news/مجلس-التربية-والتعليم-يقر-تعديلات-على-الخطة-الدراسية-للثانوية-العامة"
+
+[sources.spokesman]
+name = "الناطق باسم الوزارة لوكالة بترا عن تعليمات الامتحان العام 2026، كما نقله موقع هلا أخبار"
+date = 2026-12-26
+url = "https://www.hala.jo/?p=850245"
+
+[sources.secondary]
+name = "موقع جو أكاديمي (غير رسمي)، ويطابقه موقع Tawjihi AI الذي ينسب القائمة إلى أسس النجاح للوزارة 2026/2027"
+date = 2026-04-25
+url = "https://www.joacademy.com/media-center/دليلك-الشامل-لاختيار-حقول-التوجيهي"
+
+# In every field.
+[[shared]]
+name = "اللغة الإنجليزية المتقدمة"
+exam = "required"
+source = "council"
+confirmed = true
+
+[[shared]]
+name = "المهارات الرقمية"
+exam = "none"
+source = "spokesman"
+confirmed = false
+
+[[fields]]
+key = "health"
+name = "الصحي"
+source = "council"
+confirmed = true
+subjects = [
+  { name = "الكيمياء", exam = "required", source = "spokesman", confirmed = false },
+  { name = "العلوم الحياتية", exam = "required", source = "spokesman", confirmed = false },
+  { name = "الرياضيات", exam = "choice", source = "secondary", confirmed = false },
+  { name = "الفيزياء", exam = "choice", source = "secondary", confirmed = false },
+  { name = "علوم الأرض والبيئة", exam = "choice", source = "secondary", confirmed = false },
+]
+
+[[fields]]
+key = "stem"
+name = "العلوم والتكنولوجيا والهندسة"
+source = "council"
+confirmed = true
+subjects = [
+  { name = "الرياضيات", exam = "required", source = "spokesman", confirmed = false },
+  { name = "الفيزياء", exam = "required", source = "spokesman", confirmed = false },
+  { name = "الكيمياء", exam = "choice", source = "secondary", confirmed = false },
+  { name = "العلوم الحياتية", exam = "choice", source = "secondary", confirmed = false },
+  { name = "علوم الأرض والبيئة", exam = "choice", source = "secondary", confirmed = false },
+]
+
+[[fields]]
+key = "human"
+name = "العلوم الإنسانية والاجتماعية"
+source = "council"
+confirmed = true
+subjects = [
+  { name = "اللغة العربية تخصص", exam = "required", source = "spokesman", confirmed = false },
+  { name = "التربية الإسلامية تخصص", exam = "required", source = "spokesman", confirmed = false },
+  { name = "التاريخ", exam = "choice", source = "secondary", confirmed = false },
+  { name = "الجغرافيا", exam = "choice", source = "secondary", confirmed = false },
+  { name = "الفلسفة", exam = "choice", source = "secondary", confirmed = false },
+  { name = "علم الاجتماع وعلم النفس", exam = "choice", source = "secondary", confirmed = false },
+  { name = "الثقافة المالية", exam = "choice", source = "secondary", confirmed = false },
+]
+
+[[fields]]
+key = "business"
+name = "الأعمال"
+source = "council"
+confirmed = true
+subjects = [
+  { name = "رياضيات الأعمال", exam = "required", source = "spokesman", confirmed = false },
+  { name = "الثقافة المالية", exam = "required", source = "spokesman", confirmed = false },
+  { name = "اللغة العربية تخصص", exam = "choice", source = "secondary", confirmed = false },
+  { name = "التربية الإسلامية تخصص", exam = "choice", source = "secondary", confirmed = false },
+  { name = "التاريخ", exam = "choice", source = "secondary", confirmed = false },
+  { name = "الجغرافيا", exam = "choice", source = "secondary", confirmed = false },
+  { name = "الفلسفة", exam = "choice", source = "secondary", confirmed = false },
+  { name = "علم الاجتماع وعلم النفس", exam = "choice", source = "secondary", confirmed = false },
+]

@@ -17,6 +17,7 @@ from src.modules.s07_quality.exceptions import QuestionLoadError
 from src.modules.s07_quality.ledger import LEDGER
 from src.modules.s07_quality.load_questions import load, main
 from src.modules.s07_quality.models import QuestionCheck, QuestionRelease
+from src.modules.s07_quality.protected_wording import PAGE_FILE, RUN_FILES, WINDOW_FILES, page_digests
 from src.modules.s07_quality.question_rules import OptionsOnly, Reason, State, Stock, Use
 from src.modules.s07_quality.schemas import LoadReport
 from tests.integration.entitlements.helpers import events
@@ -217,6 +218,42 @@ async def test_the_words_of_a_verse_are_not_stored(
     assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
 
 
+async def test_nothing_is_loaded_when_the_digests_are_missing(sets: Sets, db_session: AsyncSession, tmp_path: Path):
+    with pytest.raises(QuestionLoadError, match="protected wording"):
+        await sets.load(db_session, [question(1)], scripture_digests=tmp_path)
+
+
+def write_digests(directory: Path, on_page: str = "") -> Path:
+    for name in (*RUN_FILES, *WINDOW_FILES):
+        (directory / name).write_bytes(b"")
+    on_it = [one for count in (1, 2) for one in page_digests(f"{BOOK}/p010", on_page, count)]
+    (directory / PAGE_FILE).write_bytes(b"".join(on_it))
+    return directory
+
+
+CLEARED = {"text_contains_verse_or_hadith_wording": False}
+
+
+@pytest.mark.parametrize(
+    ("text", "hint", "said", "state"),
+    [
+        ("ما معنى كلمات مصنوعة هنا؟", "تلميح", {}, State.HELD),
+        ("ما معنى كلمات مصنوعة هنا؟", "تلميح", CLEARED, State.CONFIRMED),
+        # The same passage in a row, or cut between two fields: the checker's file does not release it.
+        ("ما معنى كلمات مصنوعة لا أصل هنا؟", "تلميح", CLEARED, State.HELD),
+        ("ما معنى كلمات مصنوعة هنا؟", "لا أصل", CLEARED, State.HELD),
+    ],
+)
+async def test_a_checker_clears_two_words_of_the_lesson_and_no_passage(
+    sets: Sets, db_session: AsyncSession, tmp_path: Path, text: str, hint: str, said: dict[str, Any], state: State
+):
+    digests = write_digests(tmp_path, "كلمات مصنوعة لا أصل لها")
+    quoting = question(1, text=text, hints=[hint, "تلميح ثانٍ"], book_page="9")
+    await sets.load(db_session, [quoting], [{**verdict("GM-001"), **said}], scripture_digests=digests)
+
+    assert (await reasons_of(db_session, "GM-001"))[0] == state
+
+
 async def test_words_the_checker_found_are_not_stored_either(sets: Sets, db_session: AsyncSession):
     said = verdict("GM-001", "محجوز: خياران فيهما كلمتان متتاليتان من السورة")
     await sets.load(db_session, [question(1)], [said])
@@ -235,6 +272,38 @@ async def test_words_found_after_the_question_was_stored_are_taken_out(sets: Set
     ]
 
 
+async def test_a_suspicion_takes_nothing_from_the_version_in_use(sets: Sets, db_session: AsyncSession, tmp_path: Path):
+    digests = write_digests(tmp_path, "كلمات مصنوعة لا أصل لها")
+    await sets.load(db_session, [question(1)], scripture_digests=digests)
+    suspected = question(1, text="ما معنى كلمات مصنوعة هنا؟", repair="نص جديد")
+    await sets.load(db_session, [suspected], [], scripture_digests=digests)
+
+    versions = (await question_gate.read_history(db_session, "GM-001")).versions
+    assert sorted(one.content is None for one in versions) == [False, True]
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001"]
+
+    # The checker looked and says it is no quotation: the words come with the same file, and the question can be used.
+    await sets.load(db_session, [suspected], [{**verdict("GM-001"), **CLEARED}], scripture_digests=digests)
+    versions = (await question_gate.read_history(db_session, "GM-001")).versions
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001"]
+    assert all(one.content is not None for one in versions if one.is_current)
+
+
+async def test_wording_found_later_takes_the_question_from_the_students(
+    sets: Sets, db_session: AsyncSession, page_records: Path
+):
+    """The checker's file is the same, and was read for the version in use before its words were known."""
+    quoting = [question(1, solution=["وكلمات مصنوعة للفحص وحده"]), question(2)]
+    await sets.load(db_session, quoting)
+    assert await usable(db_session, Use.PRACTICE) == ["GM-001", "GM-002"]
+    await sets.load(db_session, quoting, page_records=page_records)
+
+    assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
+    state, reasons = await reasons_of(db_session, "GM-001")
+    assert (state, Reason.WORDING_REMOVED in reasons) == (State.HELD, True)
+    assert all(one.content is None for one in (await question_gate.read_history(db_session, "GM-001")).versions)
+
+
 async def test_the_pointer_to_the_picture_is_kept(sets: Sets, db_session: AsyncSession):
     region = {"page": 11, "element": f"{BOOK}/p011/p1", "boxes": [[0.1, 0.2, 0.3, 0.4]], "box_source": "measured"}
     await sets.load(db_session, [question(1, contains_verse_or_hadith=True, protected_region=region)])
@@ -244,13 +313,27 @@ async def test_the_pointer_to_the_picture_is_kept(sets: Sets, db_session: AsyncS
     assert (place.page, place.element, place.boxes) == (11, f"{BOOK}/p011/p1", [(0.1, 0.2, 0.3, 0.4)])
 
 
-async def test_a_religious_subject_needs_the_checkers_word_on_a_specialist(sets: Sets, shelf: Shelf, db_session: AsyncSession):
+async def test_a_religious_subject_needs_the_checkers_word_on_a_specialist(
+    sets: Sets, shelf: Shelf, db_session: AsyncSession, tmp_path: Path
+):
     await fill_library(shelf, db_session, title="التربية الإسلامية")
     cleared = verdict("GM-002", student_without_specialist="الآن")
-    await sets.load(db_session, [question(1), question(2)], [verdict("GM-001"), cleared])
+    await sets.load(
+        db_session, [question(1), question(2)], [verdict("GM-001"), cleared], scripture_digests=write_digests(tmp_path)
+    )
 
     assert await reasons_of(db_session, "GM-001") == (State.HELD, {Reason.SPECIALIST})
     assert await usable(db_session, Use.PRACTICE) == ["GM-002"]
+
+
+@pytest.mark.parametrize("title", ["التربية الإسلامية", "اللغة العربية"])
+async def test_a_subject_whose_books_quote_scripture_needs_the_digests(
+    sets: Sets, shelf: Shelf, db_session: AsyncSession, title: str
+):
+    await fill_library(shelf, db_session, title=title)
+
+    with pytest.raises(QuestionLoadError, match="--scripture-digests is needed"):
+        await sets.load(db_session, [question(1)])
 
 
 # --- what is refused ----------------------------------------------------------------------------------------------

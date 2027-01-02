@@ -32,7 +32,13 @@ export async function makeAccount(
     email: `${username}@example.com`,
   })
   await ask("signups/confirm", { signup_token, code: "123456" })
-  await ask("signups/finish", { signup_token, name, grade, adult: false })
+  await ask("signups/finish", {
+    signup_token,
+    name,
+    grade,
+    adult: false,
+    ...(grade === 12 && { track: "stem" }),
+  })
   const entered = await page.request.post("/api/v1/auth/login", {
     form: { username, password },
   })

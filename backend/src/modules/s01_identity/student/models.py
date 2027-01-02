@@ -8,7 +8,13 @@ from ....infrastructure.database.models import TimestampMixin
 from ....infrastructure.database.session import Base
 from .. import SCHEMA
 from ..user.constants import EMAIL_MAX_LENGTH
-from .constants import DEVICE_NAME_MAX_LENGTH, FAMILY_PHONE_MAX_LENGTH, TRACK_MAX_LENGTH, WATERMARK_CODE_LENGTH
+from .constants import (
+    DEVICE_NAME_MAX_LENGTH,
+    FAMILY_PHONE_MAX_LENGTH,
+    TRACK_MAX_LENGTH,
+    WATERMARK_CODE_LENGTH,
+    AccountKind,
+)
 
 
 class Student(Base, TimestampMixin):
@@ -23,14 +29,19 @@ class Student(Base, TimestampMixin):
     """
 
     __tablename__ = "student"
-    __table_args__ = (CheckConstraint("grade IN (11, 12)", name="grade"), {"schema": SCHEMA})
+    __table_args__ = (
+        CheckConstraint("grade IN (11, 12)", name="grade"),
+        CheckConstraint("track IS NULL OR grade = 12", name="track"),
+        CheckConstraint("account_kind IN ('real', 'demo', 'test')", name="account_kind"),
+        {"schema": SCHEMA},
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default_factory=uuid.uuid4, init=False)
     account_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user.id"), unique=True)
     grade: Mapped[int] = mapped_column(SmallInteger)
     # Drawn over the pages the student reads (D123). Random, so it leads back to the account only through this row.
     watermark_code: Mapped[str] = mapped_column(String(WATERMARK_CODE_LENGTH), unique=True)
-    # Free text: the plan documents count the tracks of each study plan (D248) and do not name them.
+    # A field of ``study_field/study_plan.toml``. Null in grade 11, and in grade 12 on an account from before it was asked.
     track: Mapped[str | None] = mapped_column(String(TRACK_MAX_LENGTH), default=None)
     family_phone: Mapped[str | None] = mapped_column(String(FAMILY_PHONE_MAX_LENGTH), index=True, default=None)
     family_phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
@@ -38,6 +49,8 @@ class Student(Base, TimestampMixin):
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # What the student said at sign-up. It opens nothing: consent asks for a birth date (D246).
     says_adult: Mapped[bool | None] = mapped_column(default=None)
+    # Set by ``service.mark_account`` alone. No request names it, and no answer to a student shows it.
+    account_kind: Mapped[str] = mapped_column(String(10), default=AccountKind.REAL, server_default=AccountKind.REAL)
     version: Mapped[int] = mapped_column(default=1)
 
 

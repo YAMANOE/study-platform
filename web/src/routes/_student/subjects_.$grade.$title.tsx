@@ -90,7 +90,7 @@ function SubjectPage() {
         {back}
         <div>
           <h1 tabIndex={-1}>{title}</h1>
-          <p>{classLine(grade, null)}</p>
+          <p>{classLine(grade)}</p>
         </div>
       </header>
       <main

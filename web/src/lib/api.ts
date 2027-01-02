@@ -21,6 +21,12 @@ export type Student = {
   watermark_code?: string | null
 }
 
+/** «الحقل» of grade 12 (D248). */
+export type StudyField = {
+  key: string
+  name: string
+}
+
 export type Credentials = { username: string; password: string }
 /** Step 1 of a new account. The phone and the email are both required. */
 export type SignupStart = Credentials & { family_phone: string; email: string }
@@ -44,7 +50,7 @@ export type SignupProfile = {
   grade: number
   /** What the student said, and no consent (D246). */
   adult: boolean
-  /** Of grade 12 only: a `FieldKey` of `lib/signup.ts`. */
+  /** Of grade 12 only: the `key` of a `StudyField`. */
   track?: string
 }
 
@@ -113,6 +119,17 @@ export type Book = {
   /** Open without a plan or consent, when the subject's is in this book. */
   trial_lesson: { first_page: number; last_page: number } | null
   cover_url?: string | null
+}
+
+/** «موادي»: a subject of the student, with the books that are ready. */
+export type SubjectRead = {
+  title: string
+  books: Book[]
+}
+export type SubjectList = {
+  /** These are all the subjects of the field, and not only those with a book. */
+  complete: boolean
+  subjects: SubjectRead[]
 }
 
 export type PreparedPage = {
@@ -823,12 +840,30 @@ export async function getMe(): Promise<Student | null> {
   }
 }
 
+export async function getStudyFields() {
+  return (await request<{ fields: StudyField[] }>("/study-fields")).fields
+}
+
+export function chooseField(track: string, operationId: string) {
+  const body = JSON.stringify({ track })
+  return write<{ track: string }>(
+    "POST",
+    "/students/me/field",
+    body,
+    operationId,
+  )
+}
+
 export function getDevices() {
   return request<DeviceList>("/students/me/devices")
 }
 
 export async function getBooks() {
   return (await request<{ books: Book[] }>("/library/books")).books
+}
+
+export function getSubjects() {
+  return request<SubjectList>("/library/subjects")
 }
 
 export function getBookIndex(bookId: string) {

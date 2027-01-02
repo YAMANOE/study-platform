@@ -29,6 +29,15 @@ const catalogue = JSON.parse(
   readFileSync(new URL("./plans.json", import.meta.url), "utf8"),
 )
 
+/** The answer of the real `GET /study-fields`: no list of subjects is confirmed. */
+const FIELDS = [
+  { key: "health", name: "الصحي", subjects: null },
+  { key: "stem", name: "العلوم والتكنولوجيا والهندسة", subjects: null },
+  { key: "human", name: "العلوم الإنسانية والاجتماعية", subjects: null },
+  { key: "business", name: "الأعمال", subjects: null },
+]
+const isField = (track) => FIELDS.some(({ key }) => key === track)
+
 const students = new Map() // username -> { password, profile, devices }
 const sessions = new Map() // session id -> { username, csrf, browser }
 const operations = new Map() // operation id -> { body, response }
@@ -75,6 +84,8 @@ async function handle(request) {
     ]
   }
 
+  if (route === "GET /api/v1/study-fields")
+    return [200, { curriculum_version: "2026/2027", grade: 12, fields: FIELDS }]
   if (route === "GET /api/v1/entitlements/plans") return [200, catalogue]
   if (request.url.startsWith("/api/v1/entitlements/grants"))
     return staffGrant(route, JSON.parse(raw))
@@ -114,6 +125,23 @@ async function handle(request) {
     return lessons[contents[1]]
       ? [200, { pages: bookContents(contents[1]) }]
       : [404, { code: "book_not_found" }]
+
+  // No field's list is confirmed yet, so these are the subjects with a book.
+  if (route === "GET /api/v1/library/subjects") {
+    const ready = books.filter(({ grade }) => grade === own.profile.grade)
+    const subjects = Map.groupBy(ready, ({ title }) => title)
+    return [
+      200,
+      {
+        complete: false,
+        subjects: [...subjects].map(([title, its]) => ({
+          title,
+          exam: null,
+          books: its,
+        })),
+      },
+    ]
+  }
 
   const ending = route.match(
     /^GET \/api\/v1\/library\/books\/(\w+)\/lessons\/(\d+)$/,
@@ -402,7 +430,8 @@ function signUpStep(step, asked, taken) {
       Object.keys(rest).length > 0 ||
       !/^.{2,30}$/su.test(name?.trim() ?? "") ||
       ![11, 12].includes(grade) ||
-      typeof adult !== "boolean"
+      typeof adult !== "boolean" ||
+      (grade === 12 ? !isField(track) : track !== null)
     )
       return [422, { detail: "Invalid input" }]
     if (!signup.verified) return [409, { code: "contact_not_confirmed" }]
@@ -445,12 +474,21 @@ const plain = (code) => code.replace(/[\s-]/g, "").toUpperCase()
 function account(student, session, request, raw, csrfOk) {
   const what = request.url.replace("/api/v1/students/me/", "")
   const sent = request.method === "POST" && raw ? JSON.parse(raw) : {}
-  if (!/^(study-device|sessions|recovery-code)/.test(what)) return undefined
+  if (!/^(field$|study-device|sessions|recovery-code)/.test(what))
+    return undefined
   if (request.method === "POST" && !csrfOk)
     return [403, { detail: "CSRF token validation failed" }]
   if (request.method === "POST" && !request.headers["idempotency-key"])
     return [400, { code: "operation_id_required" }]
   const wrong = sent.password !== student.password
+
+  if (what === "field") {
+    if (!isField(sent.track)) return [422, { detail: "Invalid input" }]
+    if (student.profile.grade !== 12)
+      return [409, { code: "no_field_in_grade" }]
+    student.profile.track = sent.track
+    return [200, { track: sent.track }]
+  }
 
   if (what === "study-device") {
     if (request.method === "GET") return [200, studyState(student, session)]

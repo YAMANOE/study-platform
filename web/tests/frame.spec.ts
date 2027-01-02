@@ -314,7 +314,11 @@ test("the settings: what they hold, by keyboard, and out again", async ({
       settings.getByRole("radiogroup", { name }).getByRole("radio"),
     ).toHaveCount(choices)
   await expect(settings).toContainText("الثاني عشر")
-  await expect(settings.getByRole("link")).toHaveText(["أجهزتي", "اشتراكي"])
+  await expect(settings.getByRole("link")).toHaveText([
+    /^الحقل/,
+    "أجهزتي",
+    "اشتراكي",
+  ])
   // The focus goes round inside it.
   for (let i = 0; i < 9; i++) {
     await page.keyboard.press("Tab")

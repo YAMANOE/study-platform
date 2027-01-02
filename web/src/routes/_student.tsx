@@ -11,8 +11,10 @@ import { lazy, Suspense, useEffect } from "react"
 import { AppFrame, type Place } from "@/components/app/frame"
 import { AuthScreen } from "@/components/auth-screen"
 import { useExamPlace } from "@/components/exam/place"
+import { FieldFirst } from "@/components/field-form"
 import { Sky } from "@/components/screen"
 import { Button } from "@/components/ui/button"
+import { needsField, studyFieldsQuery } from "@/lib/fields"
 import { useInside } from "@/lib/look"
 import { displaced } from "@/lib/notices"
 import { hasUnsavedWork } from "@/lib/practice"
@@ -78,6 +80,8 @@ function StudentShell() {
   const last = useMatches().at(-1)
   const route = last?.routeId
   const exam = useExamPlace()
+  const fieldless = !!me && needsField(me)
+  const fields = useQuery({ ...studyFieldsQuery, enabled: fieldless })
   useInside()
 
   // Also covers a session that ended elsewhere: the query refetches on focus.
@@ -92,6 +96,14 @@ function StudentShell() {
         name={me.name}
         onSwitch={() => leaveForAnother(queryClient)}
       />
+    )
+  if (fieldless && fields.isPending) return <Sky />
+  // A list that does not come keeps nobody out: they are asked another time.
+  if (fieldless && fields.data)
+    return (
+      <AppFrame me={me} assistant={false}>
+        <FieldFirst fields={fields.data} />
+      </AppFrame>
     )
   return (
     <AppFrame

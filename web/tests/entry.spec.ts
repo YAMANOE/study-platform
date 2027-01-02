@@ -385,6 +385,36 @@ test("step 3 says what is missing", async ({ page }) => {
   await expect(page.getByRole("radiogroup", { name: "الحقل" })).toHaveCount(0)
 })
 
+test("the fields are the server's: its names, its order, and its refusal", async ({
+  page,
+}) => {
+  const fields = [
+    { key: "arts", name: "حقل جديد", subjects: null },
+    { key: "health", name: "الصحي", subjects: null },
+  ]
+  let fails = true
+  await page.route("**/api/v1/study-fields", (route) =>
+    fails
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: { grade: 12, fields } }),
+  )
+  await toClass(page)
+  await page.getByLabel("اسمك").fill("يزن")
+  await page.getByRole("radio", { name: "الثاني عشر" }).check({ force: true })
+  const group = page.getByRole("radiogroup", { name: "الحقل" })
+  await expect(group).toHaveAccessibleDescription(/^لم تصل قائمة الحقول/)
+  fails = false
+  await go(page, "أنشئ الحساب").click()
+  await expect(group.locator("label")).toHaveText(["حقل جديد", "الصحي"])
+  await group.getByRole("radio", { name: "حقل جديد" }).check({ force: true })
+  // The stub knows no such field: the list is asked for again, and has it no more.
+  fields.shift()
+  await go(page, "أنشئ الحساب").click()
+  await expect(page.getByText(/^لم تُقبل هذه البيانات/)).toBeVisible()
+  await expect(group.locator("label")).toHaveText(["الصحي"])
+  await expect(group.getByRole("radio", { checked: true })).toHaveCount(0)
+})
+
 test("Back and Forward keep every step as it was", async ({ page }) => {
   const name = await toClass(page)
   await page.getByLabel("اسمك").fill("يزن")

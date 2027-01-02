@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..common.events import record_event
 from ..common.operations import OperationResult, run_once
 from ..s05_library.explanation import start_of_activity
+from .activity import Act, record_on
 from .constants import (
     SHEET_CLEARED,
     SHEET_CREATED,
@@ -100,7 +101,7 @@ async def _position(
 
 
 async def save_position(
-    db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: PositionWrite
+    db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: PositionWrite, *, consented: bool
 ) -> OperationResult:
     """Store the position unless a later one is stored already.
 
@@ -111,12 +112,13 @@ async def save_position(
 
     async def work() -> PositionRead:
         activity_id = await _where_kept(db, student_id, asked.activity_id)
+        now = datetime.now(UTC)
         written = insert(ExplanationPosition).values(
             **asked.model_dump(exclude={"activity_id"}),
             furthest_ms=asked.position_ms,
             student_id=student_id,
             activity_id=activity_id,
-            saved_at=datetime.now(UTC),
+            saved_at=now,
         )
         # One statement, so of two writes at once the later sequence stays, whichever arrives first.
         done = await db.execute(
@@ -134,6 +136,7 @@ async def save_position(
         assert stored is not None
         if not accepted:
             raise StalePositionError(stored)
+        await record_on(db, student_id, Act.EXPLANATION_WATCHED, activity_id, now, consented=consented)
 
         return stored
 
@@ -198,7 +201,9 @@ class _OldRevisionError(Exception):
         self.activity_id = activity_id
 
 
-async def save_sheet(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: SheetWrite) -> OperationResult:
+async def save_sheet(
+    db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: SheetWrite, *, consented: bool
+) -> OperationResult:
     """Replace the sheet with this work, if it was built on the stored revision.
 
     Raises:
@@ -213,6 +218,8 @@ async def save_sheet(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid
     async def work() -> SheetSaved:
         activity_id = await _where_kept(db, student_id, asked.activity_id)
         sheet = await _sheet(db, student_id, activity_id, lock=True)
+        if asked.strokes or asked.typed:
+            await record_on(db, student_id, Act.SHEET_SAVED, activity_id, datetime.now(UTC), consented=consented)
         if sheet is None:
             return await _create_sheet(db, student_id, activity_id, asked.base_revision, content)
         if sheet.revision != asked.base_revision:

@@ -6,11 +6,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from anyio import to_thread
-from sqlalchemy import ColumnElement, cast, func, literal_column, select, tuple_
+from sqlalchemy import ColumnElement, cast, func, literal_column, select, true, tuple_
 from sqlalchemy.dialects.postgresql import JSONPATH, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infrastructure.config.settings import settings
+from ..s01_identity.study_field.plan import STUDY_PLAN
 from ..s06_content_prep.page_record import is_derivation
 from . import layouts, versions
 from .constants import REVIEWED, UNREVIEWED, UNSETTLED
@@ -34,6 +35,8 @@ from .schemas import (
     PreparedPage,
     PreparedPageList,
     RelationRead,
+    SubjectList,
+    SubjectRead,
     TrialLesson,
 )
 
@@ -59,8 +62,8 @@ class StoredImage:
     width: int
 
 
-async def list_books(db: AsyncSession) -> BookList:
-    """The books with at least one prepared page."""
+async def list_books(db: AsyncSession, grade: int | None = None) -> BookList:
+    """The books with at least one prepared page, of one grade or of both."""
     found = await db.execute(
         select(
             BookEdition,
@@ -70,6 +73,7 @@ async def list_books(db: AsyncSession) -> BookList:
             func.bool_and(BookPage.review_status == REVIEWED).label("reviewed"),
         )
         .join(BookPage, BookPage.book_id == BookEdition.id)
+        .where(true() if grade is None else BookEdition.grade == grade)
         .group_by(BookEdition.id)
         .order_by(BookEdition.grade, BookEdition.title, BookEdition.semester, BookEdition.kind, BookEdition.id)
     )
@@ -91,6 +95,30 @@ async def list_books(db: AsyncSession) -> BookList:
             for row in found
         ]
     )
+
+
+async def list_subjects(db: AsyncSession, grade: int, field_key: str | None) -> SubjectList:
+    """The subjects of a student's field, with their books.
+
+    Without a field, or while its list is not confirmed, they are the grade's subjects that have a book. A book whose
+    title no field names is listed too, so that a title spelled another way never hides a book from everyone.
+    """
+    books: dict[str, list[BookRead]] = {}
+    for book in (await list_books(db, grade)).books:
+        books.setdefault(book.title, []).append(book)
+
+    field = STUDY_PLAN.field(field_key)
+    if field is None or not field.settled:
+        return SubjectList(
+            complete=False, subjects=[SubjectRead(title=title, exam=None, books=own) for title, own in books.items()]
+        )
+
+    named = [SubjectRead(title=one.name, exam=one.exam, books=books.get(one.name, [])) for one in field.subjects]
+    unnamed = [
+        SubjectRead(title=title, exam=None, books=own) for title, own in books.items() if title not in STUDY_PLAN.subject_names
+    ]
+
+    return SubjectList(complete=True, subjects=[*named, *unnamed])
 
 
 def _trial_of(book: BookEdition) -> TrialLesson | None:
@@ -227,6 +255,9 @@ async def read_contents(db: AsyncSession, book_id: str, image_url_of: Callable[[
     known = {lesson.first_page for lesson in (await list_lessons(db, book_id)).lessons}
     prepared = (await list_pages(db, book_id)).pages
     sheet_of = {one.printed_page_number: one.page for one in reversed(prepared) if one.printed_page_number is not None}
+    if all(number == str(sheet) for number, sheet in sheet_of.items()):
+        # The book counts its sheets, so one that prints no number, such as the preface, is found too.
+        sheet_of = {str(one.page): one.page for one in prepared}
     first = await db.scalar(
         select(func.min(BookPage.pdf_page)).where(
             BookPage.book_id == book_id, func.jsonb_path_exists(BookPage.record, cast(CONTENTS, JSONPATH))

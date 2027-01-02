@@ -22,7 +22,7 @@ from ..s06_content_prep.question_content import Placed, Stored
 from .exceptions import NotConfirmedError, QuestionNotFoundError
 from .ledger import LEDGER
 from .models import QuestionCheck, QuestionLoad, QuestionRelease, QuestionReveal
-from .question_rules import Decision, OptionsOnly, State, Stock, Use, uses_of
+from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, uses_of
 from .schemas import (
     BankCounts,
     CheckEvidence,
@@ -183,6 +183,38 @@ async def record_decision(
         await record_event(db, LEDGER, RELEASE_WITHDRAWN, record_id=question_id, record_version=version)
 
     return True
+
+
+async def hold_without_words(db: AsyncSession, load: QuestionLoad, question_id: str) -> None:
+    """Words of a verse or a hadith were found, and every version lost its text (D258): the one in use is held."""
+    row = await db.scalar(
+        select(QuestionRelease)
+        .where(QuestionRelease.question_id == question_id, QuestionRelease.is_current, QuestionRelease.state == State.CONFIRMED)
+        .with_for_update()
+    )
+    if row is None:
+        return
+    was_usable = row.allow_practice | row.allow_exam
+    row.state = State.HELD.value
+    row.reasons = [{"reason": Reason.WORDING_REMOVED.value, "detail": None}]
+    for use in Use:
+        setattr(row, f"allow_{use.value}", False)
+    row.decided_at = datetime.now(UTC)
+    row.revision += 1
+    db.add(
+        QuestionCheck(
+            question_id=question_id,
+            version=row.version,
+            load_id=load.id,
+            from_checker=False,
+            state=row.state,
+            reasons=row.reasons,
+            evidence=CheckEvidence().model_dump(mode="json"),
+        )
+    )
+    await db.flush()
+    if was_usable:
+        await record_event(db, LEDGER, RELEASE_WITHDRAWN, record_id=question_id, record_version=row.version)
 
 
 async def replace_reveals(

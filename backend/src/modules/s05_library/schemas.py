@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..common.schemas import EncodableText
+from ..s01_identity.study_field.plan import Exam
 from ..s09_exams.schemas import RunningExam
 
 ReviewStatus = Literal["unreviewed", "reviewed"]
@@ -37,6 +38,20 @@ class BookRead(BaseModel):
 
 class BookList(BaseModel):
     books: list[BookRead]
+
+
+class SubjectRead(BaseModel):
+    title: str
+    exam: Exam | None
+    """What the ministry's exam does with it in the student's field. Null where that is not known."""
+    books: list[BookRead]
+    """Empty while none of its books is prepared."""
+
+
+class SubjectList(BaseModel):
+    complete: bool
+    """Whether these are all the subjects of the student's field. False: only the grade's subjects that have a book."""
+    subjects: list[SubjectRead]
 
 
 class CoverRead(BaseModel):

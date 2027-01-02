@@ -184,6 +184,18 @@ def test_the_lines_of_a_contents_page():
     assert lesson["number"] == pytest.approx([0.1, 0.13], abs=0.002)
 
 
+def test_a_printed_head_over_the_lines_is_none_of_them():
+    sheet = contents_sheet(["الموضوعُ", "الصفحةُ"], ["الوَحدةُ الأولى: الطاقة", "7"], ["الدرسُ الأول: الشغل", "10"])
+
+    lines = sheet.lay_out()["contents"]
+
+    assert [(one["kind"], one["title"], one["printed_page_number"]) for one in lines] == [
+        ("unit", "الطاقة", "7"),
+        ("lesson", "الشغل", "10"),
+    ]
+    assert lines[0]["words"] == pytest.approx([0.6, 0.25, 0.9, 0.27], abs=0.002)
+
+
 def test_a_table_of_anything_else_is_no_contents_page():
     assert contents_sheet(["السرعة", "8"], ["الزمن", "ثانيتان"]).lay_out()["contents"] == []
 

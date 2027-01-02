@@ -47,8 +47,10 @@ CROSSED = 4
 """Changes down the space between two columns: the top and the bottom line of a frame."""
 
 ARABIC = re.compile("[\u0621-\u064a]")
-CONTENTS_UNIT = re.compile(r"^الوحدة\s")
-CONTENTS_LESSON = re.compile(r"^الدرس\s")
+CONTENTS_HEAD = re.compile("^الصفحة[\u064b-\u0652]?$")
+"""Over the page numbers in some books, with «الموضوع» over the titles: a line to read, and none to press."""
+CONTENTS_UNIT = re.compile("^الو\u064e?حدة[\u064b-\u0652]?\\s")
+CONTENTS_LESSON = re.compile("^الدرس[\u064b-\u0652]?\\s")
 
 
 class Run(NamedTuple):
@@ -629,9 +631,10 @@ def _contents(page: Page) -> list[dict[str, Any]]:
         for cell in table["cells"]:
             rows[cell["row"]].append(cell)
         texts = [[cell["text"].strip() for cell in sorted(rows[at], key=lambda cell: cell["column"])] for at in sorted(rows)]
-        if not all(len(words) > 1 and words[-1].isdecimal() for words in texts):
+        headed = 1 if texts and CONTENTS_HEAD.match(texts[0][-1]) else 0
+        if not all(len(words) > 1 and words[-1].isdecimal() for words in texts[headed:]):
             return []
-        for box, words in zip(_lines_of(page, page.box(table), len(texts)), texts, strict=True):
+        for box, words in list(zip(_lines_of(page, page.box(table), len(texts)), texts, strict=True))[headed:]:
             lines.append(_contents_line(page, box, words[:-1], words[-1]))
     if not lines:
         return []
