@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, SmallInteger, String, UniqueConstraint, Uuid
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, SmallInteger, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ....infrastructure.database.models import TimestampMixin
@@ -31,6 +31,7 @@ class Student(Base, TimestampMixin):
     __tablename__ = "student"
     __table_args__ = (
         CheckConstraint("grade IN (11, 12)", name="grade"),
+        Index("ix_student_created_at_id", "created_at", "id"),
         CheckConstraint("track IS NULL OR grade = 12", name="track"),
         CheckConstraint("account_kind IN ('real', 'demo', 'test')", name="account_kind"),
         {"schema": SCHEMA},

@@ -77,18 +77,22 @@ class DecisionRead(BaseModel):
     decision: Decision
     basis: Basis | None
     evidence: list[Evidence]
-    reason: str
+    reason: str | None
     decided_by: int
     decided_at: datetime
 
 
 class RequestRead(BaseModel):
-    """What the person who checks sees. It says nothing of the family's other accounts (D165)."""
+    """What the person who checks sees. It says nothing of the family's other accounts (D165).
+
+    ``username``, ``statement`` and each decision's ``reason`` are null for all but the owners: people type names and
+    phones there (D277).
+    """
 
     id: uuid.UUID
     reference: str
     username: str | None
-    statement: str
+    statement: str | None
     state: RequestState
     asked_at: datetime
     student_id: uuid.UUID | None

@@ -26,7 +26,12 @@ class User(Base, TimestampMixin, SoftDeleteMixin, UserModelExtensions):
     """
 
     __tablename__ = "user"
-    __table_args__ = (Index("ix_user_email_lower", text("lower(email)"), unique=True), {"schema": SCHEMA})
+    __table_args__ = (
+        Index("ix_user_email_lower", text("lower(email)"), unique=True),
+        # How a username starts: the ordinary index cannot answer that outside the C collation.
+        Index("ix_user_username_start", "username", postgresql_ops={"username": "text_pattern_ops"}),
+        {"schema": SCHEMA},
+    )
 
     id: Mapped[int] = mapped_column(
         "id",

@@ -20,6 +20,7 @@ from ....infrastructure.auth.browser import end_sessions, open_sessions
 from ....infrastructure.auth.password_policy import validate_first_password
 from ...common.events import record_event
 from ...common.operations import ANONYMOUS, OperationResult, run_once
+from ...s16_admin.audit import TargetKind, record_action, staff
 from ..consent.tokens import id_from, link_for
 from ..ledger import LEDGER
 from ..student.models import Student
@@ -32,7 +33,9 @@ from .constants import (
     CODE_ISSUED,
     RECOVERY_ASKED,
     RECOVERY_DECIDED,
+    Basis,
     Decision,
+    Evidence,
     RequestState,
     missing_evidence,
 )
@@ -314,7 +317,7 @@ async def complete(db: AsyncSession, operation_id: uuid.UUID, asked: RequestComp
     return _with_the_new_code(done, operation_id)
 
 
-async def _read(db: AsyncSession, requests: Sequence[RecoveryRequest]) -> list[RequestRead]:
+async def _read(db: AsyncSession, requests: Sequence[RecoveryRequest], *, named: bool) -> list[RequestRead]:
     taken = await db.scalars(
         select(RecoveryDecision)
         .where(RecoveryDecision.request_id.in_([request.id for request in requests]))
@@ -326,22 +329,31 @@ async def _read(db: AsyncSession, requests: Sequence[RecoveryRequest]) -> list[R
         RequestRead(
             id=request.id,
             reference=_reference(request.id),
-            username=request.username,
-            statement=request.statement,
+            username=request.username if named else None,
+            statement=request.statement if named else None,
             state=RequestState(request.state),
             asked_at=request.asked_at,
             student_id=request.student_id,
             approved_until=request.approved_until,
             completed_at=request.completed_at,
             decisions=[
-                DecisionRead.model_validate(one, from_attributes=True) for one in decisions if one.request_id == request.id
+                DecisionRead(
+                    decision=Decision(one.decision),
+                    basis=Basis(one.basis) if one.basis else None,
+                    evidence=[Evidence(seen) for seen in one.evidence],
+                    reason=one.reason if named else None,
+                    decided_by=one.decided_by,
+                    decided_at=one.decided_at,
+                )
+                for one in decisions
+                if one.request_id == request.id
             ],
         )
         for request in requests
     ]
 
 
-async def list_requests(db: AsyncSession, state: RequestState, limit: int, offset: int) -> RequestList:
+async def list_requests(db: AsyncSession, state: RequestState, limit: int, offset: int, *, named: bool) -> RequestList:
     """The one that has waited longest comes first."""
     found = await db.scalars(
         select(RecoveryRequest)
@@ -352,7 +364,7 @@ async def list_requests(db: AsyncSession, state: RequestState, limit: int, offse
         .execution_options(populate_existing=True)
     )
 
-    return RequestList(requests=await _read(db, found.all()))
+    return RequestList(requests=await _read(db, found.all(), named=named))
 
 
 async def decide(
@@ -368,7 +380,7 @@ async def decide(
     Raises:
         RequestNotFoundError: No such request, or to approve, no such student account.
         RequestDecidedError: It was approved, refused or completed before.
-        OwnerOnlyError: It was referred, and the caller is no owner.
+        OwnerOnlyError: The caller is no owner, and approves (D282) or decides a request that was referred (D165).
         EvidenceMissingError: What was seen is not enough for this kind of account.
         AnotherRequestApprovedError: Another request holds an approval for the account.
     """
@@ -380,6 +392,8 @@ async def decide(
             raise OwnerOnlyError(f"request {request_id} waits for an owner")
         if not (referred or request.state == RequestState.OPEN) or (referred and asked.decision is Decision.REFER):
             raise RequestDecidedError(f"request {request_id} is {request.state}")
+        if asked.decision is Decision.APPROVE and not is_owner:
+            raise OwnerOnlyError(f"request {request_id} is approved by an owner alone")
 
         if asked.decision is Decision.APPROVE:
             request.student_id = await _approved_account(db, asked)
@@ -402,8 +416,16 @@ async def decide(
         )
         await db.flush()
         await record_event(db, LEDGER, RECOVERY_DECIDED, record_id=request_id, record_version=request.version)
+        await record_action(
+            db,
+            staff(staff_id),
+            "recovery.decide",
+            on=(TargetKind.RECOVERY_REQUEST, request_id),
+            detail=asked.decision.value,
+            reason=asked.reason,
+        )
 
-        return (await _read(db, [request]))[0]
+        return (await _read(db, [request], named=is_owner))[0]
 
     return await run_once(
         db,

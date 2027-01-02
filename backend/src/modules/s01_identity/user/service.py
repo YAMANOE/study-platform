@@ -5,6 +5,7 @@ from typing import Any, NoReturn
 from crudauth import get_password_hash_async
 from crudauth.utils import canonical_email
 from fastcrud.types import GetMultiResponseDict
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError, MultipleResultsFound, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,12 +17,14 @@ from ...common.exceptions import (
     PersistenceError,
     ValidationError,
 )
+from ..student.models import Student
 from .crud import crud_users
 from .exceptions import (
     EmailAlreadyRegisteredError,
     UserExistsError,
     UserNotFoundError,
 )
+from .models import User
 from .permissions import UserPermission
 from .schemas import (
     User as UserSchema,
@@ -177,6 +180,16 @@ class UserService:
             is_deleted=False,
             sort_columns="id",
         )
+
+    async def get_staff_paginated(self, db: AsyncSession, skip: int = 0, limit: int = 100) -> dict[str, Any]:
+        """The same page without students: a role may see its colleagues, and who a student is only the owners (D277)."""
+        staff = (User.is_deleted.is_(False), ~exists().where(Student.account_id == User.id))
+        page = await db.scalars(select(User).where(*staff).order_by(User.id).offset(skip).limit(limit))
+
+        return {
+            "data": [UserRead.model_validate(user, from_attributes=True).model_dump() for user in page],
+            "total_count": await db.scalar(select(func.count()).select_from(User).where(*staff)),
+        }
 
     async def get_by_username(self, username: str, db: AsyncSession) -> dict[str, Any]:
         """Retrieve a user by username.
@@ -533,7 +546,7 @@ class UserService:
         except MultipleResultsFound:
             raise ValidationError("Multiple users found with same ID")
 
-    async def anonymize_user(self, user_id: int, db: AsyncSession) -> None:
+    async def anonymize_user(self, user_id: int, db: AsyncSession, *, commit: bool = True) -> None:
         """GDPR/LGPD compliant user anonymization.
 
         Anonymizes user PII while preserving the user record and email for legal purposes.
@@ -549,6 +562,7 @@ class UserService:
         Args:
             user_id: ID of the user to anonymize.
             db: Database session for the operation.
+            commit: Leave ``False`` to write in the caller's open transaction.
 
         Raises:
             UserNotFoundError: If the user doesn't exist.
@@ -584,7 +598,7 @@ class UserService:
                 anonymize_data = self._anonymized_values(user_id)
                 try:
                     await crud_users.update(db=db, object=anonymize_data, commit=False, id=user_id)
-                    await crud_users.delete(db=db, id=user_id)
+                    await crud_users.delete(db=db, id=user_id, commit=commit)
                     break
                 except IntegrityError as collision:
                     await db.rollback()

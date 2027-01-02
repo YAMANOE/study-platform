@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint, Uuid
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ...infrastructure.database.session import Base
@@ -26,6 +26,8 @@ class Entitlement(Base):
             "(revoked_at IS NULL) = (revoked_by IS NULL) AND (revoked_at IS NULL) = (revoke_reason IS NULL)", name="revocation"
         ),
         Index("ix_entitlement_student_id_starts_at", "student_id", "starts_at"),
+        # Who has a plan now: the periods not over yet, out of every one there ever was.
+        Index("ix_entitlement_plan_ends_at", "plan", "ends_at", postgresql_where=text("revoked_at IS NULL")),
         {"schema": SCHEMA},
     )
 

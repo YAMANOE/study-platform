@@ -12,6 +12,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.auth.setup import auth
+from src.infrastructure.permissions import all_permissions
 from src.modules.s01_identity.ledger import LEDGER
 from src.modules.s01_identity.recovery.after_reset import void_the_recovery_code
 from src.modules.s01_identity.recovery.models import RecoveryCode, RecoveryDecision, RecoveryRequest
@@ -223,13 +224,23 @@ async def staff(client: AsyncClient, db: AsyncSession, make_account: Any, *permi
     db.add_all([RolePermission(role_id=role.id, permission_name=one) for one in permissions])
     db.add(UserRole(user_id=account["id"], role_id=role.id))
     await db.commit()
+    browser = Browser(client)
+    await browser.sign_in_as_staff(name, PASSWORD)
 
-    return await signed_in(client, name)
+    return browser
 
 
 @pytest.fixture
 async def support(client: AsyncClient, db_session: AsyncSession, make_account: Any) -> Browser:
     return await staff(client, db_session, make_account, "recovery.read", "recovery.decide")
+
+
+@pytest.fixture
+async def owner(client: AsyncClient, test_superuser: dict[str, Any]) -> Browser:
+    browser = Browser(client)
+    await browser.sign_in_as_staff(test_superuser["username"], test_superuser["password"])
+
+    return browser
 
 
 def approval(**changes: Any) -> dict[str, Any]:
@@ -256,7 +267,7 @@ async def complete(client: AsyncClient, token: str, password: str = NEW) -> Resp
     return await Browser(client).post(f"{REQUESTS}/complete", {"token": token, "new_password": password})
 
 
-async def test_an_approved_request_sets_the_password_once(client: AsyncClient, support: Browser, db_session: AsyncSession):
+async def test_an_approved_request_sets_the_password_once(client: AsyncClient, owner: Browser, db_session: AsyncSession):
     await register(client)
     tablet = await signed_in(client)
     old = await take_code(tablet)
@@ -265,7 +276,7 @@ async def test_an_approved_request_sets_the_password_once(client: AsyncClient, s
     assert said(await complete(client, token)) == (409, "recovery_not_approved")
     # Asking stops nobody's study.
     assert (await tablet.get(ME)).status_code == 200
-    approved = await decide(support, approval())
+    approved = await decide(owner, approval())
     assert (approved.status_code, approved.json()["state"], approved.json()["reference"]) == (200, "approved", reference)
     assert (await tablet.get(ME)).status_code == 200
     followed = (await Browser(client).post(f"{REQUESTS}/open", {"token": token})).json()
@@ -298,12 +309,12 @@ async def test_an_approved_request_sets_the_password_once(client: AsyncClient, s
     ],
 )
 async def test_the_family_phone_or_a_receipt_alone_is_never_enough(
-    client: AsyncClient, support: Browser, basis: str, evidence: list[str], missing: list[str]
+    client: AsyncClient, owner: Browser, basis: str, evidence: list[str], missing: list[str]
 ):
     await register(client, family_phone="+962790000000")
     token, _ = await ask(client)
 
-    refused = await decide(support, approval(basis=basis, evidence=evidence))
+    refused = await decide(owner, approval(basis=basis, evidence=evidence))
 
     assert said(refused) == (422, "evidence_missing")
     assert refused.json()["missing"] == missing
@@ -326,10 +337,23 @@ async def test_conflicting_information_goes_to_an_owner(client: AsyncClient, sup
     assert said(await complete(client, token)) == (409, "recovery_not_approved")
 
     owner = Browser(client)
-    await owner.sign_in(test_superuser["username"], test_superuser["password"])
+    await owner.sign_in_as_staff(test_superuser["username"], test_superuser["password"])
     settled = await decide(owner, approval())
     assert (settled.status_code, [one["decision"] for one in settled.json()["decisions"]]) == (200, ["refer", "approve"])
     assert (await complete(client, token)).status_code == 200
+
+
+async def test_only_an_owner_approves_whatever_a_role_holds(
+    client: AsyncClient, db_session: AsyncSession, make_account: Any, owner: Browser
+):
+    """Nobody referred this request, and the role holds every permission there is (D282)."""
+    await register(client)
+    token, _ = await ask(client)
+    everything = await staff(client, db_session, make_account, *all_permissions())
+
+    assert said(await decide(everything, approval())) == (403, "owner_only")
+    assert said(await complete(client, token)) == (409, "recovery_not_approved")
+    assert (await decide(owner, approval())).json()["state"] == "approved"
 
 
 async def test_a_refused_request_changes_nothing_and_is_not_decided_again(client: AsyncClient, support: Browser):
@@ -344,19 +368,19 @@ async def test_a_refused_request_changes_nothing_and_is_not_decided_again(client
     assert (await Browser(client).sign_in()).status_code == 200
 
 
-async def test_two_requests_cannot_both_hold_one_account(client: AsyncClient, support: Browser):
+async def test_two_requests_cannot_both_hold_one_account(client: AsyncClient, owner: Browser):
     await register(client)
     await ask(client)
     await ask(client)
-    assert (await decide(support, approval())).status_code == 200
+    assert (await decide(owner, approval())).status_code == 200
 
-    assert said(await decide(support, approval())) == (409, "recovery_conflict")
+    assert said(await decide(owner, approval())) == (409, "recovery_conflict")
 
 
-async def test_an_approval_does_not_wait_for_ever(client: AsyncClient, support: Browser, db_session: AsyncSession):
+async def test_an_approval_does_not_wait_for_ever(client: AsyncClient, owner: Browser, db_session: AsyncSession):
     await register(client)
     token, _ = await ask(client)
-    await decide(support, approval())
+    await decide(owner, approval())
     await db_session.execute(update(RecoveryRequest).values(approved_until=datetime.now(UTC) - timedelta(seconds=1)))
     await db_session.commit()
 
@@ -380,10 +404,10 @@ async def test_only_those_allowed_see_and_decide(
         assert (await browser.post(f"{REQUESTS}/{request_id}/decide", approval())).status_code == 403
 
 
-async def test_a_staff_account_is_not_recovered_here(client: AsyncClient, support: Browser, test_superuser: dict):
+async def test_a_staff_account_is_not_recovered_here(client: AsyncClient, owner: Browser, test_superuser: dict):
     await ask(client, test_superuser["username"])
 
-    refused = await decide(support, approval(username=test_superuser["username"]))
+    refused = await decide(owner, approval(username=test_superuser["username"]))
 
     assert said(refused) == (404, "recovery_request_not_found")
 

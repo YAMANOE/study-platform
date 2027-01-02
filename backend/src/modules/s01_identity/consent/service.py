@@ -77,6 +77,15 @@ async def _in_force(db: AsyncSession, student_id: uuid.UUID) -> Consent | None:
     return found
 
 
+async def kinds_in_force(db: AsyncSession, student_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, ConsentKind]:
+    """Who consented, for those of these students with a consent in force."""
+    found = await db.execute(
+        select(Consent.student_id, Consent.kind).where(Consent.student_id.in_(student_ids), Consent.withdrawn_at.is_(None))
+    )
+
+    return {student_id: ConsentKind(kind) for student_id, kind in found}
+
+
 async def _lock_student(db: AsyncSession, student_id: uuid.UUID) -> None:
     """Everything that changes a student's consent waits here, so two answers at once become one after the other."""
     await db.execute(select(Student.id).where(Student.id == student_id).with_for_update())
