@@ -16,7 +16,6 @@ from typing import Any
 
 from crudauth import Principal
 from crudauth.transports.session.schemas import SessionData
-from crudauth.utils import canonical_identifier
 from fastapi import Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,30 +57,34 @@ KNOWN_COOKIE = "known_here"
 KNOWN_ACCOUNTS = 10
 
 
-def _mark(token: str, identifier: str) -> str:
-    text = f"known-device:{token}:{canonical_identifier(identifier)}"
+def _mark(token: str, user: Any) -> str:
+    """Of this browser and this account, by its number, and only until its password changes: whoever had the old one
+    keeps no tries."""
+    text = f"known-device:{token}:{auth.repo.user_id(user)}:{auth.repo.get(user, 'hashed_password')}"
 
     return hmac.new(settings.SECRET_KEY.encode(), text.encode(), hashlib.sha256).hexdigest()[:32]
 
 
 async def check_password(db: AsyncSession, identifier: str, password: str, request: Request) -> Any:
     """``auth.authenticate_password``, which also says to the lockout whether this browser is known to the account."""
-    mark = _mark(request.cookies.get(BROWSER_COOKIE, ""), identifier)
+    user = await auth.repo.resolve_login(db, identifier)
+    mark = _mark(request.cookies.get(BROWSER_COOKIE, ""), user) if user is not None else None
     marks = request.cookies.get(KNOWN_COOKIE, "").split(".")
-    asked = known_device.set(mark if any(hmac.compare_digest(mark.encode(), one.encode()) for one in marks) else None)
+    known = mark is not None and any(hmac.compare_digest(mark.encode(), one.encode()) for one in marks)
+    asked = known_device.set(mark if known else None)
     try:
         return await auth.authenticate_password(db, identifier, password, request=request)
     finally:
         known_device.reset(asked)
 
 
-def remember_account(request: Request, response: Response, token: str, *identifiers: str | None) -> None:
-    """After a sign-in: this browser is known to the account by each name it can be signed in with."""
-    new = [_mark(token, one) for one in identifiers if one]
-    kept = [one for one in request.cookies.get(KNOWN_COOKIE, "").split(".") if one and one not in new]
+def remember_account(request: Request, response: Response, token: str, user: Any) -> None:
+    """After a sign-in: this browser is known to the account, whichever of its names is typed."""
+    mark = _mark(token, user)
+    kept = [one for one in request.cookies.get(KNOWN_COOKIE, "").split(".") if one and one != mark]
     response.set_cookie(
         KNOWN_COOKIE,
-        ".".join([*new, *kept][: 2 * KNOWN_ACCOUNTS]),
+        ".".join([mark, *kept][:KNOWN_ACCOUNTS]),
         max_age=BROWSER_COOKIE_MAX_AGE,
         httponly=True,
         secure=settings.SESSION_SECURE_COOKIES,

@@ -5,11 +5,11 @@ Run it from ``backend/``:
     python scripts/unlock_account.py <username-or-email>
 
 The lockout is keyed by the identifier each login submitted, so an account can be held
-under its username and under its address; both are cleared. The counters of the address
-those logins came from are left alone: they belong to whoever filled them, and they
-expire. An address is matched ignoring case, so one stored before addresses were
-canonicalised is found; one stored with whitespace in it is not, and that account's
-username still names it.
+under its username and under its address; both are cleared, with the three tries of every
+device that typed them, the student's own among them. The wide count of the address those
+logins came from is left alone: it belongs to whoever filled it, and it expires. An address
+is matched ignoring case, so one stored before addresses were canonicalised is found; one
+stored with whitespace in it is not, and that account's username still names it.
 
 The counters live in the limiter the API uses, so this clears what a running API reads
 only while that limiter is shared (``RATE_LIMITER_BACKEND=redis``, or the database
@@ -30,6 +30,7 @@ from sqlalchemy import func, or_, select  # noqa: E402
 from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 
 from scripts.seed_errors import SeedError  # noqa: E402
+from src.infrastructure.auth.lockout import DeviceLockout  # noqa: E402
 from src.infrastructure.auth.setup import auth  # noqa: E402
 from src.infrastructure.database.initialize import close_database  # noqa: E402
 from src.infrastructure.database.registry import import_models  # noqa: E402
@@ -39,30 +40,23 @@ from src.modules.s01_identity.user.models import User  # noqa: E402
 
 logger = get_logger()
 
-NO_SOURCE = "0.0.0.0"
-"""The address the clearing is attributed to, so it takes back no address's own count."""
-
 USAGE = "Usage: python scripts/unlock_account.py <username-or-email>"
 
 
 async def _clear(identifier: str) -> None:
     """Clear what the lockout holds under ``identifier``, and read it back.
 
-    ``record_login_success`` logs a backend failure and returns, so the read is what
-    says whether the clear landed.
-
     Raises:
         SeedError: There is no limiter to clear, it could not be reached, or it still
             holds the lockout.
     """
     lockout = auth.runtime.lockout
-    if lockout is None:
+    if not isinstance(lockout, DeviceLockout):
         raise SeedError("No login limiter is configured, so there is no lockout to clear.")
-
-    await auth.runtime.record_login_success(NO_SOURCE, identifier)
 
     held = canonical_identifier(identifier)
     try:
+        await lockout.release(identifier)
         locked_for = await lockout.backend.get_ttl(f"{LOCKOUT_NAMESPACE}:lock:user:{held}")
         failures = await lockout.backend.get_count(f"{LOCKOUT_NAMESPACE}:user:{held}")
     except Exception as error:

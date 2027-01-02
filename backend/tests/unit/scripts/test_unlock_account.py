@@ -54,7 +54,7 @@ async def _login(client: AsyncClient, identifier: str, password: str) -> int:
 
 async def _lock(client: AsyncClient, identifier: str) -> None:
     """Fill the identifier's failure budget, each attempt from an address of its own."""
-    for _ in range(settings.LOGIN_MAX_ATTEMPTS):
+    for _ in range(settings.LOGIN_MAX_ATTEMPTS_ACCOUNT):
         assert await _login(client, identifier, "wrong-password") == 401
 
 
@@ -83,6 +83,20 @@ async def test_the_identifier_the_lock_was_filled_under_is_cleared_too(client: A
     await unlock_account(test_user["username"])
 
     assert await _login(client, test_user["email"], test_user["password"]) == 200
+
+
+@pytest.mark.parametrize("known", [False, True])
+async def test_a_device_with_its_own_lock_is_freed_too(client: AsyncClient, test_user: dict, fresh_login_lockout, known: bool):
+    """Its three tries are what usually holds a student, and nothing on the server lists the devices."""
+    data = {"username": test_user["username"], "password": test_user["password"]}
+    if known:
+        assert (await client.post("/api/v1/auth/login", data=data)).status_code == 200
+    for expected in (401, 401, 401, 429):
+        assert (await client.post("/api/v1/auth/login", data={**data, "password": "wrong"})).status_code == expected
+
+    await unlock_account(test_user["username"])
+
+    assert (await client.post("/api/v1/auth/login", data=data)).status_code == 200
 
 
 async def test_an_identifier_no_account_holds_is_refused(client: AsyncClient, test_user: dict):

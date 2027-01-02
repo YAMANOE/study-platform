@@ -191,7 +191,7 @@ Body is a FORM, not JSON: `Content-Type: application/x-www-form-urlencoded`, fie
 
 Errors: `401` wrong username or password (one message for both), `403` cross-site request, `422` missing field, `429` too many attempts (`Retry-After` header).
 
-Three wrong passwords lock the device that typed them (D282), for 5 minutes and then longer each time, up to an hour; the fourth try answers `429` even when it is right. A browser that signed in to the account before carries the `known_here` cookie and has three tries of its own, so nobody can lock a student out of their own device. Devices that are not known share wider limits too: 30 tries for an account and 60 for an address in 15 minutes.
+Three wrong passwords lock the device that typed them (D282), for 5 minutes and then longer each time, up to an hour; the fourth try answers `429` even when it is right. After the wait the three tries start again. A browser that signed in to the account before carries the `known_here` cookie and has three tries of its own, so nobody can lock a student out of their own device. Devices that are not known share wider limits too: 30 tries for an account and 60 for an address in 15 minutes, and then a wait of 15. Changing the password makes every browser unknown until it signs in again. `scripts/unlock_account.py` frees an account at once, its own devices too.
 
 ### Logout: `POST /api/v1/auth/logout` (unchanged from the base)
 Header `X-CSRF-Token`. No body. `200 {"message": "Logged out successfully"}`, cookies cleared. `401` not signed in, `403` CSRF header missing or wrong.

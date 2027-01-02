@@ -1,11 +1,21 @@
 """Wrong passwords lock the device that typed them, and not the student they were typed for (D282)."""
 
+from asyncio import gather, sleep
+from collections.abc import Callable
+from types import SimpleNamespace
+from typing import Any
+
 import pytest
+from crudauth import get_password_hash_async
 from crudauth.ratelimit import MemoryRateLimiterBackend
+from crudauth.ratelimit.backends import memory
 from httpx import AsyncClient
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.auth.browser import BROWSER_COOKIE, KNOWN_COOKIE
 from src.infrastructure.auth.lockout import DeviceLockout, known_device
+from src.modules.s01_identity.user.models import User
 from tests.integration.identity.helpers import Browser
 from tests.integration.skeleton.test_students import register
 
@@ -70,7 +80,12 @@ async def test_the_cookie_names_nobody_and_no_script_reads_it(client: AsyncClien
 @pytest.fixture
 def lockout() -> DeviceLockout:
     return DeviceLockout(
-        MemoryRateLimiterBackend(), max_attempts=3, account_attempts=6, address_attempts=9, lockout_base_seconds=300
+        MemoryRateLimiterBackend(),
+        max_attempts=3,
+        account_attempts=6,
+        address_attempts=9,
+        attempt_window_seconds=900,
+        lockout_base_seconds=300,
     )
 
 
@@ -109,16 +124,97 @@ async def test_a_right_password_gives_back_its_own_tries_and_not_a_strangers(loc
     assert [await may(lockout, SCHOOL, STUDENT) for _ in range(2)] == [True, False]
 
 
-async def test_each_lock_of_a_device_is_longer(lockout: DeviceLockout):
-    waits = []
-    for _ in range(2):
-        for _ in range(3):
-            assert await may(lockout, HOME, STUDENT)
-        waits.append((await lockout.check_and_record(HOME, STUDENT))[2])
-        for key in (f"pair:{HOME}:{STUDENT}", f"lock:pair:{HOME}:{STUDENT}", f"user:{STUDENT}"):
-            await lockout.backend.delete(f"login:{key}")
+@pytest.fixture
+def pass_time(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], None]:
+    """Moves the clock the counters live by. No key is deleted by hand."""
+    clock = SimpleNamespace(now=memory.time.monotonic())
+    monkeypatch.setattr(memory, "time", SimpleNamespace(monotonic=lambda: clock.now))
 
-    assert waits == [300, 600]
+    def move(seconds: float) -> None:
+        clock.now += seconds
+
+    return move
+
+
+async def wait_of(lockout: DeviceLockout, address: str, username: str) -> int:
+    return (await lockout.check_and_record(address, username))[2]
+
+
+async def test_whoever_waited_has_three_tries_again_and_each_lock_is_longer(
+    lockout: DeviceLockout, pass_time: Callable[[float], None]
+):
+    lockout.account_attempts, lockout.address_attempts = 30, 60
+    for wait in (300, 600, 1200):
+        assert [await may(lockout, HOME, STUDENT) for _ in range(3)] == [True] * 3
+        assert await wait_of(lockout, HOME, STUDENT) == wait
+        pass_time(wait - 10)
+        assert 0 < await wait_of(lockout, HOME, STUDENT) <= 10
+        pass_time(11)
+
+
+async def test_after_the_wait_a_right_password_gets_in_at_once(
+    client: AsyncClient, tablet: Browser, pass_time: Callable[[float], None]
+):
+    new = Browser(client)
+    for browser in (tablet, new):
+        await errs(browser)
+        assert (await browser.sign_in(STUDENT)).status_code == 429
+    pass_time(301)
+
+    for browser in (tablet, new):
+        assert (await browser.sign_in(STUDENT)).status_code == 200
+
+
+async def test_a_wide_lock_lasts_a_window_and_then_starts_again(lockout: DeviceLockout, pass_time: Callable[[float], None]):
+    """Shorter, and guessing from many addresses would be faster than the window allows."""
+    for one in range(6):
+        assert await may(lockout, f"203.0.113.{one}", STUDENT)
+    assert await wait_of(lockout, SCHOOL, STUDENT) == 900
+    pass_time(901)
+
+    assert [await may(lockout, f"203.0.113.{one}", STUDENT) for one in range(7)] == [True] * 6 + [False]
+
+
+async def test_a_crowd_at_the_same_moment_passes_no_better(lockout: DeviceLockout):
+    class Slow(MemoryRateLimiterBackend):
+        """Gives way before every step, as a server that is asked does."""
+
+        async def increment(self, *args: Any, **more: Any) -> int:
+            await sleep(0)
+            return await super().increment(*args, **more)
+
+        async def get_ttl(self, key: str) -> int:
+            await sleep(0)
+            return await super().get_ttl(key)
+
+    lockout.backend = Slow()
+    answers = await gather(*(lockout.check_and_record(HOME, STUDENT) for _ in range(40)))
+
+    assert sum(allowed for allowed, _, _ in answers) == 3
+    assert 0 < await wait_of(lockout, HOME, STUDENT) <= 900
+
+
+async def test_a_changed_password_makes_every_browser_unknown(client: AsyncClient, tablet: Browser, db_session: AsyncSession):
+    """Whoever had the old password may have collected marks with it."""
+    await errs(Browser(client))
+    assert (await tablet.sign_in(STUDENT)).status_code == 200
+    hashed = await get_password_hash_async("another one 11")
+    await db_session.execute(update(User).where(User.username == STUDENT).values(hashed_password=hashed))
+    await db_session.commit()
+    db_session.expire_all()
+
+    assert (await tablet.sign_in(STUDENT, "another one 11")).status_code == 429
+
+
+async def test_a_known_browser_has_three_tries_whichever_name_is_typed(
+    client: AsyncClient, tablet: Browser, db_session: AsyncSession
+):
+    await db_session.execute(update(User).where(User.username == STUDENT).values(email="salma@example.com"))
+    await db_session.commit()
+    await errs(tablet, times=2)
+    await errs(tablet, "salma@example.com", times=1)
+
+    assert (await tablet.sign_in("salma@example.com")).status_code == 429
 
 
 async def test_the_first_of_two_steps_costs_nothing(lockout: DeviceLockout):

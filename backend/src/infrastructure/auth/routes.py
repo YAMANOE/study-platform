@@ -192,7 +192,7 @@ async def login(
         },
     )
     remember_browser(response, browser)
-    remember_account(request, response, browser, crud_auth.repo.get(user, "username"), crud_auth.repo.get(user, "email"))
+    remember_account(request, response, browser, user)
 
     return signed_in
 
