@@ -6,7 +6,6 @@ in S09 changes. The answers and the solutions travel here and nowhere else befor
 
 import re
 import xml.etree.ElementTree as ElementTree
-from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, ConfigDict, Field, ValidationError, model_validator
@@ -83,6 +82,26 @@ class LessonOfExam(_Part):
     """The PDF sheet it starts on, as the library names a lesson."""
 
 
+def _is_a_region(box: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    left, top, right, bottom = box
+    if left >= right or top >= bottom:
+        raise ValueError("a region has no size")
+
+    return box
+
+
+Share = Annotated[float, Field(ge=0, le=1)]
+Region = Annotated[tuple[Share, Share, Share, Share], AfterValidator(_is_a_region)]
+
+
+class PlaceOfQuestion(_Part):
+    book_id: Annotated[str, Field(min_length=1, max_length=40)]
+    page: Annotated[int, Field(ge=1)]
+    """The PDF sheet, as the library names a page."""
+    boxes: Annotated[list[Region], Field(max_length=10)] = []
+    """Where on it: left, top, right and bottom as shares of the page, as a page record has them."""
+
+
 class ReleasedQuestion(_Part):
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
     text: Text
@@ -94,6 +113,8 @@ class ReleasedQuestion(_Part):
     """What it asks about. Never on the paper: the student is to see alone which way fits (D131)."""
     lesson: LessonOfExam | None = None
     """The lesson it is from, one of the exam's. Told after the submission only (D131)."""
+    place: PlaceOfQuestion | None = None
+    """Where the book has it. Told after the submission only (D278)."""
     marks: Annotated[int, Field(ge=1, le=100)] = 1
     approved_by: ShortText | None = None
     """The teacher who approved it. Every question of an exam needs one (D115, D244)."""
@@ -155,13 +176,20 @@ class ExamRelease(_Part):
     def approved(self) -> bool:
         return all(question.approved_by for question in self.questions)
 
+    def without_approval(self) -> Self:
+        return self.model_copy(update={"questions": [one.model_copy(update={"approved_by": None}) for one in self.questions]})
 
-def read_release(path: Path) -> ExamRelease:
+
+def parse_release(content: bytes, name: str) -> ExamRelease:
     """
     Raises:
-        ReleaseError: The file cannot be read, or something in it is not as a release must be.
+        ReleaseError: Something in it is not as a release must be. It says where, and repeats nothing of the exam.
     """
     try:
-        return ExamRelease.model_validate_json(path.read_bytes())
-    except (OSError, ValidationError) as error:
-        raise ReleaseError(f"{path.name}: {error}") from error
+        return ExamRelease.model_validate_json(content)
+    except ValidationError as error:
+        found = "; ".join(
+            f"{'.'.join(map(str, one['loc']))}: {one['msg']}"
+            for one in error.errors(include_input=False, include_url=False, include_context=False)
+        )
+        raise ReleaseError(f"{name}: {found}") from None

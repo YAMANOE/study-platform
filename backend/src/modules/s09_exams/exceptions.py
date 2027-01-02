@@ -62,9 +62,9 @@ class AttemptSubmittedError(ResourceExistsError):
 
 
 class ExamInProgressError(ResourceExistsError):
-    """Hints, solutions and explanations wait for the submission (D20, D131, D132)."""
+    """The book, hints, solutions and explanations wait for the submission (D20, D131, D278)."""
 
-    public_detail = "An exam is under way. Hints, explanations and solutions open after it is submitted."
+    public_detail = "An exam is under way. The book, hints, explanations and solutions open after it is submitted."
     code = "exam_in_progress"
 
     def __init__(self, attempt_id: uuid.UUID) -> None:

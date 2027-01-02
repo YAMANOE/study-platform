@@ -103,7 +103,7 @@ Between the two steps neither device answers, and the clock runs as for any sile
 - One receipt for each attempt, whatever arrives and however often: a second press, a retry, or a press after the time ended (`submitted_by` is then `time`). The table's key makes a second one impossible.
 - When no answer comes, read the attempt: `submitted` means that it arrived. Do not send it again before the student says so.
 
-`GET /exams/attempts/{attempt_id}/result`, from any device, is 409 `not_submitted` until then, and 409 `exam_in_progress` while another exam of the student runs, because its solutions would help there. It answers `started_at`, `score`, `total_marks`, `percentage` (to the nearest whole number), `correct`, `wrong`, `blank`, `review_status`, the `receipt`, and `questions`: each as on the paper, with `option_id` (null when blank), `outcome` (`correct`, `wrong`, `blank`), `answer`, `solution` (a list of steps), `why_wrong` (of the option chosen, or null), `idea`, `lesson` (which of the exam's it is from, or null; it is never told before), `spent_seconds` and `changes` (every confirmed choice in order).
+`GET /exams/attempts/{attempt_id}/result`, from any device, is 409 `not_submitted` until then, and 409 `exam_in_progress` while another exam of the student runs, because its solutions would help there. It answers `started_at`, `score`, `total_marks`, `percentage` (to the nearest whole number), `correct`, `wrong`, `blank`, `review_status`, the `receipt`, and `questions`: each as on the paper, with `option_id` (null when blank), `outcome` (`correct`, `wrong`, `blank`), `answer`, `solution` (a list of steps), `why_wrong` (of the option chosen, or null), `idea`, `lesson` (which of the exam's it is from, or null; it is never told before), `place` (`{"book_id", "page", "boxes"}`: the book, the sheet and the regions on it, each `[left, top, right, bottom]` as shares of the page; null when the release did not say, and never told before, D278), `spent_seconds` and `changes` (every confirmed choice in order).
 
 - The solution of a blank question comes with it. The web shows it only when asked (D134).
 - Trying a blank question in the review is not stored and changes nothing.
@@ -121,7 +121,16 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 
 ## 9. The exam file
 
-`uv run python -m src.modules.s09_exams.load --exam FILE [--unreviewed]`. The contract is `s07_quality/exam_release.py`, which belongs to S07 and is what its approval will send; until S07 exists the file stands in for it.
+`uv run python -m src.modules.s09_exams.load --exam FILE --ledger FILE --scripture-digests DIR`. The contract is `s07_quality/exam_release.py`, which belongs to S07 and is what its approval will send; until S07 exists the file stands in for it.
+
+An exam for students is refused unless all of this holds:
+
+- Every question names who approved it.
+- The ledger has a line for this very file, and its last one says `{"exam_sha256", "generator_agent", "checker_agent", "recorded_by": "orchestrator", "use": "exam"}` with three different names. It catches mistakes and not a forger: on a shared database, whoever keeps the ledger runs the loader.
+- No words of a verse or a hadith in any field, drawings included, against the digests (`docs/scripture-digests.md`) and the pages of its lessons. So the exam names its lesson or lessons, and the library has them.
+- No invisible characters, Persian letters or ready-joined forms: words written with them would pass unseen.
+
+`--unreviewed` needs none of it, works in development alone, and marks the exam whatever names it holds. Words of the Quran are refused there too.
 
 ```json
 {
@@ -129,14 +138,16 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
   "questions": [{
     "id": "q1", "text": "كم يساوي $1+1$؟", "figure": {"svg": "<svg …>", "description": "…"},
     "options": [{"id": "a", "text": "$2$"}, {"id": "b", "text": "$3$", "why_wrong": "…"}],
-    "answer": "a", "solution": ["$1+1=2$"], "idea": "…", "marks": 1, "approved_by": "…"
+    "answer": "a", "solution": ["$1+1=2$"], "idea": "…", "marks": 1, "approved_by": "…",
+    "place": {"book_id": "MT11_SE1", "page": 8, "boxes": [[0.1, 0.2, 0.9, 0.35]]}
   }]
 }
 ```
 
-- `approved_by` names the teacher. A question without one stops the load. `--unreviewed` takes it for local use, and the student is told.
+- `approved_by` names the teacher. With `--unreviewed` it is not kept, and the student is told.
 - A lesson exam has `"kind": "lesson"` and `"lesson": {"book_id", "first_page"}`. `"counted_by_school": true` makes a counted school exam. Who may see one waits for S02: today it is listed like any other.
 - A unit exam may name its lessons: `"lessons": [{"book_id", "first_page"}]`, and each question may then name one of them in `"lesson"`. Both are optional. An exam loaded before 2026-12-31 without them is still "unchanged" when its file is loaded again.
+- `place` is where the book has the question or what it asks about, by the PDF sheet. `boxes` and `place` itself are optional, and a file loaded before it existed is still "unchanged".
 - A figure is SVG of at most 256 KiB that points at nothing outside itself. `description` must not give the answer away.
 - Checked whole before anything is written. The same content changes nothing; changed content is a new version, and attempts keep theirs.
 
@@ -161,20 +172,20 @@ Offline the paper is not covered but gone: the page keeps none of it and reads i
 
 The custom exam, the ministerial simulation with its review time, leaving out questions the student has seen, the second equivalent form and its comparison (D131); keeping the pen draft of each question on the server, and the printed bubble sheet (D132); a school exam that opens at an hour; progress chart and timeline in «امتحاناتي» (D135); video, performance analysis and new exercises in the result (D134); a corrected key after scoring (D43, D114).
 
-## 13. No help while an exam runs (D20, D131, D132)
+## 13. No book and no help while an exam runs (D20, D131, D278)
 
 For another module, from `s09_exams/access.py`:
 
 | | |
 |---|---|
 | `no_exam_running` | in a route's `dependencies`: 409 `exam_in_progress` with `attempt_id` and an Arabic `message` |
-| `RunningExamDep` | the running attempt or `None`, for a route that shows more than help |
 | `has_running_exam(db, student_id)` | only looks |
 
 - Name `no_exam_running` **before** `require_study_device()`. It hands in an exam whose time ran out, which commits, and the place held for a write lasts only until a commit.
 - Closed: `GET /library/explanation`, `GET /practice/hints`, `POST /practice/hints/open`, `POST /practice/solutions/opened`, and the result of an earlier exam. A repeated operation id is refused too.
-- `GET /library/books/{book}/pages/{page}` stays open, sends `solution: null` on every question and names the exam in `help_closed`. The documents do not say that reading a page is help. The worked examples that the book prints are on the page and stay readable.
-- The student's own work stays open: sheets, positions, places. A sheet that goes on from an explanation cannot be opened in the web meanwhile, because the board above it is the explanation.
+- Closed since D278, whatever the exam's subject: a page, its picture (a copy the browser kept is not confirmed), the parts of a lesson (`/books/{book}/lessons/{first_page}`) and the contents pages.
+- Open in the library: the books, subjects, covers, and the lists of lessons and prepared pages. They give names and numbers, nothing printed on a page.
+- The student's own sheets and the copies a conflict refused are closed for reading: an earlier solution is a reference too (D278). Work can still be saved. A save that conflicts answers `exam_in_progress` instead of `sheet_conflict`, so that it does not bring the stored sheet, and the refused work is kept. Positions, places and the list of archived sheets, which has dates alone, stay open.
 - What another tab had on its screen before the exam began stays there until it is asked for again. The web asks the server before it shows a solution it already has.
 
 ## 14. The request limit

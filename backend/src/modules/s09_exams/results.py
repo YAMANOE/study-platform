@@ -84,6 +84,7 @@ def _review(question: PaperQuestion, key: QuestionKey, answer: Answer | None, ch
         why_wrong=key.why_wrong.get(chosen) if chosen is not None else None,
         idea=key.idea,
         lesson=key.lesson,
+        place=key.place,
         spent_seconds=round(answer.spent_ms / 1000) if answer is not None else 0,
         changes=changes,
     )

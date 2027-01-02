@@ -188,12 +188,11 @@ Every page that can be opened, in order. The web uses it to open a page by the n
   "review_status": "unreviewed",
   "layout": { ... },
   "elements": [ ... ],
-  "relations": [ ... ],
-  "help_closed": null
+  "relations": [ ... ]
 }
 ```
 
-`help_closed` is null, or `{"attempt_id", "message"}` while the student has an exam under way: every `solution` on the page is then null, whether or not one is loaded (`docs/api-exams.md`, section 13).
+While the student has an exam under way the page, its picture, a lesson's parts and the contents pages are 409 `exam_in_progress` (D278; `docs/api-exams.md`, section 13).
 
 `layout` says where the page may open; it has a section of its own below.
 

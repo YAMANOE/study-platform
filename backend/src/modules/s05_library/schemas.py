@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..common.schemas import EncodableText
 from ..s01_identity.study_field.plan import Exam
-from ..s09_exams.schemas import RunningExam
 
 ReviewStatus = Literal["unreviewed", "reviewed"]
 
@@ -394,18 +393,6 @@ class PageRead(BaseModel):
     relations: list[RelationRead]
     layout: PageLayout | None
     """Null only when the picture itself cannot be read."""
-    help_closed: RunningExam | None = None
-    """The exam under way, for which ``solution`` is null on every question of the page. Null when none is."""
-
-    def with_help_closed(self, exam: RunningExam | None) -> Self:
-        """The page as it is sent: ``exam`` always named, and no loaded solution while there is one."""
-        self.help_closed = exam
-        if exam is not None:
-            for element in self.elements:
-                if element.type == "question":
-                    element.solution = None
-
-        return self
 
 
 class ExplanationQuestion(BaseModel):

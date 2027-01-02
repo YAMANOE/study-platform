@@ -13,7 +13,7 @@ from ..common.pagination import MAX_INTEGER_ID
 from ..s01_identity.student.routes import CurrentStudentDep, get_current_student
 from ..s01_identity.study.access import StudyUse, require_study_device
 from ..s04_entitlements.access import ENDED_LONG_AGO, require_feature
-from ..s09_exams.access import RunningExamDep, no_exam_running
+from ..s09_exams.access import no_exam_running
 from . import covers, explanation, lesson_parts, service, trial, versions
 from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
 from .schemas import (
@@ -33,6 +33,8 @@ from .schemas import (
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
 NO_BOOK: dict[int | str, dict[str, Any]] = {404: {"description": "No such book"}}
 LOCKED: dict[int | str, dict[str, Any]] = {403: {"description": "Not in the student's plan, or no consent yet"}}
+# No page of a book, and nothing printed on one, while an exam runs (D278). What stays open names books, lessons and pages.
+EXAM_RUNNING: dict[int | str, dict[str, Any]] = {409: {"description": "An exam is under way"}}
 NO_PAGE: dict[int | str, dict[str, Any]] = {404: {"description": "No such book, or no record for this page"}}
 
 router = APIRouter(tags=["Library"], dependencies=[Depends(get_current_student)], responses=UNAUTHENTICATED)
@@ -143,8 +145,11 @@ async def list_lessons(book_id: BookIdDep, db: AsyncSessionDep) -> LessonList:
 @router.get(
     "/books/{book_id}/lessons/{first_page}",
     summary="Read what a lesson's end is made of",
-    responses={404: {"description": "No such book, or no lesson that starts on this page"}, **LOCKED},
-    dependencies=[require_feature("book.lesson_end", trial_lesson=_trial_lesson, after_end=ENDED_LONG_AGO)],
+    responses={404: {"description": "No such book, or no lesson that starts on this page"}, **LOCKED, **EXAM_RUNNING},
+    dependencies=[
+        require_feature("book.lesson_end", trial_lesson=_trial_lesson, after_end=ENDED_LONG_AGO),
+        no_exam_running,
+    ],
 )
 async def read_lesson_parts(book_id: BookIdDep, first_page: PageDep, request: Request, db: AsyncSessionDep) -> LessonParts:
     """Its pages as pictures, the rules it prints, and its boxes to check oneself (D120, D255).
@@ -158,7 +163,12 @@ async def read_lesson_parts(book_id: BookIdDep, first_page: PageDep, request: Re
     return await lesson_parts.read_lesson_parts(db, book_id, first_page, image_url_of)
 
 
-@router.get("/books/{book_id}/contents", summary="Read a book's own contents pages", responses=NO_BOOK)
+@router.get(
+    "/books/{book_id}/contents",
+    summary="Read a book's own contents pages",
+    responses={**NO_BOOK, **EXAM_RUNNING},
+    dependencies=[no_exam_running],
+)
 async def read_contents(book_id: BookIdDep, request: Request, db: AsyncSessionDep) -> BookContents:
     """Every printed line of them, with its place on the page and the sheet it opens. The pictures have the page's guards."""
 
@@ -177,18 +187,15 @@ async def list_pages(book_id: BookIdDep, db: AsyncSessionDep) -> PreparedPageLis
 @router.get(
     "/books/{book_id}/pages/{page}",
     summary="Read a page",
-    responses={**NO_PAGE, **LOCKED},
+    responses={**NO_PAGE, **LOCKED, 409: {"description": "An exam is under way, or study is on another device"}},
     response_model_exclude_unset=True,
-    dependencies=[FULL_PAGE, require_study_device(StudyUse.READ)],
+    dependencies=[FULL_PAGE, no_exam_running, require_study_device(StudyUse.READ)],
 )
-async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep, exam: RunningExamDep) -> PageRead:
-    """The page's elements and relations. The words are the book's own; the image is at ``image_url``.
-
-    While an exam runs the page can be read, and its loaded solutions stay behind (D131, D132).
-    """
+async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep) -> PageRead:
+    """The page's elements and relations. The words are the book's own; the image is at ``image_url``."""
     image_url = str(request.app.url_path_for("read_page_image", book_id=book_id, page=page))
 
-    return (await service.read_page(db, book_id, page, image_url)).with_help_closed(exam)
+    return await service.read_page(db, book_id, page, image_url)
 
 
 @router.get(
@@ -199,10 +206,10 @@ async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: Asy
         **NO_PAGE,
         **LOCKED,
         200: {"content": {"image/webp": {}, "image/avif": {}, "image/png": {}}},
-        409: {"description": "Study is on another device"},
+        409: {"description": "An exam is under way, or study is on another device"},
         304: {"description": "The browser's copy is current"},
     },
-    dependencies=[FULL_PAGE, require_study_device(StudyUse.READ)],
+    dependencies=[FULL_PAGE, no_exam_running, require_study_device(StudyUse.READ)],
 )
 async def read_page_image(
     book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep, width: ImageWidthQuery = None
