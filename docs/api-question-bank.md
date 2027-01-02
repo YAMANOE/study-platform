@@ -62,6 +62,23 @@ A record is refused alone, and not stored, for: `shape` (four different options,
 - A new version nobody checked does not take the place of a confirmed one (`waiting_versions`). A `compare.json` that was read for one version says nothing about another.
 - A question held by a later checker stops at once.
 
+### The ideas of a lesson
+
+`uv run python -m src.modules.s06_content_prep.load_ideas STEP …`, run by hand. An idea is smaller than a lesson and has its own mastery (D140); `skill` stays what it was, the type of one question. Tables `s06_content_prep.idea` and `question_idea`. No route and no other module reads them yet.
+
+| Step | What it does |
+|---|---|
+| `questions BOOK FIRST_PAGE OUT` | writes what the first agent groups: the lesson's questions, newest versions, with their words |
+| `blind IDEAS OUT` | writes what the second agent is given: the ideas and the questions, without the grouping, `skill`, sheets, hints, answer or solution, in another order |
+| `compare IDEAS PLACED` | says how far the two agree, and changes nothing |
+| `load IDEAS PLACED` | keeps the ideas, and the idea of each question both agree on. Refused whole under 90% |
+| `confirm BOOK FIRST_PAGE` | the lesson's list was read and is accepted |
+
+- A question the two place differently stays without an idea. One that both leave without an idea is not agreement.
+- Every idea names sheets of its own lesson. All the lesson's questions are in both files, or nothing is loaded.
+- An idea's id never changes and no idea goes. Two that are one are joined with `merged_into`. A changed idea waits to be confirmed again.
+- An idea of another lesson or book cannot be named yet, so a workbook's lesson waits.
+
 ## 4. Practice: `/api/v1/practice/bank`
 
 A signed-in student. Writes need `X-CSRF-Token`, `Idempotency-Key` and the active study device. Consent and a plan are needed except in the trial lesson (403, as in `docs/api-entitlements.md`). While an exam runs everything here answers 409 `exam_in_progress`.
