@@ -267,6 +267,8 @@ class ProductionSecurityValidator:
                 "a session elsewhere leaves it working. Use 'redis' or 'database'."
             )
 
+        errors += self._check_who_the_visitor_is()
+
         if self._counts_rate_limits_in_the_process():
             errors.append(
                 "RATE_LIMITER_BACKEND is 'memory' in production. Each process counts on its own, so "
@@ -338,6 +340,33 @@ class ProductionSecurityValidator:
                 f"CREATE_TABLES_ON_STARTUP is enabled in {self.settings.ENVIRONMENT}. A boot would "
                 "build the schema from the models, behind Alembic's back. Run 'alembic upgrade head' "
                 "instead and set CREATE_TABLES_ON_STARTUP=false."
+            )
+
+        return errors
+
+    def _check_who_the_visitor_is(self) -> list[str]:
+        """Whether a visitor's address can be believed. The sign-in lockout and every limit by address rest on it.
+
+        It reads the settings alone: that a firewall really keeps the port closed is for a person to try, from outside.
+        """
+        if not hasattr(self.settings, ACCOUNTS_SETTING):
+            return []
+        edge, hops = self._feature_setting("EDGE", "none"), self._feature_setting("TRUSTED_PROXY_HOPS", 0)
+        right = {"none": 1, "cloudflare": 2}.get(edge)
+        if right is None:
+            return [f"EDGE is {edge!r}. It is 'none' for our nginx alone, or 'cloudflare' for its tunnel before it."]
+
+        errors = []
+        if hops != right:
+            errors.append(
+                f"TRUSTED_PROXY_HOPS is {hops} and EDGE is {edge!r}, where it has to be {right}. Lower, and all visitors "
+                "have one address, so a stranger's wrong passwords lock everybody out. Higher, and a visitor writes the "
+                "address themselves, so no limit holds them."
+            )
+        if edge == "cloudflare" and self._feature_setting("WEB_BIND", "127.0.0.1") not in ("127.0.0.1", "::1", "localhost"):
+            errors.append(
+                "EDGE is 'cloudflare' and WEB_BIND opens the server's own port to the network. Whoever reaches it goes "
+                "around Cloudflare and writes the address they are counted by. Leave WEB_BIND at 127.0.0.1."
             )
 
         return errors

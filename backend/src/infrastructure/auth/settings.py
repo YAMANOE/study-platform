@@ -46,6 +46,10 @@ class AuthSettings(BaseSettings):
     # client IP for login lockout from the last hop of X-Forwarded-For; 0 = the socket
     # peer (no proxy). Set to 1 behind a single nginx/Caddy, 2 if Cloudflare is also in front.
     TRUSTED_PROXY_HOPS: int = config("TRUSTED_PROXY_HOPS", default=0, cast=int)
+    EDGE: str = config("EDGE", default="none")
+    """What stands before our nginx: ``none``, or ``cloudflare`` for its tunnel, which needs the server's own port closed."""
+    WEB_BIND: str = config("WEB_BIND", default="127.0.0.1")
+    """The address compose opens the site's port on."""
 
     PASSWORD_MIN_LENGTH: int = config("PASSWORD_MIN_LENGTH", default=8, cast=int)
     PASSWORD_REQUIRE_UPPERCASE: bool = config("PASSWORD_REQUIRE_UPPERCASE", default=False, cast=bool)
