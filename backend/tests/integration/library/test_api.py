@@ -171,6 +171,19 @@ async def test_a_lesson_missing_a_page_is_not_prepared(client: AsyncClient, shel
     assert (lesson["last_page"], lesson["prepared"]) == (13, False)
 
 
+async def test_the_lines_of_an_element_are_sent_on_it_alone(shelf: Shelf, student: AsyncClient, db_session: AsyncSession):
+    content = record(11)
+    first = content["elements"][0]
+    left, top, right, bottom = first["bbox"]
+    first["line_boxes"] = [[0.5, top, right, top + 0.03], [left, top + 0.04, right, bottom]]
+    shelf.put(11, content)
+    await shelf.load(db_session)
+
+    elements = (await student.get(f"{PAGES}/11")).json()["elements"]
+
+    assert {one["id"]: one["line_boxes"] for one in elements if "line_boxes" in one} == {first["id"]: first["line_boxes"]}
+
+
 async def test_a_page(student: AsyncClient):
     answer = await student.get(f"{PAGES}/11")
     page = answer.json()

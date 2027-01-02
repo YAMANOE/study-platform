@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from pydantic import ValidationError
 
@@ -99,6 +101,38 @@ def test_the_mark_is_left_out_of_the_file_when_nothing_is_wrong() -> None:
     assert "shown_as_wrong" not in record.model_dump_json()
     assert all("shown_as_wrong" not in e for e in record.model_dump(mode="json")["elements"])
     PageRecord.model_validate(record.model_dump(mode="json"))
+
+
+LINES = [(0.5, 0.1, 0.9, 0.13), (0.1, 0.14, 0.9, 0.17)]
+
+
+def test_the_lines_of_an_element_are_kept_and_left_out_of_the_file_when_there_are_none() -> None:
+    """The same promise as above: the records made before it keep their hash."""
+    record = _record().model_dump(mode="json")
+    assert all("line_boxes" not in one for one in record["elements"])
+
+    record["elements"][0] |= {"line_boxes": LINES, "bbox": (0.1, 0.1, 0.9, 0.17)}
+    again = json.loads(PageRecord.model_validate(record).model_dump_json())
+
+    assert again["elements"][0]["line_boxes"] == [list(one) for one in LINES]
+    assert again["elements"][1:] == record["elements"][1:]
+
+
+@pytest.mark.parametrize(
+    ("lines", "box"),
+    [
+        (LINES[:1], LINES[0]),
+        (LINES[::-1], (0.1, 0.1, 0.9, 0.17)),
+        ([LINES[0], (0.1, 0.17, 0.9, 0.14)], (0.1, 0.1, 0.9, 0.17)),
+        (LINES, (0.1, 0.1, 0.9, 0.3)),
+    ],
+)
+def test_lines_that_do_not_make_the_box_are_refused(lines: object, box: object) -> None:
+    record = _record().model_dump(mode="json")
+    record["elements"][0] |= {"line_boxes": lines, "bbox": box}
+
+    with pytest.raises(ValidationError):
+        PageRecord.model_validate(record)
 
 
 def test_strokes_bold_vectors_and_half_arrows_print_only_what_is_under_them() -> None:
