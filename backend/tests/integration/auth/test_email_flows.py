@@ -14,8 +14,9 @@ from crudauth.email.constants import EmailKind
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.infrastructure.auth.browser import KNOWN_COOKIE
 from src.infrastructure.auth.deps import REDIRECT_MAX_LENGTH
-from src.infrastructure.auth.setup import email_config
+from src.infrastructure.auth.setup import auth, email_config
 from src.infrastructure.config.settings import settings
 from src.interfaces.main import app
 from src.modules.common.constants import INVALID_REQUEST_MESSAGE
@@ -139,6 +140,7 @@ class TestResettingAPassword:
         )
 
         assert reset.status_code == 200
+        assert KNOWN_COOKIE in reset.cookies and auth.sessions.session_cookie_name not in reset.cookies
         assert [(message["to"], message["kind"]) for message in delivered] == [(test_user["email"], "reset_password")]
         assert (await other.get("/api/v1/users/me")).status_code == 401
         assert (await client.get("/api/v1/users/me")).status_code == 401

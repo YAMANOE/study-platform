@@ -36,7 +36,10 @@ LOCKED: dict[int | str, dict[str, Any]] = {403: {"description": "Not in the stud
 # No page of a book, and nothing printed on one, while an exam runs (D278). What stays open names books, lessons and pages.
 EXAM_RUNNING: dict[int | str, dict[str, Any]] = {409: {"description": "An exam is under way"}}
 NO_PAGE: dict[int | str, dict[str, Any]] = {404: {"description": "No such book, or no record for this page"}}
-TOO_MANY: dict[int | str, dict[str, Any]] = {429: {"description": "As many pages as a minute or a day has"}}
+TOO_MANY: dict[int | str, dict[str, Any]] = {
+    429: {"description": "As many pages as a minute or a day has"},
+    503: {"description": "The day's pages could not be counted: try again in a moment"},
+}
 
 router = APIRouter(tags=["Library"], dependencies=[Depends(get_current_student)], responses=UNAUTHENTICATED)
 
@@ -271,6 +274,7 @@ async def read_page_image(
     summary="Read an activity's explanation",
     responses={
         **LOCKED,
+        **TOO_MANY,
         404: {"description": "No such example or question"},
         409: {"description": "An exam is under way, or study is on another device"},
     },
@@ -280,6 +284,13 @@ async def read_page_image(
         require_study_device(StudyUse.READ),
     ],
 )
-async def read_explanation(activity_id: ActivityIdQuery, db: AsyncSessionDep) -> ExplanationRead:
-    """What the full-screen player shows. Today a board draft: the book's printed steps with made-up times, no voice."""
-    return await explanation.read_explanation(db, activity_id)
+async def read_explanation(activity_id: ActivityIdQuery, db: AsyncSessionDep, caller: CurrentStudentDep) -> ExplanationRead:
+    """What the full-screen player shows. Today a board draft: the book's printed steps with made-up times, no voice.
+
+    The words are the pages' own, so they count toward the day like the pages (D282).
+    """
+    shown, pages = await explanation.read_explanation_with_pages(db, activity_id)
+    for page in pages:
+        await limits.count_page(caller.student.id, activity_id.split("/")[0], page)
+
+    return shown

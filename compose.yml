@@ -48,6 +48,8 @@ services:
   redis:
     image: redis:7
     restart: unless-stopped
+    # Kept on disk, here and wherever else it runs: a limiter that starts empty gives every student a new day of pages and
+    # frees every locked account.
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data

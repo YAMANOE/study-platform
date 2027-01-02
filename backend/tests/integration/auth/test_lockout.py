@@ -14,7 +14,8 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.auth.browser import BROWSER_COOKIE, KNOWN_COOKIE
-from src.infrastructure.auth.lockout import DeviceLockout, known_device
+from src.infrastructure.auth.lockout import CROWDED_SECONDS, DeviceLockout, known_device
+from src.infrastructure.auth.setup import auth
 from src.modules.s01_identity.user.models import User
 from tests.integration.identity.helpers import CODE, Browser
 from tests.integration.skeleton.test_students import PASSWORD, register
@@ -129,6 +130,43 @@ async def test_a_classroom_that_signs_in_rightly_uses_nothing_up(lockout: Device
     for one in range(40):
         assert await may(lockout, SCHOOL, f"student_{one}") and await may(lockout, SCHOOL, f"student_{one}")
         await lockout.check_and_record(SCHOOL, f"student_{one}", success=True)
+
+
+async def test_an_address_full_of_right_passwords_under_way_waits_seconds(lockout: DeviceLockout):
+    for one in range(9):
+        assert await may(lockout, SCHOOL, f"student_{one}")
+
+    for _ in range(5):
+        assert await lockout.check_and_record(SCHOOL, STUDENT) == (False, 0, CROWDED_SECONDS)
+    await lockout.check_and_record(SCHOOL, "student_0", success=True)
+
+    assert await may(lockout, SCHOOL, STUDENT)
+    assert await may(lockout, HOME, STUDENT)
+
+
+async def test_an_address_full_of_wrong_passwords_waits_until_the_window_ends(
+    lockout: DeviceLockout, pass_time: Callable[[float], None]
+):
+    for one in range(9):
+        assert await may(lockout, SCHOOL, f"student_{one}")
+        await lockout.record_wrong(SCHOOL)
+    pass_time(100)
+
+    assert 798 <= await wait_of(lockout, SCHOOL, STUDENT) <= 800
+    pass_time(799)
+    assert not await may(lockout, SCHOOL, STUDENT)
+    pass_time(2)
+    assert await may(lockout, SCHOOL, STUDENT)
+
+
+async def test_a_wrong_password_at_the_door_is_told_from_one_under_way(client: AsyncClient, tablet: Browser, monkeypatch):
+    monkeypatch.setattr(auth.runtime.lockout, "address_attempts", 2)
+    stranger = Browser(client)
+    await errs(stranger, times=2)
+
+    refused = await stranger.sign_in("somebody_else")
+    assert refused.status_code == 429 and 800 < int(refused.headers["retry-after"]) <= 900
+    assert (await tablet.sign_in(STUDENT)).status_code == 200
 
 
 async def test_a_right_password_gives_back_its_own_tries_and_not_a_strangers(lockout: DeviceLockout):

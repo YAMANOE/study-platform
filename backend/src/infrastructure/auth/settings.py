@@ -30,7 +30,7 @@ class AuthSettings(BaseSettings):
     """The same for all the devices together that never signed in to the account."""
     LOGIN_MAX_ATTEMPTS_ADDRESS: int = config("LOGIN_MAX_ATTEMPTS_ADDRESS", default=200, cast=int)
     """And for those behind one address, on any account. A sign-in under way counts until its password proves right, so this
-    has to hold a whole school at the bell."""
+    has to hold a school at the bell: the next ones are told to try again in seconds. Measure it again on the real server."""
     LOGIN_ATTEMPT_WINDOW_SECONDS: int = config("LOGIN_ATTEMPT_WINDOW_SECONDS", default=900, cast=int)
     LOGIN_LOCKOUT_BASE_SECONDS: int = config("LOGIN_LOCKOUT_BASE_SECONDS", default=300, cast=int)
     LOGIN_LOCKOUT_MAX_SECONDS: int = config("LOGIN_LOCKOUT_MAX_SECONDS", default=3600, cast=int)

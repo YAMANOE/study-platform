@@ -16,7 +16,7 @@ from src.infrastructure.auth.setup import auth
 from src.infrastructure.config.settings import settings
 from src.modules.s01_identity.consent.constants import JORDAN_TIME
 from src.modules.s05_library.exceptions import PagesOfTheDayError
-from src.modules.s05_library.limits import count_page
+from src.modules.s05_library.limits import count_page, pages_within_the_day
 from tests.integration.entitlements.helpers import subscribed
 from tests.integration.identity.helpers import Browser
 from tests.integration.library.conftest import Shelf
@@ -138,6 +138,18 @@ async def test_the_next_day_starts_again_and_another_student_has_their_own(monke
     assert refused.value.extra["retry_after"] == 12 * 60 * 60 + 1
     await count_page(FIRST, "BOOK", 2, NOON + timedelta(days=1))
     await count_page(SECOND, "BOOK", 2, NOON)
+
+
+async def test_what_may_still_be_shown_is_read_without_counting(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "LIBRARY_PAGES_A_DAY", 3)
+    for page in (1, 2):
+        await count_page(FIRST, "BOOK", page, NOON)
+    asked = [("BOOK", 7), ("BOOK", 7), ("OTHER", 1), ("BOOK", 2)]
+
+    for _ in range(2):
+        assert await pages_within_the_day(FIRST, asked, NOON) == [("BOOK", 7), ("BOOK", 2)]
+    assert await pages_within_the_day(SECOND, asked, NOON) == [("BOOK", 7), ("OTHER", 1), ("BOOK", 2)]
+    await count_page(FIRST, "BOOK", 7, NOON)
 
 
 async def test_a_page_that_cannot_be_counted_stays_closed_for_now(student: AsyncClient, monkeypatch: pytest.MonkeyPatch):
