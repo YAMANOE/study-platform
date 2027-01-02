@@ -67,9 +67,10 @@ def _mark(token: str, user: Any) -> str:
 
 async def check_password(db: AsyncSession, identifier: str, password: str, request: Request) -> Any:
     """``auth.authenticate_password``, which also says to the lockout whether this browser is known to the account."""
-    user = await auth.repo.resolve_login(db, identifier)
+    marks = [one for one in request.cookies.get(KNOWN_COOKIE, "").split(".") if one]
+    # Without a mark there is nothing to look up, and a browser that is locked out costs the database nothing.
+    user = await auth.repo.resolve_login(db, identifier) if marks else None
     mark = _mark(request.cookies.get(BROWSER_COOKIE, ""), user) if user is not None else None
-    marks = request.cookies.get(KNOWN_COOKIE, "").split(".")
     known = mark is not None and any(hmac.compare_digest(mark.encode(), one.encode()) for one in marks)
     asked = known_device.set(mark if known else None)
     try:

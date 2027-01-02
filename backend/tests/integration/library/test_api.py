@@ -376,8 +376,8 @@ async def test_the_lessons_of_an_unknown_book(student: AsyncClient):
 async def test_the_image_is_private(student: AsyncClient):
     answer = await student.get(f"{PAGES}/10/image", headers={"Accept-Encoding": "gzip"})
 
-    assert (answer.status_code, answer.content) == (200, png(shade=10))
-    assert answer.headers["content-type"] == "image/png"
+    assert (answer.status_code, answer.headers["content-type"]) == (200, "image/jpeg")
+    assert answer.headers["content-encoding"] == "identity"
     assert answer.headers["cache-control"] == "private, no-cache"
 
     again = await student.get(f"{PAGES}/10/image", headers={"If-None-Match": answer.headers["etag"]})
