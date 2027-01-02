@@ -140,6 +140,12 @@ async def _after_email_changed(user: dict[str, Any], *, db: AsyncSession, contex
     await record_the_confirmed_email(user, db=db, context=context)
 
 
+async def _after_a_refused_login(identifier: str, *, user: dict[str, Any] | None, reason: str, context: HookContext) -> None:
+    await record_a_refused_login(identifier, user=user, reason=reason, context=context)
+    if isinstance(auth.runtime.lockout, DeviceLockout) and context.ip_address is not None:
+        await auth.runtime.lockout.record_wrong(context.ip_address)
+
+
 email_config = EmailConfig(sender=EMAIL_SENDER, frontend_url=settings.FRONTEND_URL.rstrip("/"))
 
 auth = CRUDAuth(
@@ -153,7 +159,7 @@ auth = CRUDAuth(
     trusted_proxy_hops=settings.TRUSTED_PROXY_HOPS,
     fresh_sign_in_seconds=_fresh_sign_in_seconds(),
     hooks=AuthHooks(
-        on_login_failed=record_a_refused_login,
+        on_login_failed=_after_a_refused_login,
         on_lockout=record_a_lockout,
         on_oauth_login=refresh_the_provider_profile,
         on_after_password_reset=void_the_recovery_code,

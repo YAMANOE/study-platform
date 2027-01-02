@@ -140,7 +140,12 @@ async def start_of_activity(db: AsyncSession, activity_id: str) -> str:
 
 
 async def read_explanation(db: AsyncSession, activity_id: str) -> ExplanationRead:
-    """The board draft of an activity, or why there is none.
+    """The board draft of an activity, or why there is none."""
+    return (await read_explanation_with_pages(db, activity_id))[0]
+
+
+async def read_explanation_with_pages(db: AsyncSession, activity_id: str) -> tuple[ExplanationRead, list[int]]:
+    """The same, and the pages its words are printed on.
 
     An activity with a page missing is not shown in part (D200, S05).
 
@@ -156,28 +161,30 @@ async def read_explanation(db: AsyncSession, activity_id: str) -> ExplanationRea
 
     questions, steps = _gather(parts)
     if not steps and not (begins_elsewhere or ends_elsewhere):
-        return ExplanationRead(activity_id=start, status="not_prepared", not_prepared_reason="no_steps")
+        return ExplanationRead(activity_id=start, status="not_prepared", not_prepared_reason="no_steps"), []
 
     statement, statement_elsewhere = await _statement_above(book, parts[0])
     if begins_elsewhere or ends_elsewhere or statement_elsewhere or _lacks_first_step(steps):
-        return ExplanationRead(activity_id=start, status="not_prepared", not_prepared_reason="page_missing")
+        return ExplanationRead(activity_id=start, status="not_prepared", not_prepared_reason="page_missing"), []
 
     pages = {part.page.pdf_page: part.page for part in parts}.values()
     timed = _on_the_clock(steps)
     results = [part.element["result"] for part in parts if part.element["result"]]
 
-    return ExplanationRead(
+    shown = ExplanationRead(
         activity_id=start,
         status="board_draft",
         # Every page starts at version 1, so an activity nobody reloaded is at BOARD_DRAFT_VERSION.
         version=BOARD_DRAFT_VERSION + sum(page.version - 1 for page in pages),
         review_status=REVIEWED if all(page.review_status == REVIEWED for page in pages) else UNREVIEWED,
         duration_ms=timed[-1].end_ms,
-        question=_join([*statement, *(part.element["text"] for part in parts)]) or None,
+        question=_join([part.element["text"] for part in [*statement, *parts]]) or None,
         questions=questions,
         steps=timed,
         result=results[-1] if results else None,
     )
+
+    return shown, sorted({part.page.pdf_page for part in [*statement, *parts]})
 
 
 @dataclass(frozen=True)
@@ -207,15 +214,15 @@ async def read_worked_out(db: AsyncSession, activity_id: str) -> WorkedOut:
     solution = Solution.model_validate(stored) if stored is not None else None
 
     return WorkedOut(
-        _join([*above, *(part.element["text"] for part in parts)]),
+        _join([part.element["text"] for part in [*above, *parts]]),
         (solution.steps or solution.platform_explanation or []) if solution else [],
         solution.result if solution else None,
     )
 
 
-async def _statement_above(book: _Book, part: _Part) -> tuple[list[str], bool]:
-    """The texts printed above a question that belong to it, outermost first, and whether some are on a missing page."""
-    texts: list[str] = []
+async def _statement_above(book: _Book, part: _Part) -> tuple[list[_Part], bool]:
+    """The parts printed above a question that belong to it, outermost first, and whether some are on a missing page."""
+    above: list[_Part] = []
     missing = False
     while part.element["parent_id"] is not None:
         parent = await book.part(part.element["parent_id"])
@@ -223,11 +230,11 @@ async def _statement_above(book: _Book, part: _Part) -> tuple[list[str], bool]:
             break
 
         parts, begins_elsewhere = await book.back_to_start(parent)
-        texts = [found.element["text"] for found in parts] + texts
+        above = parts + above
         missing = missing or begins_elsewhere
         part = parts[0]
 
-    return texts, missing
+    return above, missing
 
 
 def _join(texts: list[str]) -> str:

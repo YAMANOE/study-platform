@@ -29,7 +29,9 @@ class _QueuedPool(ConnectionPool):
             raise RedisConnectionError("No connection came free in time.") from error
 
         # One that cannot connect is handed to ``release`` by this very call, and the place with it.
-        return await super().get_connection()
+        connection: Connection = await super().get_connection()
+
+        return connection
 
     async def release(self, connection: Any) -> None:
         try:

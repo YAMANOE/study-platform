@@ -14,6 +14,7 @@ password of their own, and are mounted behind the budget crudauth counts a passw
 against, which is the account's rather than the caller's address.
 """
 
+from contextvars import ContextVar
 from typing import Annotated, Any, cast
 
 from crudauth import Principal
@@ -28,6 +29,7 @@ from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...modules.s01_identity.recovery.after_reset import void_the_recovery_code
 from ...modules.s01_identity.student.exceptions import PasswordRequiredError
 from ...modules.s01_identity.student.service import is_student_account
 from ...modules.s01_identity.study.service import study_browser
@@ -84,18 +86,26 @@ async def _a_student_types_the_password(
         raise PasswordRequiredError(f"account {principal.user_id} is a student's")
 
 
-def _hand_over_the_answer(request: Request, response: Response) -> None:
-    """crudauth's password change leaves no cookie itself, and its hook is given the request alone."""
-    request.state.answer = response
+_under_way: ContextVar[tuple[Request, Response]] = ContextVar("_under_way")
+
+
+async def _hand_over_the_answer(request: Request, response: Response) -> None:
+    """crudauth's routes for a new password leave no cookie themselves, and do not hand their answer to a hook."""
+    _under_way.set((request, response))
 
 
 async def _keep_this_browser_known(user: dict[str, Any], *, db: AsyncSession, context: HookContext) -> None:
-    """After a password change, or a stranger could lock the student's own device until its next sign-in (D282)."""
-    if context.request is not None:
-        await remember_after_new_password(db, context.request, context.request.state.answer, user["username"])
+    """After a new password, or a stranger could lock the student's own device until its next sign-in (D282)."""
+    await remember_after_new_password(db, *_under_way.get(), user["username"])
+
+
+async def _after_password_reset(user: dict[str, Any], *, db: AsyncSession, context: HookContext) -> None:
+    await void_the_recovery_code(user, db=db, context=context)
+    await _keep_this_browser_known(user, db=db, context=context)
 
 
 crud_auth.hooks.on_after_password_changed = _keep_this_browser_known
+crud_auth.hooks.on_after_password_reset = _after_password_reset
 
 
 def _mount(source: APIRouter) -> None:
@@ -112,10 +122,10 @@ def _mount(source: APIRouter) -> None:
             target = session_only if api_route.path in SESSION_ONLY_PATHS else open_router
             target.routes.append(api_route)
 
-    guards = [Depends(body_a_database_can_hold), Depends(a_redirect_a_link_can_carry)]
+    guards = [Depends(body_a_database_can_hold), Depends(a_redirect_a_link_can_carry), Depends(_hand_over_the_answer)]
     session = Depends(get_session_principal)
     router.include_router(open_router, dependencies=guards)
-    router.include_router(session_only, dependencies=[*guards, session, Depends(_hand_over_the_answer)])
+    router.include_router(session_only, dependencies=[*guards, session])
     router.include_router(counted, dependencies=[*guards, session, Depends(_password_budget)])
     router.include_router(staff, dependencies=[*guards, Depends(_a_student_types_the_password)])
 

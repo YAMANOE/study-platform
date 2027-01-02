@@ -3,10 +3,13 @@
 from typing import Any
 
 import pytest
+from crudauth.ratelimit import MemoryRateLimiterBackend
 from httpx import AsyncClient, Response
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.infrastructure.auth.setup import auth
+from src.infrastructure.config.settings import settings
 from src.modules.s05_library.constants import STEP_MAX_MS, STEP_MIN_MS
 from src.modules.s05_library.explanation import step_duration_ms
 from src.modules.s05_library.models import BookPage
@@ -251,3 +254,17 @@ def test_a_step_stays_between_the_bounds_and_longer_maths_longer():
     assert step_duration_ms("$" + "x+" * 500 + "$", "س" * 900) == STEP_MAX_MS
     assert step_duration_ms(r"$\frac{x+1}{2}+y=10$", None) > step_duration_ms("$x+y=10$", None)
     assert step_duration_ms(r"$\sin x+a+b+c+d+e$", None) == step_duration_ms(r"$\operatorname x+a+b+c+d+e$", None)
+
+
+async def test_its_words_count_as_the_pages_they_are_printed_on(student: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+    """Two pages for an example over two, once however often it is asked for."""
+    monkeypatch.setattr(settings, "LIBRARY_PAGES_A_DAY", 2)
+    for _ in range(2):
+        assert (await ask(student, "p010/ex1")).status_code == 200
+    assert (await student.get(f"/api/v1/library/books/{BOOK}/pages/11")).status_code == 200
+    monkeypatch.setattr(settings, "LIBRARY_PAGES_A_DAY", 1)
+    monkeypatch.setattr(auth.runtime, "rate_limiter", MemoryRateLimiterBackend())
+
+    refused = await ask(student, "p010/ex1")
+    assert (refused.status_code, refused.json()["code"]) == (429, "pages_of_the_day_reached")
+    assert "steps" not in refused.json()

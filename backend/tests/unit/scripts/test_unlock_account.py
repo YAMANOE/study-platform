@@ -12,6 +12,7 @@ from crudauth.ratelimit.constants import LOCKOUT_NAMESPACE
 from crudauth.utils import canonical_identifier
 from httpx import AsyncClient
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import scripts.unlock_account as unlock_module
@@ -156,6 +157,20 @@ class TestAClearThatDoesNotLand:
 
         with pytest.raises(SeedError, match="Could not reach the login limiter"):
             await unlock_account(test_user["username"], OWNER)
+
+    async def test_nothing_is_freed_where_the_record_cannot_be_kept(
+        self, client: AsyncClient, test_user: dict, behind_a_proxy, monkeypatch
+    ):
+        async def refuses(self: AsyncSession) -> None:
+            raise OperationalError("COMMIT", {}, Exception("gone"))
+
+        await _lock(client, test_user["username"])
+        with monkeypatch.context() as broken:
+            broken.setattr(AsyncSession, "commit", refuses)
+            with pytest.raises(SeedError, match="write the record"):
+                await unlock_account(test_user["username"], OWNER)
+
+        assert await _login(client, test_user["username"], test_user["password"]) == 429
 
     @pytest.mark.parametrize(("locked_for", "failures"), [(120, 0), (0, 5)])
     async def test_what_survives_the_clear_is_an_error(

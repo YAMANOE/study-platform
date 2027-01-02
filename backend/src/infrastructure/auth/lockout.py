@@ -6,6 +6,9 @@ student out. Here three budgets stand apart:
 - a device that signed in to this account before has one of its own, which nobody else's tries use up;
 - any other device shares one with whoever tries the same account from the same address;
 - all those others together have a wide one for each account and for each address, against guessing from many places.
+
+An address is never locked. A sign-in takes one of its places until the password proves right, so a school at the bell can
+fill them without an error: whoever finds none waits seconds, and until the window ends only when wrong passwords filled them.
 """
 
 import secrets
@@ -24,10 +27,14 @@ known_device: ContextVar[str | None] = ContextVar("known_device", default=None)
 """The mark of the device a password is being checked for, when it signed in to the same account before."""
 
 
+CROWDED_SECONDS = 5
+
+
 @dataclass(frozen=True)
 class _Budget:
     key: str
     tries: int
+    address: bool = False
 
 
 class DeviceLockout(LockoutPolicy):
@@ -52,7 +59,7 @@ class DeviceLockout(LockoutPolicy):
         return (
             _Budget(f"pair:{ip}:{user}:{freed}", self.max_attempts),
             _Budget(f"user:{user}", self.account_attempts),
-            _Budget(f"ip:{ip}", self.address_attempts),
+            _Budget(f"ip:{ip}", self.address_attempts, address=True),
         )
 
     async def check_and_record(self, ip_address: str, username: str, success: bool = False) -> tuple[bool, int | None, int]:
@@ -74,11 +81,33 @@ class DeviceLockout(LockoutPolicy):
             over = [(one, of) for one, of in zip(budgets, left, strict=True) if of < 0]
             if not over:
                 return True, min(left), 0
+            if (address := next((one for one, _ in over if one.address), None)) is not None:
+                # No password is looked at, so the try costs nobody anything.
+                for one in budgets:
+                    await self._give_back(one, 1)
+                return False, 0, await self._until_there_is_room(address)
 
             return False, 0, max([await self._lock(one, first=of == -1, own=one is budgets[0]) for one, of in over])
         except Exception as error:
             logger.warning(f"The sign-in lockout could not count: {type(error).__name__}")
             return (True, None, 0) if self.fail_open else (False, 0, self.lockout_base)
+
+    async def _until_there_is_room(self, address: _Budget) -> int:
+        wrong = await self.backend.get_count(f"{LOCKOUT_NAMESPACE}:wrong:{address.key}") or 0
+        if wrong < address.tries:
+            return CROWDED_SECONDS
+
+        return max(await self.backend.get_ttl(f"{LOCKOUT_NAMESPACE}:{address.key}"), 1)
+
+    async def record_wrong(self, ip_address: str) -> None:
+        """A password that was looked at and is wrong. It decides nothing but how long the next ones are told to wait."""
+        if known_device.get() is not None:
+            return
+        try:
+            key = f"{LOCKOUT_NAMESPACE}:wrong:ip:{client_ip_key(ip_address)}"
+            await self.backend.increment(key, 1, self.attempt_window)
+        except Exception as error:
+            logger.warning(f"The sign-in lockout could not count: {type(error).__name__}")
 
     async def _lock(self, budget: _Budget, *, first: bool, own: bool) -> int:
         """Lock one budget, and answer for how long. Its count ends with the lock, so that whoever waited starts again.

@@ -283,8 +283,8 @@ The page as the book prints it, for reading. The original PNG is kept untouched 
 - It is WebP when the browser names it in `Accept` (`image/webp`, not `image/*`), and JPEG when it does not. Every width carries the code and counts as the page: one of 240 pixels can be read when it is enlarged. Look at `Content-Type`, not at the address.
 - What it is drawn from is the setting `LIBRARY_PAGE_IMAGES`: `webp-exact` (the default: at full width every pixel is the original's, until the code is drawn and the picture written at quality 92), `webp-q92`, `avif-q80` (with `webp-exact` for a browser without AVIF) or `original`. After changing it, make the versions (`backend/README.md`).
 - `Cache-Control: private, no-cache`, `Vary: Accept`, and an `ETag` for each version and student: the browser may keep the image but asks again before each use, and gets 304 without a body when it is the same. After signing out it gets 401.
-- The guards are the page's own: plan, consent, and the study device (409 `study_on_another_device`).
-- 429 `pages_of_the_day_reached`, with `Retry-After` until midnight in Jordan, after 600 different pages in a day (`LIBRARY_PAGES_A_DAY`). The page's JSON and its picture count as one, and the same page again is free.
+- The guards are the page's own: plan, consent, no exam under way (409 `exam_in_progress`), and the study device (409 `study_on_another_device`).
+- 429 `pages_of_the_day_reached`, with `Retry-After` until midnight in Jordan, after 600 different pages in a day (`LIBRARY_PAGES_A_DAY`). The page's JSON and its picture count as one, and the same page again is free. An activity's explanation prints the words of its pages, so it counts them too and answers the same 429 and 503.
 - 503 `page_not_counted`, with `Retry-After: 5`, when the limiter does not answer: nobody knows how many pages the student opened, so the page stays closed. It is not the day's limit: say «try again in a moment», and keep what is already on the screen.
 - 404 `page_not_prepared` when there is no record for that page.
 

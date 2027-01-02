@@ -98,14 +98,15 @@ async def unlock_account(identifier: str, by: str) -> tuple[str, ...]:
             if owner is None:
                 raise SeedError("--by names no owner.")
 
-            # Written first and kept last: no account is freed where the record cannot be written.
+            # Kept before anything is freed: a record of a release that then failed is better than one that is missing.
             await record_action(session, staff(owner), "account.unlock", on=(TargetKind.ACCOUNT, account.id))
-            cleared = (str(account.username), str(account.email))
-            for held in cleared:
-                await _clear(held)
             await session.commit()
         except SQLAlchemyError as error:
             raise SeedError(f"Could not read the account or write the record: {type(error).__name__}") from error
+
+    cleared = (str(account.username), str(account.email))
+    for held in cleared:
+        await _clear(held)
 
     logger.info(f"Login lockout cleared for {len(cleared)} identifiers of one account.")
 

@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
+from sqlalchemy.exc import TimeoutError
 
 from src.modules.common.constants import GENERIC_ERROR_MESSAGE
 from src.modules.common.exceptions import (
@@ -44,6 +45,10 @@ def _create_test_app() -> FastAPI:
     async def raise_validation():
         raise ValidationError("name must be at least 2 chars")
 
+    @app.get("/crowded")
+    async def raise_no_connection():
+        raise TimeoutError("QueuePool limit of size 20 overflow 0 reached")
+
     @app.get("/unhandled")
     async def raise_unhandled():
         raise RuntimeError("unexpected internal failure")
@@ -54,6 +59,15 @@ def _create_test_app() -> FastAPI:
 @pytest.fixture
 def test_app():
     return _create_test_app()
+
+
+@pytest.mark.asyncio
+async def test_no_database_connection_left_asks_to_come_back(test_app):
+    async with AsyncClient(transport=ASGITransport(app=test_app), base_url="http://test") as client:
+        answer = await client.get("/crowded")
+
+    assert (answer.status_code, answer.json()["code"], answer.headers["retry-after"]) == (503, "busy", "10")
+    assert "QueuePool" not in answer.text
 
 
 @pytest.mark.asyncio
