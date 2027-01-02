@@ -5,7 +5,8 @@
 
 ``--generated`` holds the generator's ``generated.json`` and its figures, ``--checked`` the checker's ``compare.json`` and
 ``summary.json``. Both are outside the repository, and stay there. Without ``--checked`` every new question waits.
-``--ledger`` holds a line of JSON for each folder a checker handed back: the two agents and the hashes of the files.
+``--ledger`` holds a line of JSON for each folder a checker handed back: the two agents, the hashes of the files,
+and ``use``: ``practice_only``, which is also what a line without it means, or ``full``.
 A question that quotes a verse or a hadith is held, and its words are not stored. The whole Quran is always compared with.
 ``--scripture-digests`` holds the digests of what the books quote, hadiths above all (``docs/scripture-digests.md``);
 a set of Arabic or of Islamic education is refused without them. ``--page-records`` holds page records that still have
@@ -43,7 +44,7 @@ from .models import QuestionLoad, QuestionRelease
 from .protected_wording import Overlap, ProtectedWording
 from .question_files import CheckedSet, GeneratedRecord, GeneratedSet, problem_in, read_checked, read_generated
 from .question_gate import hold_without_words, judged_with, record_decision, replace_reveals
-from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, Why, decide
+from .question_rules import Decision, Grant, OptionsOnly, Reason, State, Stock, Use, Why, decide
 from .schemas import CheckEvidence, LoadReport, NotAsChecked, ReasonRead, Refused, as_reasons
 
 NAMESPACE = uuid.UUID("5c0f5d0e-6d0b-5f0e-9d52-6f7a1c8a2b10")
@@ -184,8 +185,10 @@ class _Sieve:
         cleared = verdict is not None and verdict.wording_cleared and not self._is_stale(record)
         near = {*sheets, *range(lesson.first_page, lesson.last_page + 1)}
         overlap = self._wording.overlap(texts, [f"{record.book}/p{sheet:03d}" for sheet in near])
+        # Two fields that only meet by chance make a run now and then, so a run across them waits for the checker's word.
+        suspect = overlap is Overlap.WORDS or self._wording.across(texts)
         found = self._wording.in_any(texts) or bool(verdict and verdict.wording_found) or overlap is Overlap.PASSAGE
-        wording = found or (overlap is Overlap.WORDS and not cleared)
+        wording = found or (suspect and not cleared)
         if wording and not found:
             self.suspected.add(record.id)
         try:
@@ -275,6 +278,7 @@ def _digest(name: str, stock: Stock, checked: CheckedSet | None, judged: list[_J
         "stock": stock.value,
         "options": checked and [checked.options_only.value, checked.options_guessed, checked.options_tried],
         "checked": checked and checked.file_hash,
+        "grant": checked and checked.grant.value,
         "reveals": sorted((checked and checked.reveals) or []),
         "refused": [one.model_dump() for one in refused],
         "judged": [
@@ -315,6 +319,8 @@ async def load(
     if checked is not None and ledger is None:
         raise QuestionLoadError("verdicts are read only with the ledger that vouches for them: --ledger is needed")
     verdicts = read_checked(checked, given, ledger) if checked is not None and ledger is not None else None
+    if verdicts is not None and verdicts.grant is not Grant.FULL and stock is Stock.EXAM:
+        raise QuestionLoadError("the ledger gives this set for practice only: it is no stock for exams")
     book_ids = {record.book for record in given.records}
     try:
         wording = ProtectedWording.from_files(scripture_digests, page_records)
@@ -401,7 +407,9 @@ async def _load(
         if how == "new_version" and not one.from_checker:
             waiting.append(one.candidate.question_id)
         key = (one.candidate.question_id, version)
-        done["decided"] += await record_decision(db, row, key, one.decision, one.evidence, from_checker=one.from_checker)
+        done["decided"] += await record_decision(
+            db, row, key, one.decision, one.evidence, from_checker=one.from_checker, grant=_grant(checked)
+        )
     if checked is not None and checked.reveals is not None:
         stored = set(ids)
         await replace_reveals(db, load_id, stored, {pair for pair in checked.reveals if stored.issuperset(pair)})
@@ -410,6 +418,10 @@ async def _load(
     row.report = report.model_dump(mode="json")
 
     return report
+
+
+def _grant(checked: CheckedSet | None) -> Grant:
+    return checked.grant if checked is not None else Grant.PRACTICE_ONLY
 
 
 def _is_question_id(name: str) -> bool:
@@ -469,6 +481,7 @@ async def _report(
             for one in rows
             if one.question_id in confirmed and one.state != State.CONFIRMED
         ],
+        grant=_grant(checked),
         options_only=OptionsOnly(row.options_only),
         options_guessed=row.options_guessed,
         options_tried=row.options_tried,
@@ -488,6 +501,7 @@ def describe(report: LoadReport) -> str:
         f"refused {len(report.refused)}. Decisions made or changed: {report.decided}.",
         f"They stand now: {counted(report.states)}. Reasons against: {counted(report.reasons)}.",
         f"May be used for: {counted(report.uses)}.",
+        f"The ledger gives it: {report.grant.value}.",
         f"Options-only gate: {report.options_only.value}"
         + (f", {report.options_guessed} of {report.options_tried} guessed." if report.options_tried else "."),
         f"Compared with the Quran, {report.scripture_digests} digests of what the books quote, "

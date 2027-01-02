@@ -9,6 +9,7 @@ Status: built, 2027-01-01. The wording of a verse, a hadith or an athar is never
 | `hadith_layer_windows4.bin` | outside the repository | hadiths of pages read since, from the PDF's own text layer, which loses letters | 4 |
 | `page_words.bin` | outside the repository | the verses and hadiths printed on each page of a book | 1 and 2, of that page only |
 | `glossary_words.bin` | outside the repository | the words of a page's verses that its glossary prints again in ordinary type | the whole entry, one or two, of that page only |
+| `verse_only_words.bin` | outside the repository | content words of a page's verses and hadiths that the book's own prose of that lesson never uses | 1, with any ending, of that page only |
 
 A digest is BLAKE2b, 5 bytes, over the words joined by one space. A file is its digests sorted and joined, nothing else. Runs of 3 use `protected_wording._words` (no marks, no alif, no joined «و» or «ف»); runs of 4 use `s10_assistant/arabic.letters`. Changing either function means making its files again.
 
@@ -18,11 +19,11 @@ A digest is BLAKE2b, 5 bytes, over the words joined by one space. A file is its 
 
 | The question shares | Then |
 |---|---|
-| one piece or two, each of one or two words | it is held, until a checker who saw this version writes `"text_contains_verse_or_hadith_wording": false` |
+| one piece or two, each of one or two words; or one word of `verse_only_words.bin`, anywhere in a sentence | it is held, until a checker who saw this version writes `"text_contains_verse_or_hadith_wording": false` |
 | three words in a row; or two pieces that meet again, the end of one with the start of the other; or three different pieces | it is the passage. It is held without its text, and no file clears it |
 | one word of `glossary_words.bin`, anywhere in a sentence | the same: a glossary's word is the verse's word, and is shown by its picture |
 
-A run from the other files is never cleared either. It is also looked for from the end of one field to the start of any other.
+A run from the other files inside one field is never cleared either. A run from the end of one field to the start of another may be a passage cut in two or chance, so it holds the question until the checker clears it, like one or two words.
 
 Making them: the tools that read the books write them (`verse_rule.py finish` after each page, `scripture_digests_from_records.py` for the old records), beside the books.
 

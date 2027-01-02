@@ -17,11 +17,13 @@ from ..s06_content_prep.question_content import LABEL_MAX_LENGTH, PATTERN_ID_PAT
 from .exam_release import ReleasedFigure
 from .exceptions import QuestionLoadError
 from .protected_wording import CHECKER_FOUND
-from .question_rules import OptionsOnly, Reason, Why
+from .question_rules import Grant, OptionsOnly, Reason, Why
 from .schemas import CheckEvidence
 
 Label = Annotated[str, Field(min_length=1, max_length=LABEL_MAX_LENGTH, pattern=r"\S")]
 PatternId = Annotated[str, StringConstraints(pattern=PATTERN_ID_PATTERN)]
+GRANTS_FULL_USE = "orchestrator"
+"""Who gives out the work, and alone may open more than practice."""
 SPECIALIST_CLEARED = "الآن"
 """What the checker of a religious subject writes when a student may see the question without a specialist."""
 
@@ -195,6 +197,7 @@ class Verdict:
 @dataclass(frozen=True)
 class CheckedSet:
     file_hash: str
+    grant: Grant
     verdicts: dict[str, Verdict]
     options_only: OptionsOnly
     options_guessed: int | None
@@ -264,7 +267,7 @@ def read_checked(directory: Path, generated: GeneratedSet, ledger: Path) -> Chec
     path = directory / "compare.json"
     content, listed = _read(path)
     summary_content, summary = _read(directory / "summary.json")
-    _vouched_for(
+    grant = _vouched_for(
         ledger,
         {
             "compare_sha256": hashlib.sha256(content).hexdigest(),
@@ -283,6 +286,7 @@ def read_checked(directory: Path, generated: GeneratedSet, ledger: Path) -> Chec
 
     return CheckedSet(
         file_hash=hashlib.sha256(content).hexdigest(),
+        grant=grant,
         verdicts=verdicts,
         # A checker of a repair judges what changed, and its pairs may name the questions that did not.
         **_reveals(summary, sorted({*verdicts, *(one.id for one in generated.records)})),
@@ -290,11 +294,13 @@ def read_checked(directory: Path, generated: GeneratedSet, ledger: Path) -> Chec
     )
 
 
-def _vouched_for(ledger: Path, hashes: dict[str, str]) -> None:
-    """Whoever gave the work out writes a line when a checker hands back: who wrote, who checked, and the files as they were.
+def _vouched_for(ledger: Path, hashes: dict[str, str]) -> Grant:
+    """Whoever gave the work out writes a line when a checker hands back: who wrote, who checked, the files as they were,
+    and what the set may be used for.
 
     Raises:
-        QuestionLoadError: No line names these verdicts, a file has changed since, or one agent did both.
+        QuestionLoadError: No line names these verdicts, a file has changed since, one agent did both, or ``use``
+            is not theirs to give.
     """
     try:
         lines = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -310,6 +316,14 @@ def _vouched_for(ledger: Path, hashes: dict[str, str]) -> None:
     writer, checker = line.get("generator_agent"), line.get("checker_agent")
     if not writer or not checker or writer == checker:
         raise QuestionLoadError(f"{ledger}: the line has to name two different agents")
+    try:
+        grant = Grant(line.get("use", Grant.PRACTICE_ONLY))
+    except ValueError as error:
+        raise QuestionLoadError(f"{ledger}: {error}") from error
+    if grant is Grant.FULL and line.get("recorded_by") != GRANTS_FULL_USE:
+        raise QuestionLoadError(f"{ledger}: only the {GRANTS_FULL_USE} gives a set full use")
+
+    return grant
 
 
 def _verdict(entry: dict[str, Any]) -> Verdict:

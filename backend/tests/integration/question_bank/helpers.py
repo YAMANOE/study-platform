@@ -103,7 +103,7 @@ class Sets:
         (directory / "summary.json").write_text(json.dumps(summary, ensure_ascii=False))
         return directory
 
-    def ledger(self, generated: Path, checked: Path, **changes: str) -> Path:
+    def ledger(self, generated: Path, checked: Path, **changes: str | None) -> Path:
         """The line the orchestrator writes when the checker hands back."""
         line = {
             "generator_agent": "writer",
@@ -111,8 +111,11 @@ class Sets:
             "generated_sha256": sha256(generated / "generated.json"),
             "compare_sha256": sha256(checked / "compare.json"),
             "summary_sha256": sha256(checked / "summary.json"),
+            "recorded_by": "orchestrator",
+            "use": "full",
             **changes,
         }
+        line = {name: value for name, value in line.items() if value is not None}
         file = self.root / "ledger.jsonl"
         with file.open("a", encoding="utf-8") as lines:
             lines.write(json.dumps(line) + "\n")

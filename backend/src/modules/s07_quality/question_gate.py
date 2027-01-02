@@ -22,7 +22,7 @@ from ..s06_content_prep.question_content import Placed, Stored
 from .exceptions import NotConfirmedError, QuestionNotFoundError
 from .ledger import LEDGER
 from .models import QuestionCheck, QuestionLoad, QuestionRelease, QuestionReveal
-from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, uses_of
+from .question_rules import Decision, Grant, OptionsOnly, Reason, State, Stock, Use, uses_of
 from .schemas import (
     BankCounts,
     CheckEvidence,
@@ -122,6 +122,7 @@ async def record_decision(
     evidence: CheckEvidence,
     *,
     from_checker: bool,
+    grant: Grant,
 ) -> bool:
     """Keep what a run found for a version, and decide on it, in the caller's transaction. Whether anything changed.
 
@@ -132,7 +133,7 @@ async def record_decision(
     row = next((one for one in rows if one.version == version), None)
     current = next((one for one in rows if one.is_current), None)
     reasons = [{"reason": why.reason.value, "detail": why.detail} for why in decision.reasons]
-    uses = uses_of(decision.state, Stock(load.stock), OptionsOnly(load.options_only))
+    uses = uses_of(decision.state, Stock(load.stock), OptionsOnly(load.options_only), grant)
     values: dict[str, Any] = {
         "state": decision.state.value,
         "reasons": reasons,

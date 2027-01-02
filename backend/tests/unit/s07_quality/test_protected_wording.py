@@ -9,17 +9,21 @@ from src.modules.s07_quality.protected_wording import (
     GLOSSARY_FILE,
     PAGE_FILE,
     RUN_FILES,
+    VERSE_ONLY_FILE,
     WINDOW_FILES,
     Overlap,
     ProtectedWording,
     page_digests,
+    word_digests,
 )
 from src.modules.s10_assistant import scripture
 
 INVENTED = "قَلَمٌ أَزْرَقُ وَدَفْتَرٌ كَبِيرٌ"
 
 
-def write_digests(directory: Path, runs: str = "", windows: str = "", on_page: str = "", glossary: str = "") -> Path:
+def write_digests(
+    directory: Path, runs: str = "", windows: str = "", on_page: str = "", glossary: str = "", verse_only: str = ""
+) -> Path:
     """The files as the tools outside the repository write them. The words are already without marks."""
     for name in (*RUN_FILES, *WINDOW_FILES):
         (directory / name).write_bytes(b"")
@@ -29,6 +33,7 @@ def write_digests(directory: Path, runs: str = "", windows: str = "", on_page: s
     (directory / PAGE_FILE).write_bytes(b"".join(page))
     entry = page_digests("TEST_SE1/p010", glossary, max(len(glossary.split()), 1))
     (directory / GLOSSARY_FILE).write_bytes(b"".join(entry))
+    (directory / VERSE_ONLY_FILE).write_bytes(b"".join(word_digests("TEST_SE1/p010", verse_only)))
     return directory
 
 
@@ -110,13 +115,30 @@ def test_one_word_the_glossary_explains_is_the_verse(tmp_path: Path, glossary: s
     assert wording.overlap(["سؤال", text], ["TEST_SE1/p011"]) is Overlap.NONE
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("يبيع البائع قواربَ كثيرة", Overlap.WORDS),
+        ("صنع قواربكم نجار", Overlap.WORDS),
+        ("أين قواربنا اليوم؟", Overlap.WORDS),
+        ("يبيع البائع سفنًا كثيرة", Overlap.NONE),
+    ],
+)
+def test_one_word_that_only_the_verse_has_is_looked_at_with_any_ending(tmp_path: Path, text: str, expected: Overlap):
+    wording = ProtectedWording(digests=write_digests(tmp_path, verse_only="قوارب"))
+
+    assert wording.overlap(["سؤال", text], ["TEST_SE1/p010"]) is expected
+    assert wording.overlap(["سؤال", text], ["TEST_SE1/p011"]) is Overlap.NONE
+
+
 def test_a_run_cut_between_two_fields_is_found(tmp_path: Path):
     wording = ProtectedWording(digests=write_digests(tmp_path, runs="قلم زرق دفتر", windows="باب خشبي قديم جدا"))
 
-    assert wording.in_any(["دفتر جميل", "عنده قلم أزرق"])
-    assert wording.in_any(["له باب خشبي", "سؤال", "قديم جدا"])
-    assert wording.in_any(["وصفه بأنه «باب خشبي» من بيت", "قديم جدا"])
-    assert not wording.in_any(["له باب خشبي", "جدا قديم"])
+    assert wording.across(["دفتر جميل", "عنده قلم أزرق"])
+    assert wording.across(["له باب خشبي", "سؤال", "قديم جدا"])
+    assert wording.across(["وصفه بأنه «باب خشبي» من بيت", "قديم جدا"])
+    assert not wording.across(["له باب خشبي", "جدا قديم"])
+    assert not wording.in_any(["دفتر جميل", "عنده قلم أزرق"])
 
 
 @pytest.mark.parametrize(

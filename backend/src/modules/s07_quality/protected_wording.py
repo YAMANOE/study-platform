@@ -36,6 +36,10 @@ PAGE_FILE = "page_words.bin"
 GLOSSARY_FILE = "glossary_words.bin"
 """The words of the page's verses that its glossary prints again in ordinary type, each with its page before it. They are the
 verse's wording all the same, so one is enough, wherever it stands."""
+VERSE_ONLY_FILE = "verse_only_words.bin"
+"""The content words that stand in a page's verses or hadiths and nowhere in the book's own prose of that lesson, as
+``word_digests``. One of them anywhere in a question is looked at by the checker."""
+ENDINGS = ("كم", "كن", "نا", "وا", "هن", "ت", "ك")
 PIECES = 3
 """So many different pieces of what one page prints are the passage itself, cut up."""
 
@@ -76,6 +80,15 @@ def _windows(text: str) -> Iterator[tuple[str, ...]]:
 
 def _stems(text: str) -> tuple[str, ...]:
     return tuple(stem(word) for word in map(letters, ARABIC_WORD.findall(text)) if word)
+
+
+def word_digests(place: str, text: str) -> Iterator[bytes]:
+    """Each word of the text, tied to one page, as its stem and as what is left when its ending is cut first."""
+    for word in map(letters, ARABIC_WORD.findall(text)):
+        if word:
+            ending = next((one for one in ENDINGS if word.endswith(one) and len(word) - len(one) >= 3), "")
+            yield digest((place, stem(word)))
+            yield digest((place, "without its ending", stem(word.removesuffix(ending))))
 
 
 def page_digests(place: str, text: str, count: int) -> Iterator[bytes]:
@@ -130,7 +143,10 @@ class ProtectedWording:
         self._windows = _read(digests, WINDOW_FILES) if digests is not None else set()
         self._on_page = _read(digests, [PAGE_FILE]) if digests is not None else set()
         self._in_glossary = _read(digests, [GLOSSARY_FILE]) if digests is not None else set()
-        self.digests = len(self._runs) + len(self._windows) + len(self._on_page) + len(self._in_glossary)
+        self._verse_only = _read(digests, [VERSE_ONLY_FILE]) if digests is not None else set()
+        self.digests = (
+            len(self._runs) + len(self._windows) + len(self._on_page) + len(self._in_glossary) + len(self._verse_only)
+        )
         self.passages = len(kept)
         self._runs |= {digest(run) for runs in kept for run in runs}
 
@@ -155,16 +171,22 @@ class ProtectedWording:
         )
 
     def in_any(self, texts: Sequence[str]) -> bool:
-        """Whether a run of words is a verse's or a hadith's, in one field or from the end of one to the start of another."""
-        return any(map(self._holds, texts)) or any(map(self._holds, _joined(texts)))
+        """Whether one of the texts holds a run of words of a verse or a hadith."""
+        return any(map(self._holds, texts))
+
+    def across(self, texts: Sequence[str]) -> bool:
+        """Whether such a run goes from the end of one text to the start of another: a passage cut in two, or chance."""
+        return any(map(self._holds, _joined(texts)))
 
     def overlap(self, texts: Sequence[str], places: Iterable[str]) -> Overlap:
         """What the fields of a question, taken together, repeat of the verses and hadiths printed on these pages."""
         parts = {words for part in _parts(texts) if (words := _stems(part))}
 
-        return max((self._overlap_with(parts, place) for place in places), default=Overlap.NONE)
+        whole = " ".join(texts)
 
-    def _overlap_with(self, parts: set[tuple[str, ...]], place: str) -> Overlap:
+        return max((self._overlap_with(parts, whole, place) for place in places), default=Overlap.NONE)
+
+    def _overlap_with(self, parts: set[tuple[str, ...]], whole: str, place: str) -> Overlap:
         def printed(*words: str) -> bool:
             return digest((place, *words)) in self._on_page
 
@@ -189,4 +211,6 @@ class ProtectedWording:
         ):
             return Overlap.PASSAGE
 
-        return Overlap.WORDS if pieces else Overlap.NONE
+        borrowed = bool(pieces) or not self._verse_only.isdisjoint(word_digests(place, whole))
+
+        return Overlap.WORDS if borrowed else Overlap.NONE

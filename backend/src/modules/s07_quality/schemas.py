@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..common.schemas import EncodableText
 from ..s06_content_prep.question_content import ProtectedPlace, QuestionContent
-from .question_rules import OptionsOnly, Reason, State, Stock, Use
+from .question_rules import Grant, OptionsOnly, Reason, State, Stock, Use
 
 
 class ReasonRead(BaseModel):
@@ -60,6 +60,8 @@ class LoadReport(BaseModel):
     checker_confirmed: int
     """How many of the set's questions the checker confirmed."""
     confirmed_and_not_released: list[NotAsChecked]
+    grant: Grant = Grant.PRACTICE_ONLY
+    """What the ledger lets the set be used for. Reports from before the ledger say nothing."""
     options_only: OptionsOnly
     options_guessed: int | None
     options_tried: int | None
