@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..common.schemas import EncodableText
 from ..s06_content_prep.question_content import ProtectedPlace, QuestionContent
-from .question_rules import OptionsOnly, Reason, State, Stock, Use
+from .question_rules import Grant, OptionsOnly, Reason, State, Stock, Use
 
 
 class ReasonRead(BaseModel):
@@ -22,6 +22,18 @@ class CheckEvidence(BaseModel):
     answers_agree: bool | None = None
     guessed_from_options: bool | None = None
     answerable_without_book: bool | None = None
+    wording_cleared: list[str] = []
+    """Digests of what looked like words of a verse or a hadith, and is none as the checker says."""
+
+
+class LedgerLine(BaseModel):
+    """The line of the ledger a load relied on."""
+
+    generator_agent: str
+    checker_agent: str
+    recorded_by: str
+    line_sha256: str
+    ledger_sha256: str
 
 
 class Refused(BaseModel):
@@ -60,6 +72,11 @@ class LoadReport(BaseModel):
     checker_confirmed: int
     """How many of the set's questions the checker confirmed."""
     confirmed_and_not_released: list[NotAsChecked]
+    grant: Grant = Grant.PRACTICE_ONLY
+    """What the ledger lets the set be used for. Reports from before the ledger say nothing."""
+    ledger: LedgerLine | None = None
+    held_for_wording: list[str] = []
+    """Questions students had until now, in whose words a verse or a hadith was found or is suspected."""
     options_only: OptionsOnly
     options_guessed: int | None
     options_tried: int | None

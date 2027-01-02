@@ -1,10 +1,14 @@
 """Load a set of generated questions with the independent checker's verdicts.
 
-    uv run python -m src.modules.s07_quality.load_questions --generated DIR [--checked DIR] [--name NAME]
-        [--scripture-digests DIR] [--page-records DIR] [--stock practice|exam] [--report FILE]
+    uv run python -m src.modules.s07_quality.load_questions --generated DIR [--checked DIR --ledger FILE [--full]]
+        [--name NAME] [--scripture-digests DIR] [--page-records DIR] [--stock practice|exam] [--report FILE]
+    uv run python -m src.modules.s07_quality.load_questions --generated DIR --checked DIR --hashes
 
 ``--generated`` holds the generator's ``generated.json`` and its figures, ``--checked`` the checker's ``compare.json`` and
 ``summary.json``. Both are outside the repository, and stay there. Without ``--checked`` every new question waits.
+``--ledger`` holds a line of JSON for each folder a checker handed back: the two agents, who recorded it, the hashes of
+the files, and ``use``: ``practice_only``, which is also what a line without it means, or ``full``, which counts only when
+whoever loads says ``--full`` too. ``--hashes`` prints the hashes for such a line and loads nothing.
 A question that quotes a verse or a hadith is held, and its words are not stored. The whole Quran is always compared with.
 ``--scripture-digests`` holds the digests of what the books quote, hadiths above all (``docs/scripture-digests.md``);
 a set of Arabic or of Islamic education is refused without them. ``--page-records`` holds page records that still have
@@ -21,35 +25,41 @@ import argparse
 import asyncio
 import hashlib
 import json
-import re
 import sys
 import uuid
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infrastructure.database.session import dispose_engine, local_session
+from ..common.schemas import problem_in
 from ..s05_library.schemas import LessonRead
 from ..s05_library.service import list_books, list_lessons, list_pages
 from ..s06_content_prep import question_bank
-from ..s06_content_prep.question_content import QUESTION_ID_PATTERN, RUN_NAME_MAX_LENGTH, Candidate, ProtectedPlace
+from ..s06_content_prep.question_content import RUN_NAME_MAX_LENGTH, WITHHELD, Candidate, ProtectedPlace, Stored
+from ..s10_assistant.arabic import STRANGE
 from .exceptions import QuestionLoadError
 from .models import QuestionLoad, QuestionRelease
-from .protected_wording import Overlap, ProtectedWording
-from .question_files import CheckedSet, GeneratedRecord, GeneratedSet, problem_in, read_checked, read_generated
-from .question_gate import hold_without_words, judged_with, record_decision, replace_reveals
-from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, Why, decide
+from .protected_wording import LIMIT, SCRIPTURE_SUBJECTS, SPECIALIST_SUBJECTS, Found, ProtectedWording
+from .question_files import (
+    CheckedSet,
+    GeneratedRecord,
+    GeneratedSet,
+    Verdict,
+    hashes_of,
+    is_question_id,
+    read_checked,
+    read_generated,
+)
+from .question_gate import hold, in_use, judged_with, latest_load_of, record_decision, replace_reveals
+from .question_rules import Decision, Grant, OptionsOnly, Reason, State, Stock, Use, Why, decide
 from .schemas import CheckEvidence, LoadReport, NotAsChecked, ReasonRead, Refused, as_reasons
 
 NAMESPACE = uuid.UUID("5c0f5d0e-6d0b-5f0e-9d52-6f7a1c8a2b10")
-SPECIALIST_SUBJECTS = {"التربية الإسلامية"}
-"""Subjects whose checker has to say that a student may see a question without a specialist (D258)."""
-SCRIPTURE_SUBJECTS = SPECIALIST_SUBJECTS | {"اللغة العربية"}
-"""Subjects whose books print verses and hadiths: their questions are not loaded without the digests."""
 
 
 class RefusedError(Exception):
@@ -116,7 +126,7 @@ def _lesson_for(record: GeneratedRecord, book: _Book, sheets: list[int], labels:
         # A question of a mixed paper belongs where the last thing it needs is taught (D86).
         lesson = next((found for sheet in reversed(sheets) if (found := book.lesson_of(sheet))), None)
     if lesson is None:
-        raise RefusedError("lesson_not_in_library", f"{record.book}: unit {record.unit}, lesson {record.lesson}")
+        raise RefusedError("lesson_not_in_library", f"{record.book}: no such lesson")
 
     return lesson
 
@@ -135,8 +145,10 @@ class _Sieve:
         self._order: dict[str, tuple[str, int, int, int]] = {}
         """Where each question of the set stands: its book, its lesson, its path and its place there."""
         self._stale: set[str] = set()
+        self._cleared: dict[str, frozenset[str]] = {}
+        """What the checker of this set calls chance, by the digests of the words."""
         self.suspected: set[str] = set()
-        """Held for one or two words that may be everyday language: no finding, so nothing else of them is taken away."""
+        """Held for words that may be everyday language: no finding, so nothing else of them is taken away."""
 
     def place(self, record: GeneratedRecord) -> tuple[list[int], LessonRead]:
         """
@@ -156,7 +168,7 @@ class _Sieve:
         if taken is not None:
             raise RefusedError("order", f"it has the place of {taken} in the lesson (D66)")
         if record.depends_on is not None and not self._comes_before(record.depends_on, place):
-            raise RefusedError("order", f"it depends on {record.depends_on}, which is not before it in the lesson (D66)")
+            raise RefusedError("order", "it depends on a question that is not before it in the lesson (D66)")
         self._order[record.id] = place
 
         return sheets, lesson
@@ -178,24 +190,28 @@ class _Sieve:
         Raises:
             RefusedError: It is not a question of the shape the bank holds.
         """
-        verdict = None if self._checked is None else self._checked.verdicts.get(record.id)
-        texts = record.texts()
-        cleared = verdict is not None and verdict.wording_cleared and not self._is_stale(record)
-        near = {*sheets, *range(lesson.first_page, lesson.last_page + 1)}
-        overlap = self._wording.overlap(texts, [f"{record.book}/p{sheet:03d}" for sheet in near])
-        found = self._wording.in_any(texts) or bool(verdict and verdict.wording_found) or overlap is Overlap.PASSAGE
-        wording = found or (overlap is Overlap.WORDS and not cleared)
-        if wording and not found:
-            self.suspected.add(record.id)
+        verdict = self._verdict_on(record)
         try:
             record.generator_reasons()
-            content = record.content(self._set.directory)
+            content = record.content(self._set.drawings)
         except ValueError as error:
             raise RefusedError("shape", problem_in(error)) from error
+        fields = {**content.fields(), "skill": record.skill, "difficulty": record.difficulty}
+        strange = [name for name, text in fields.items() if STRANGE.search(text)]
+        if strange:
+            raise RefusedError("shape", f"characters that only look like plain Arabic, or cannot be seen: {', '.join(strange)}")
+        places = self._places(record.book, sheets, lesson)
+        found = self._wording.look(fields, places, of=record.id, near=self._prints_scripture(record.book))
+        certain = found.certain or bool(verdict and verdict.wording_found)
+        self._cleared[record.id] = self._cleared_by(verdict, found)
+        wording = certain or not found.unsure <= self._cleared[record.id]
+        if wording and not certain:
+            self.suspected.add(record.id)
         # Its page stands in for words that may not be kept, or that only the picture may show.
         protected = record.protected_place
         if protected is None and (wording or record.needs_verse_image or record.contains_verse_or_hadith):
             protected = ProtectedPlace(page=sheets[0])
+        said = json.dumps(record.repair, ensure_ascii=False)
         in_lesson = [sheet for sheet in sheets if lesson.first_page <= sheet <= lesson.last_page]
 
         return Candidate(
@@ -207,22 +223,52 @@ class _Sieve:
             path=record.path,
             position=record.sequence,
             pattern_ids=record.pattern_ids,
-            skill=record.skill,
-            difficulty=record.difficulty,
+            skill=WITHHELD if wording else record.skill,
+            difficulty=WITHHELD if wording else record.difficulty,
             needs_diacritics=record.depends_on_diacritics,
             content=None if wording else content,
             protected_place=protected,
             activity_page=(in_lesson or [lesson.first_page])[0],
-            repair=None if wording else record.repair or None,
+            repair=None if wording or self._wording.look({"repair": said}, places) else record.repair or None,
         )
+
+    def _verdict_on(self, record: GeneratedRecord) -> Verdict | None:
+        return None if self._checked is None or self._is_stale(record) else self._checked.verdicts.get(record.id)
+
+    def _prints_scripture(self, book_id: str) -> bool:
+        return self._books[book_id].title in SCRIPTURE_SUBJECTS
+
+    @staticmethod
+    def _places(book_id: str, sheets: list[int], lesson: LessonRead) -> list[str]:
+        return [f"{book_id}/p{sheet:03d}" for sheet in {*sheets, *range(lesson.first_page, lesson.last_page + 1)}]
+
+    @staticmethod
+    def _cleared_by(verdict: Verdict | None, found: Found) -> frozenset[str]:
+        """What a checker who says there is no quotation has cleared. A run between two fields only when it names both."""
+        if verdict is None or not verdict.wording_cleared:
+            return frozenset()
+
+        return found.unsure if found.fields <= verdict.cleared_in else found.pieces
+
+    def found_in(self, stored: Stored, cleared: set[str], *, judged_here: bool) -> Reason | None:
+        """Why a version students have may not stay with them, going by what is known of verses and hadiths now."""
+        placed, book = stored.placed, self._books.get(stored.placed.book_id)
+        lesson = book.lesson_of(placed.lesson_first_page) if book is not None else None
+        if stored.content is None or lesson is None:
+            return None
+        fields = {**stored.content.fields(), "skill": placed.skill, "difficulty": placed.difficulty}
+        places, near = self._places(placed.book_id, stored.pages, lesson), self._prints_scripture(placed.book_id)
+        found = self._wording.look(fields, places, of=placed.question_id, near=near)
+        if found.certain:
+            return Reason.WORDING_REMOVED
+        known = cleared | (self._cleared.get(placed.question_id, frozenset()) if judged_here else frozenset())
+
+        return None if found.unsure <= known else Reason.WORDING_SUSPECTED
 
     def judge(self, record: GeneratedRecord, candidate: Candidate, lesson: LessonRead) -> _Judged:
         """Everything that stands against it, from the generator, the checker and the rules here."""
         book = self._books[record.book]
-        verdict = None if self._checked is None else self._checked.verdicts.get(record.id)
-        if verdict is not None and self._is_stale(record):
-            verdict = None
-
+        verdict = self._verdict_on(record)
         reasons = record.generator_reasons()
         if verdict is None:
             reasons.append(Why(Reason.NOT_CHECKED))
@@ -244,16 +290,24 @@ class _Sieve:
         by = self._revealed_by(record.id)
         if by:
             reasons.append(Why(Reason.REVEALED_EARLIER, ", ".join(by)))
+        # The agents' own sentences are shown to staff, and may quote what was wrong with the question.
+        places = self._places(record.book, candidate.pages, lesson)
+        reasons = [Why(why.reason) if why.detail and self._quotes(why.detail, places) else why for why in reasons]
+        evidence = verdict.evidence if verdict else CheckEvidence()
 
         return _Judged(
-            candidate, decide(reasons), verdict.evidence if verdict else CheckEvidence(), from_checker=verdict is not None
+            candidate,
+            decide(reasons),
+            evidence.model_copy(update={"wording_cleared": sorted(self._cleared[record.id])}),
+            from_checker=verdict is not None,
         )
+
+    def _quotes(self, text: str, places: list[str]) -> bool:
+        return bool(self._wording.look({"detail": text}, places))
 
     def _is_stale(self, record: GeneratedRecord) -> bool:
         """Whether the verdict is about an earlier text: a repaired question needs a checker who saw the repair."""
-        assert self._checked is not None
-
-        return record.id in self._stale or (bool(record.repair) and not self._checked.newer_than_set)
+        return record.id in self._stale
 
     def _revealed_by(self, question_id: str) -> list[str]:
         """The questions of its lesson before it that give its answer away (D66)."""
@@ -270,12 +324,21 @@ def _has_pages(record: GeneratedRecord) -> bool:
         return False
 
 
-def _digest(name: str, stock: Stock, checked: CheckedSet | None, judged: list[_Judged], refused: list[Refused]) -> uuid.UUID:
+def _digest(
+    name: str,
+    stock: Stock,
+    checked: CheckedSet | None,
+    wording: ProtectedWording,
+    judged: list[_Judged],
+    refused: list[Refused],
+) -> uuid.UUID:
     said = {
+        "wording": wording.fingerprint,
         "name": name,
         "stock": stock.value,
         "options": checked and [checked.options_only.value, checked.options_guessed, checked.options_tried],
         "checked": checked and checked.file_hash,
+        "grant": checked and checked.grant.value,
         "reveals": sorted((checked and checked.reveals) or []),
         "refused": [one.model_dump() for one in refused],
         "judged": [
@@ -298,10 +361,12 @@ async def load(
     *,
     generated: Path,
     checked: Path | None = None,
+    ledger: Path | None = None,
     name: str | None = None,
     scripture_digests: Path | None = None,
     page_records: Path | None = None,
     stock: Stock = Stock.PRACTICE,
+    full: bool = False,
 ) -> LoadReport:
     """Read the files, store what may be stored, decide on each question, and commit.
 
@@ -312,7 +377,15 @@ async def load(
     if not 0 < len(name) <= RUN_NAME_MAX_LENGTH:
         raise QuestionLoadError(f"a set is named in 1 to {RUN_NAME_MAX_LENGTH} characters")
     given = read_generated(generated)
-    verdicts = read_checked(checked, given) if checked is not None else None
+    if checked is not None and ledger is None:
+        raise QuestionLoadError("verdicts are read only with the ledger that vouches for them: --ledger is needed")
+    verdicts = read_checked(checked, given, ledger) if checked is not None and ledger is not None else None
+    if full and (verdicts is None or verdicts.grant is not Grant.FULL):
+        raise QuestionLoadError("--full is asked for, and the ledger does not give this set full use")
+    if verdicts is not None and not full:
+        verdicts = replace(verdicts, grant=Grant.PRACTICE_ONLY)
+    if verdicts is not None and verdicts.grant is not Grant.FULL and stock is Stock.EXAM:
+        raise QuestionLoadError("for practice only, without --full and a ledger that gives it: the set is no stock for exams")
     book_ids = {record.book for record in given.records}
     try:
         wording = ProtectedWording.from_files(scripture_digests, page_records)
@@ -353,26 +426,35 @@ async def _load(
         try:
             if record.id in given.repeated:
                 raise RefusedError("shape", "the id is in the file more than once")
-            if not _is_question_id(record.id):
+            if not is_question_id(record.id):
                 raise RefusedError("shape", "the id is not one of the generator's")
             sheets, lesson = sieve.place(record)
             placed.append((record, sieve.candidate(record, sheets, lesson), lesson))
         except RefusedError as error:
             sieve.give_up_place(record.id)
-            refused.append(Refused(question_id=record.id, code=error.code, detail=error.detail))
+            name_of = record.id if is_question_id(record.id) else f"entry {given.records.index(record) + 1}"
+            refused.append(Refused(question_id=name_of, code=error.code, detail=error.detail))
     refused.sort(key=lambda one: one.question_id)
 
     if checked is not None:
-        sieve.forget_verdicts_of(await _judged_before(db, checked.file_hash, [candidate for _, candidate, _ in placed]))
+        stale = await _judged_before(db, checked.file_hash, [candidate for _, candidate, _ in placed])
+        sieve.forget_verdicts_of(stale)
+        # What such a verdict cleared was another text.
+        placed = [
+            (record, sieve.candidate(record, kept.pages, lesson) if record.id in stale else kept, lesson)
+            for record, kept, lesson in placed
+        ]
     judged = [sieve.judge(record, candidate, lesson) for record, candidate, lesson in placed]
 
-    load_id = _digest(name, stock, checked, judged, refused)
+    load_id = _digest(name, stock, checked, wording, judged, refused)
     ids = [one.candidate.question_id for one in judged]
-    before = await db.get(QuestionLoad, load_id)
-    if before is not None:
-        done: Counter[str] = Counter(unchanged=len(ids))
-        report = await _report(db, before, given, checked, books, wording, refused, ids, done, [])
-        return report.model_copy(update={"repeated": True})
+    while (before := await db.get(QuestionLoad, load_id)) is not None:
+        if await latest_load_of(db, before) == load_id:
+            done: Counter[str] = Counter(unchanged=len(ids))
+            report = await _report(db, before, given, checked, books, wording, refused, ids, done, [], [])
+            return report.model_copy(update={"repeated": True})
+        # These files were loaded with another decision since, such as a wider use: this one has to be made again.
+        load_id = uuid.uuid5(load_id, "again")
 
     row = QuestionLoad(
         id=load_id,
@@ -390,28 +472,51 @@ async def _load(
     await question_bank.open_run(db, load_id, name, given.file_hash)
     done = Counter()
     waiting = []
+    stored_now: set[question_bank.Key] = set()
     for one in judged:
         certain = one.candidate.question_id not in sieve.suspected
         version, how = await question_bank.store_candidate(db, load_id, one.candidate, forget_earlier=certain)
         if one.candidate.content is None and certain:
-            await hold_without_words(db, row, one.candidate.question_id)
+            await hold(db, row, one.candidate.question_id, Reason.WORDING_REMOVED)
         done[how] += 1
         if how == "new_version" and not one.from_checker:
             waiting.append(one.candidate.question_id)
         key = (one.candidate.question_id, version)
-        done["decided"] += await record_decision(db, row, key, one.decision, one.evidence, from_checker=one.from_checker)
+        done["decided"] += await record_decision(
+            db, row, key, one.decision, one.evidence, from_checker=one.from_checker, grant=_grant(checked)
+        )
+        stored_now.add(key)
+    held = await _hold_what_students_have(db, row, sieve, [record.id for record in given.records], stored_now)
     if checked is not None and checked.reveals is not None:
         stored = set(ids)
         await replace_reveals(db, load_id, stored, {pair for pair in checked.reveals if stored.issuperset(pair)})
 
-    report = await _report(db, row, given, checked, books, wording, refused, ids, done, waiting)
+    report = await _report(db, row, given, checked, books, wording, refused, ids, done, waiting, held)
     row.report = report.model_dump(mode="json")
 
     return report
 
 
-def _is_question_id(name: str) -> bool:
-    return re.fullmatch(QUESTION_ID_PATTERN, name) is not None
+async def _hold_what_students_have(
+    db: AsyncSession, row: QuestionLoad, sieve: _Sieve, question_ids: list[str], stored_now: set[question_bank.Key]
+) -> list[str]:
+    """Compare what is in use with what is known now: the file may say something newer, and the digests may too."""
+    held = []
+    using = await in_use(db, question_ids)
+    for key, stored in sorted((await question_bank.read_versions(db, using)).items()):
+        why = sieve.found_in(stored, using[key], judged_here=key in stored_now)
+        if why is None:
+            continue
+        if why is Reason.WORDING_REMOVED:
+            await question_bank.forget_words(db, key[0], stored.protected_place or ProtectedPlace(page=stored.pages[0]))
+        await hold(db, row, key[0], why)
+        held.append(key[0])
+
+    return held
+
+
+def _grant(checked: CheckedSet | None) -> Grant:
+    return checked.grant if checked is not None else Grant.PRACTICE_ONLY
 
 
 async def _judged_before(db: AsyncSession, checked_hash: str, candidates: list[Candidate]) -> set[str]:
@@ -433,6 +538,7 @@ async def _report(
     ids: list[str],
     done: Counter[str],
     waiting: list[str],
+    held: list[str],
 ) -> LoadReport:
     found = await db.scalars(
         select(QuestionRelease)
@@ -467,6 +573,9 @@ async def _report(
             for one in rows
             if one.question_id in confirmed and one.state != State.CONFIRMED
         ],
+        grant=_grant(checked),
+        ledger=checked and checked.line,
+        held_for_wording=held,
         options_only=OptionsOnly(row.options_only),
         options_guessed=row.options_guessed,
         options_tried=row.options_tried,
@@ -486,10 +595,16 @@ def describe(report: LoadReport) -> str:
         f"refused {len(report.refused)}. Decisions made or changed: {report.decided}.",
         f"They stand now: {counted(report.states)}. Reasons against: {counted(report.reasons)}.",
         f"May be used for: {counted(report.uses)}.",
+        f"Use given: {report.grant.value}"
+        + (f", by line {report.ledger.line_sha256[:12]} of the ledger." if report.ledger else "."),
+        f"Taken from students for words of a verse or a hadith, found or suspected: {', '.join(report.held_for_wording)}."
+        if report.held_for_wording
+        else "",
         f"Options-only gate: {report.options_only.value}"
         + (f", {report.options_guessed} of {report.options_tried} guessed." if report.options_tried else "."),
         f"Compared with the Quran, {report.scripture_digests} digests of what the books quote, "
         f"and {report.protected_passages} passages marked in page records.",
+        LIMIT,
         f"The checker confirmed {report.checker_confirmed}. Of those not released here: "
         f"{len(report.confirmed_and_not_released)}.",
         *(
@@ -510,10 +625,12 @@ async def _run(asked: argparse.Namespace) -> LoadReport:
                 db,
                 generated=asked.generated,
                 checked=asked.checked,
+                ledger=asked.ledger,
                 name=asked.name,
                 scripture_digests=asked.scripture_digests,
                 page_records=asked.page_records,
                 stock=Stock(asked.stock),
+                full=asked.full,
             )
     finally:
         await dispose_engine()
@@ -523,6 +640,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Load generated questions with an independent checker's verdicts.")
     parser.add_argument("--generated", type=Path, required=True, help="the generator's folder, with generated.json")
     parser.add_argument("--checked", type=Path, help="the checker's folder, with compare.json and summary.json")
+    parser.add_argument("--ledger", type=Path, help="who wrote and who checked, with the hashes; needed with --checked")
+    parser.add_argument("--full", action="store_true", help="open mastery, unlocking and exams, when the ledger gives full use")
+    parser.add_argument("--hashes", action="store_true", help="print the hashes for the ledger's line, and load nothing")
     parser.add_argument("--name", help="what to call the set; left out, the generator's folder's name")
     parser.add_argument("--scripture-digests", type=Path, help="digests of the verses and hadiths the books quote")
     parser.add_argument("--page-records", type=Path, help="page records whose marked verses and hadiths may not appear")
@@ -531,6 +651,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     asked = parser.parse_args(argv)
 
     try:
+        if asked.hashes:
+            if asked.checked is None:
+                raise QuestionLoadError("--hashes needs --checked")
+            print(json.dumps(hashes_of(asked.checked, read_generated(asked.generated))))
+            return 0
         report = asyncio.run(_run(asked))
     except QuestionLoadError as error:
         print(f"Nothing was loaded. {error}", file=sys.stderr)

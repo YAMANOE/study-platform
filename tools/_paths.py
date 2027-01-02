@@ -25,10 +25,12 @@ def add_work(parser: argparse.ArgumentParser) -> None:
 
 
 def guard_outside_repo(path: Path) -> Path:
-    """Nothing derived from a book may be written into the repository."""
-    resolved = path.resolve()
-    if resolved == REPO or REPO in resolved.parents:
-        raise SystemExit(f"refusing to write book-derived output inside the repository: {resolved}")
+    """Nothing derived from a book may be written into the repository: not into this checkout, where a folder may be a link to
+    another place, and not into any other checkout of it on this machine, which such a link may lead to."""
+    resolved, named = path.resolve(), Path(os.path.abspath(path))  # noqa: PTH100  (``absolute`` would keep «..»)
+    inside = {*resolved.parents, resolved, *named.parents, named}
+    if REPO in inside or any((folder / "tools" / Path(__file__).name).is_file() for folder in inside):
+        raise SystemExit(f"refusing to write book-derived output inside the repository: {named}")
     resolved.mkdir(parents=True, exist_ok=True)
     return resolved
 

@@ -18,6 +18,8 @@ PATTERN_ID_PATTERN = r"^[A-Z]{2,8}(-[A-Za-z0-9.]{1,12}){1,4}$"
 RUN_NAME_MAX_LENGTH = 60
 LABEL_MAX_LENGTH = 200
 OPTIONS = 4
+WITHHELD = "[محجوب]"
+"""A label of a question whose words may not be kept."""
 
 
 class _Part(EncodableText):
@@ -55,6 +57,20 @@ class QuestionContent(_Part):
             raise ValueError("the second hint is the first")
 
         return self
+
+    def fields(self) -> dict[str, str]:
+        """Every text of it, by the name a checker gives it."""
+        written = {
+            "stem": self.stem,
+            "passage": self.passage,
+            "figure": self.figure and self.figure.words,
+            **{f"solution {number}": step for number, step in enumerate(self.solution, 1)},
+            **{f"hint {number}": hint for number, hint in enumerate(self.hints, 1)},
+            **{f"option {one.id}": one.text for one in self.options},
+            **{f"reason {one.id}": one.why_wrong for one in self.options},
+        }
+
+        return {name: text for name, text in written.items() if text}
 
 
 class ProtectedPlace(_Part):

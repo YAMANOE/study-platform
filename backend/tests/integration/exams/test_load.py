@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -33,8 +34,8 @@ Load = Callable[..., Any]
 async def load_file(shelf: Shelf, db_session: AsyncSession, tmp_path: Path) -> Load:  # noqa: F811
     """Load ``release`` with a good line and good digests, but for what is changed."""
     await shelf.load(db_session)
-    (tmp_path / "digests").mkdir()
-    digests = write_digests(tmp_path / "digests", runs=RUN.replace("ا", ""), on_page=ON_PAGE)
+    (tmp_path / "quoted").mkdir()
+    digests = write_digests(tmp_path / "quoted", runs=RUN.replace("ا", ""), on_page=ON_PAGE)
 
     async def run(line: dict[str, Any] | None = LINE, lines_after: str = "", **more: Any) -> str:
         made = release(**{"kind": "lesson", "lesson": {"book_id": BOOK, "first_page": 10}} | more)
@@ -42,7 +43,7 @@ async def load_file(shelf: Shelf, db_session: AsyncSession, tmp_path: Path) -> L
         exam.write_text(json.dumps(made, ensure_ascii=False))
         named = {"exam_sha256": hashlib.sha256(exam.read_bytes()).hexdigest()} | (line or {})
         ledger.write_text("" if line is None else json.dumps(named) + "\n" + lines_after)
-        return await load(db_session, exam, ledger=ledger, digests=digests)
+        return await load(db_session, exam, digests, ledger=ledger)
 
     return run
 
@@ -77,12 +78,12 @@ async def test_no_line_or_a_wrong_one_loads_nothing(load_file: Load, db_session:
     assert await stored(db_session) == []
 
 
-async def test_the_ledger_and_the_digests_are_asked_for(tmp_path: Path, db_session: AsyncSession):
+async def test_the_ledger_is_asked_for(tmp_path: Path, db_session: AsyncSession):
     exam = tmp_path / "exam.json"
     exam.write_text(json.dumps(release()))
 
     with pytest.raises(ReleaseError, match="--ledger"):
-        await load(db_session, exam)
+        await load(db_session, exam, write_digests(tmp_path))
 
 
 @pytest.mark.parametrize(
@@ -94,6 +95,7 @@ async def test_the_ledger_and_the_digests_are_asked_for(tmp_path: Path, db_sessi
         {"figure": {"svg": SVG.replace("</svg>", f"<text>{RUN}</text></svg>")}},
         {"figure": {"svg": SVG.replace("<path", f'<path aria-label="{RUN}"')}},
         {"figure": {"svg": SVG, "description": RUN}},
+        {"figure": {"svg": SVG.replace("</svg>", f"<!-- {RUN} --></svg>")}},
         {"text": "قلم", "solution": ["ازرق دفتر"]},
         {"text": ON_PAGE},
         {"text": "ق\u200bلم"},
@@ -109,6 +111,20 @@ async def test_words_of_a_verse_or_a_hadith_are_found_wherever_they_stand(
 
     assert not [word for word in RUN.split() if word in str(refused.value)]
     assert await stored(db_session) == []
+
+
+async def test_chance_is_cleared_for_one_question_of_one_exam(load_file: Load, db_session: AsyncSession, tmp_path: Path):
+    """Two everyday words that the page also prints. The refusal names what to clear, and never the words."""
+    alike = [question(1, text="عنده مسطرة خشبية"), question(2)]
+    with pytest.raises(ReleaseError, match=r"q1 \(not certain: ") as refused:
+        await load_file(questions=alike)
+    runs = re.findall(r"\b[0-9a-f]{10}\b", str(refused.value))
+    line = {"id": "TEST-1/q1", "runs": runs, "reason": "everyday words", "by": "a reader", "judged_on": "page picture"}
+    (tmp_path / "quoted" / "cleared.jsonl").write_text(json.dumps(line))
+
+    with pytest.raises(ReleaseError, match="q2"):
+        await load_file(questions=[question(1), question(2, text="عنده مسطرة خشبية")])
+    assert "added" in await load_file(questions=alike)
 
 
 async def test_the_quran_is_looked_for_whoever_stores_an_exam(db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch):
@@ -128,9 +144,9 @@ async def test_an_unreviewed_exam_is_for_development_and_says_so(
 
     monkeypatch.setattr(loader, "in_development", lambda: False)
     with pytest.raises(ReleaseError, match="development only"):
-        await load(db_session, exam, unreviewed=True)
+        await load(db_session, exam, write_digests(tmp_path, runs=RUN.replace("ا", "")), unreviewed=True)
     assert await db_session.scalar(select(func.count()).select_from(Exam)) == 0
     monkeypatch.setattr(loader, "in_development", lambda: True)
-    assert "not approved" in await load(db_session, exam, unreviewed=True)
+    assert "not approved" in await load(db_session, exam, write_digests(tmp_path, runs=RUN.replace("ا", "")), unreviewed=True)
     # The names in the file are nobody's word.
     assert await stored(db_session) == ["unreviewed"]

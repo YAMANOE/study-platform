@@ -54,7 +54,7 @@ A page without one has it made when it is first read, so the API needs to be abl
 
 ## Load an exam
 
-`POSTGRES_DB=platform uv run python -m src.modules.s09_exams.load --exam FILE --unreviewed` (`docs/api-exams.md`, section 9). A question no teacher approved stops the load unless `--unreviewed` is given, which is for local use.
+`POSTGRES_DB=platform uv run python -m src.modules.s09_exams.load --exam FILE --scripture-digests DIR (--ledger FILE | --unreviewed)` (`docs/api-exams.md`, section 9). A question no teacher approved stops the load unless `--unreviewed` is given, which is for local use.
 
 After a crash, `scripts/exam_fault.py open --from TIME --reason ... --by ...` **before** the API and the worker start again: it stops the clock of every running exam until `close` (section 4 there).
 

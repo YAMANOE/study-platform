@@ -23,7 +23,7 @@ from ..s16_admin.audit import TargetKind, record_action, staff
 from .exceptions import NotConfirmedError, QuestionNotFoundError
 from .ledger import LEDGER
 from .models import QuestionCheck, QuestionLoad, QuestionRelease, QuestionReveal
-from .question_rules import Decision, OptionsOnly, Reason, State, Stock, Use, uses_of
+from .question_rules import Decision, Grant, OptionsOnly, Reason, State, Stock, Use, uses_of
 from .schemas import (
     BankCounts,
     CheckEvidence,
@@ -123,6 +123,7 @@ async def record_decision(
     evidence: CheckEvidence,
     *,
     from_checker: bool,
+    grant: Grant,
 ) -> bool:
     """Keep what a run found for a version, and decide on it, in the caller's transaction. Whether anything changed.
 
@@ -133,7 +134,7 @@ async def record_decision(
     row = next((one for one in rows if one.version == version), None)
     current = next((one for one in rows if one.is_current), None)
     reasons = [{"reason": why.reason.value, "detail": why.detail} for why in decision.reasons]
-    uses = uses_of(decision.state, Stock(load.stock), OptionsOnly(load.options_only))
+    uses = uses_of(decision.state, Stock(load.stock), OptionsOnly(load.options_only), grant)
     values: dict[str, Any] = {
         "state": decision.state.value,
         "reasons": reasons,
@@ -186,8 +187,23 @@ async def record_decision(
     return True
 
 
-async def hold_without_words(db: AsyncSession, load: QuestionLoad, question_id: str) -> None:
-    """Words of a verse or a hadith were found, and every version lost its text (D258): the one in use is held."""
+async def in_use(db: AsyncSession, question_ids: Collection[str]) -> dict[Key, set[str]]:
+    """The confirmed versions that stand for these questions now, each with the suspicions a checker cleared in it."""
+    row, check = QuestionRelease, QuestionCheck
+    found = await db.execute(
+        select(row.question_id, row.version, check.evidence)
+        .join(check, (check.question_id == row.question_id) & (check.version == row.version) & check.from_checker)
+        .where(row.question_id.in_(question_ids), row.is_current, row.state == State.CONFIRMED)
+    )
+    cleared: dict[Key, set[str]] = {}
+    for question_id, version, evidence in found.tuples():
+        cleared.setdefault((question_id, version), set()).update(CheckEvidence.model_validate(evidence).wording_cleared)
+
+    return cleared
+
+
+async def hold(db: AsyncSession, load: QuestionLoad, question_id: str, reason: Reason) -> None:
+    """Words of a verse or a hadith were found in the question, or are suspected (D258): the version in use is held."""
     row = await db.scalar(
         select(QuestionRelease)
         .where(QuestionRelease.question_id == question_id, QuestionRelease.is_current, QuestionRelease.state == State.CONFIRMED)
@@ -197,7 +213,7 @@ async def hold_without_words(db: AsyncSession, load: QuestionLoad, question_id: 
         return
     was_usable = row.allow_practice | row.allow_exam
     row.state = State.HELD.value
-    row.reasons = [{"reason": Reason.WORDING_REMOVED.value, "detail": None}]
+    row.reasons = [{"reason": reason.value, "detail": None}]
     for use in Use:
         setattr(row, f"allow_{use.value}", False)
     row.decided_at = datetime.now(UTC)
@@ -227,6 +243,24 @@ async def replace_reveals(
     if pairs:
         written = insert(row).values([{"revealing_id": a, "revealed_id": b, "load_id": load_id} for a, b in sorted(pairs)])
         await db.execute(written.on_conflict_do_nothing())
+
+
+async def latest_load_of(db: AsyncSession, load: QuestionLoad) -> uuid.UUID | None:
+    """The last load of the same files under the same name."""
+    row = QuestionLoad
+    found = await db.scalars(
+        select(row)
+        .where(
+            row.name == load.name,
+            row.generated_hash == load.generated_hash,
+            row.checked_hash.is_not_distinct_from(load.checked_hash),
+        )
+        .order_by(row.loaded_at.desc())
+        .limit(1)
+    )
+    last = found.first()
+
+    return last.id if last is not None else None
 
 
 async def judged_with(db: AsyncSession, checked_hash: str, question_ids: Collection[str]) -> dict[str, int]:

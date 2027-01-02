@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.config.settings import settings
 from src.modules.s05_library.load import LoadReport, load
+from src.modules.s07_quality.protected_wording import GLOSSARY_FILE, PAGE_FILE, RUN_FILES, VERSE_ONLY_FILE, WINDOW_FILES
 
 BOOK = "TEST_SE1"
 SOURCE_HASH = "a" * 64
@@ -83,12 +84,22 @@ def record(page: int, *, text: str = "نص الفقرة", last: int = 12) -> dic
     }
 
 
+def no_digests(directory: Path) -> Path:
+    """The files of digests, all of them empty."""
+    for name in (*RUN_FILES, *WINDOW_FILES, PAGE_FILE, GLOSSARY_FILE, VERSE_ONLY_FILE):
+        (directory / name).write_bytes(b"")
+    return directory
+
+
 class Shelf:
     """The three things the loader is given, on disk, and the storage it fills."""
 
     def __init__(self, root: Path) -> None:
         self.records, self.pages, self.storage = root / "records", root / "pages", root / "storage"
         self.book_meta = root / "books.json"
+        self.digests = root / "digests"
+        self.digests.mkdir()
+        no_digests(self.digests)
         self.records.mkdir()
         self.pages.mkdir()
         self.describe()
@@ -103,8 +114,15 @@ class Shelf:
         (self.records / f"{name}.json").write_text(json.dumps(content or record(page)))
         (self.pages / f"{name}.png").write_bytes(image or png(shade=page))
 
-    async def load(self, db: AsyncSession) -> LoadReport:
-        return await load(db, records=self.records, pages=self.pages, book_meta=self.book_meta, storage=self.storage)
+    async def load(self, db: AsyncSession, **more: Path | None) -> LoadReport:
+        return await load(
+            db,
+            records=self.records,
+            pages=self.pages,
+            book_meta=self.book_meta,
+            storage=self.storage,
+            **{"scripture_digests": self.digests, **more},
+        )
 
 
 @pytest.fixture

@@ -133,6 +133,6 @@ async def test_typed_scripture_stops_the_whole_load(
         shelf.put(11, record(11, text=f"قرأ: {invented}"))
     reason = invented if where == "a solution" else "بالجمع"
 
-    with pytest.raises(LoadError, match="words of a verse"):
+    with pytest.raises(LoadError, match="words of the Quran"):
         await load_with(shelf, db_session, {QUESTION: {**GUIDE, "steps": [{**GUIDE["steps"][0], "reason": reason}]}})
     assert await db_session.scalar(select(func.count()).select_from(BookPage)) == 0

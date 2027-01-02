@@ -1,24 +1,36 @@
 """Every word here is made up. Nothing is a verse or a hadith."""
 
 import json
+import unicodedata
 from pathlib import Path
 
 import pytest
 
 from src.modules.s07_quality.protected_wording import (
+    GLOSSARY_FILE,
     PAGE_FILE,
     RUN_FILES,
+    VERSE_ONLY_FILE,
     WINDOW_FILES,
     Overlap,
     ProtectedWording,
     page_digests,
+    word_digests,
 )
 from src.modules.s10_assistant import scripture
 
+PRESENTED = {
+    ord(unicodedata.normalize("NFKC", chr(one))): chr(one)
+    for one in range(0xFE80, 0xFEF5)
+    if len(unicodedata.normalize("NFKC", chr(one))) == 1
+}
+"""Each letter as its presentation form."""
 INVENTED = "قَلَمٌ أَزْرَقُ وَدَفْتَرٌ كَبِيرٌ"
 
 
-def write_digests(directory: Path, runs: str = "", windows: str = "", on_page: str = "") -> Path:
+def write_digests(
+    directory: Path, runs: str = "", windows: str = "", on_page: str = "", glossary: str = "", verse_only: str = ""
+) -> Path:
     """The files as the tools outside the repository write them. The words are already without marks."""
     for name in (*RUN_FILES, *WINDOW_FILES):
         (directory / name).write_bytes(b"")
@@ -26,6 +38,10 @@ def write_digests(directory: Path, runs: str = "", windows: str = "", on_page: s
     (directory / WINDOW_FILES[0]).write_bytes(scripture.digest(windows.split()))
     page = [one for count in (1, 2) for one in page_digests("TEST_SE1/p010", on_page, count)]
     (directory / PAGE_FILE).write_bytes(b"".join(page))
+    one_word = len(glossary.split()) < 2
+    entry = word_digests("TEST_SE1/p010", glossary) if one_word else page_digests("TEST_SE1/p010", glossary, 2)
+    (directory / GLOSSARY_FILE).write_bytes(b"".join(entry))
+    (directory / VERSE_ONLY_FILE).write_bytes(b"".join(word_digests("TEST_SE1/p010", verse_only)))
     return directory
 
 
@@ -91,13 +107,80 @@ def test_the_fields_of_a_question_are_taken_together(tmp_path: Path, texts: list
     assert wording.overlap(texts, ["TEST_SE1/p011"]) is Overlap.NONE
 
 
+@pytest.mark.parametrize(
+    ("glossary", "text", "expected"),
+    [
+        ("الخشبيّ", "عنده رفّ خشبي واسع", Overlap.PASSAGE),
+        ("ساعي البريد", "رأى ساعي البريد أمس", Overlap.PASSAGE),
+        ("ساعي البريد", "فتح صندوق البريد", Overlap.NONE),
+        ("الخشبيّ", "عنده رفّ معدني", Overlap.NONE),
+    ],
+)
+def test_one_word_the_glossary_explains_is_the_verse(tmp_path: Path, glossary: str, text: str, expected: Overlap):
+    wording = ProtectedWording(digests=write_digests(tmp_path, glossary=glossary))
+
+    assert wording.overlap(["سؤال", text], ["TEST_SE1/p010"]) is expected
+    assert wording.overlap(["سؤال", text], ["TEST_SE1/p011"]) is Overlap.NONE
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("يبيع البائع قواربَ كثيرة", Overlap.WORDS),
+        ("صنع قواربكم نجار", Overlap.WORDS),
+        ("أين قواربنا اليوم؟", Overlap.WORDS),
+        ("يبيع البائع سفنًا كثيرة", Overlap.NONE),
+    ],
+)
+def test_one_word_that_only_the_verse_has_is_looked_at_with_any_ending(tmp_path: Path, text: str, expected: Overlap):
+    wording = ProtectedWording(digests=write_digests(tmp_path, verse_only="قوارب"))
+
+    assert wording.overlap(["سؤال", text], ["TEST_SE1/p010"]) is expected
+    assert wording.overlap(["سؤال", text], ["TEST_SE1/p011"]) is Overlap.NONE
+
+
 def test_a_run_cut_between_two_fields_is_found(tmp_path: Path):
     wording = ProtectedWording(digests=write_digests(tmp_path, runs="قلم زرق دفتر", windows="باب خشبي قديم جدا"))
 
-    assert wording.in_any(["دفتر جميل", "عنده قلم أزرق"])
-    assert wording.in_any(["له باب خشبي", "سؤال", "قديم جدا"])
-    assert wording.in_any(["وصفه بأنه «باب خشبي» من بيت", "قديم جدا"])
-    assert not wording.in_any(["له باب خشبي", "جدا قديم"])
+    chance = wording.look({"stem": "دفتر جميل", "hint 1": "عنده قلم أزرق", "hint 2": "غيره"})
+    assert (chance.certain, len(chance.unsure), chance.fields) == (False, 1, {"stem", "hint 1"})
+    # Four words in a row are no chance, and neither are two runs.
+    assert wording.look({"stem": "له باب خشبي", "hint 1": "سؤال", "hint 2": "قديم جدا"}).certain
+    assert wording.look({"stem": "وصفه بأنه «باب خشبي» من بيت", "hint 1": "قديم جدا"}).certain
+    assert not wording.look({"stem": "له باب خشبي", "hint 1": "جدا قديم"})
+    (tmp_path / "athar_runs3.bin").write_bytes(scripture.digest(["كرسي", "عند", "نفذه"]))
+    two = ProtectedWording(digests=tmp_path)
+    assert two.look({"a": "دفتر جميل كرسي", "b": "عند نافذة قلم أزرق"}).certain
+    assert not wording.in_any(["دفتر جميل", "عنده قلم أزرق"])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "قلم ازرق کبیر",  # Persian kaf and yeh
+        unicodedata.normalize("NFKC", "قلم ازرق كبير").translate(PRESENTED),
+        "ق\u200cلم از\u200dرق كب\u2060ير",
+        "قلم،أزرق،كبير",
+        "قلم-أزرق/كبير",
+        "قلم...أزرق...كبير",
+        "قلم\u200bأزرق\u200bكبير",
+        "قَـلَـمٌ أَزْرَقُ كَبِيرٌ",
+    ],
+)
+def test_letters_that_only_look_otherwise_are_read_as_what_they_are(monkeypatch: pytest.MonkeyPatch, text: str):
+    assert ProtectedWording(["قلم أزرق كبير"]).in_any([text])
+
+    monkeypatch.setattr(scripture, "_digests", lambda: scripture.digest("له قلم ازرق كبير".split()))
+    begin, end = scripture.verse_spans(f"قال: له {text}. نقطة")[0]
+    assert f"قال: له {text}. نقطة"[begin:end] == f"له {text}"
+
+
+@pytest.mark.parametrize("text", ["فقواربهم كثيرة", "وبقوارب طويلة", "كقواربنا", "قواربهما", "قواربهن"])
+@pytest.mark.parametrize(("file", "expected"), [("glossary", Overlap.PASSAGE), ("verse_only", Overlap.WORDS)])
+def test_one_word_is_found_whatever_is_joined_to_it(tmp_path: Path, text: str, file: str, expected: Overlap):
+    wording = ProtectedWording(digests=write_digests(tmp_path, **{file: "قوارب"}))
+
+    assert wording.overlap([text], ["TEST_SE1/p010"]) is expected
 
 
 @pytest.mark.parametrize(
@@ -131,3 +214,12 @@ def test_a_missing_or_damaged_file_is_not_passed_over(tmp_path: Path, damage):
 
     with pytest.raises((OSError, ValueError)):
         ProtectedWording(digests=tmp_path)
+
+
+def test_a_question_waits_for_a_run_but_for_a_letter_or_a_word_where_scripture_is_printed(tmp_path: Path):
+    wording = ProtectedWording(digests=write_digests(tmp_path, runs="قلم زرق كبير"))
+    fields = {"stem": "كتب بقلم أزرق كبير"}
+
+    assert not wording.look(fields)
+    found = wording.look(fields, near=True)
+    assert (found.certain, len(found.unsure)) == (False, 1)

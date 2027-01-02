@@ -4,13 +4,14 @@ S07 has no tables yet, so a release comes from a JSON file. When it has, it buil
 in S09 changes. The answers and the solutions travel here and nowhere else before a student submits.
 """
 
+import html
 import re
 import xml.etree.ElementTree as ElementTree
 from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, ConfigDict, Field, ValidationError, model_validator
 
-from ..common.schemas import EncodableText
+from ..common.schemas import EncodableText, problem_in
 
 FIGURE_MAX_BYTES = 256 * 1024
 MAX_QUESTIONS = 100
@@ -67,6 +68,11 @@ class ReleasedFigure(_Part):
     svg: Annotated[str, AfterValidator(_only_draws)]
     description: ShortText | None = None
     """What a student who cannot see it is told. It must not give the answer away."""
+
+    @property
+    def words(self) -> str:
+        """All that is written in it, in a comment or an attribute too."""
+        return f"{html.unescape(self.svg)} {self.description or ''}"
 
 
 class ReleasedOption(_Part):
@@ -131,6 +137,19 @@ class ReleasedQuestion(_Part):
 
         return self
 
+    def fields(self) -> dict[str, str]:
+        """Every text of it, by name."""
+        written = {
+            "text": self.text,
+            "figure": self.figure and self.figure.words,
+            "idea": self.idea,
+            **{f"solution {number}": step for number, step in enumerate(self.solution, 1)},
+            **{f"option {one.id}": one.text for one in self.options},
+            **{f"reason {one.id}": one.why_wrong for one in self.options},
+        }
+
+        return {name: text for name, text in written.items() if text}
+
 
 class ExamRelease(_Part):
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
@@ -188,8 +207,4 @@ def parse_release(content: bytes, name: str) -> ExamRelease:
     try:
         return ExamRelease.model_validate_json(content)
     except ValidationError as error:
-        found = "; ".join(
-            f"{'.'.join(map(str, one['loc']))}: {one['msg']}"
-            for one in error.errors(include_input=False, include_url=False, include_context=False)
-        )
-        raise ReleaseError(f"{name}: {found}") from None
+        raise ReleaseError(f"{name}: {problem_in(error)}") from None

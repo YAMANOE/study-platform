@@ -6,10 +6,23 @@ rests on, and ours on two real books, are in ``docs/api-assistant.md``.
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from functools import lru_cache
 
-MARKS = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
-LETTERS = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي", "ڤ": "ف", "گ": "ك"})
+STRANGE = re.compile(
+    "[\u00ad\u0300-\u036f\u061c\u066e\u066f\u0672-\u06d5\u06ee\u06ef\u06fa-\u06ff\u0750-\u077f\u0870-\u08ff\u115f\u1160\u180b-\u180e"
+    "\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufb50-\ufd3d\ufd40-\ufdf9\ufdfb-\ufdff\ufe00-\ufe0f\ufe20-\ufe2f\ufe70-\ufeff"
+    "\U0001ee00-\U0001eeff\U000e0000-\U000e0fff]"
+)
+"""What reads as an Arabic letter, as a mark or as nothing, and is none of the letters our books print: presentation forms, the
+letters of other languages, marks of other scripts, invisible characters. «ﷺ» is printed in them."""
+_ALIKE = {"ٲٳٵ": "ا", "ڤ": "ف", "کڪګگڬڭ": "ك", "یېےێۍۑ": "ي", "ہھەۀۂۃۿ": "ه", "ۆۇۈۉۊۋ": "و"}
+_PLAIN: dict[int, str] = {ord(one): letter for some, letter in _ALIKE.items() for one in some}
+
+MARKS = re.compile(
+    "[\u00ad\u0610-\u061a\u061c\u064b-\u065f\u0670\u06d6-\u06ed\u0640\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"
+)
+LETTERS = {**_PLAIN, **str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي"})}
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "01234567890123456789.")
 
 WORD = re.compile(r"[ء-ي]+|[a-z]+|\d+(?:\.\d+)?")
@@ -29,6 +42,35 @@ STOP = frozenset(
     اجد احدد ابين اوضح افسر مما ياتي الاتي الاتيه التالي السوال سوال صفحه الصفحه كتاب الكتاب درس الدرس""".split()
 )
 """Words that say nothing about the subject, in the book's language and in the student's."""
+
+
+@lru_cache(maxsize=4_096)
+def _plain(one: str, instead: str) -> str:
+    """A character as the plain letters it stands for, ``instead`` of an invisible one."""
+    if one == "ﷺ":
+        return one
+    if unicodedata.category(one) == "Cf" or one in "\u115f\u1160\u3164":
+        return instead
+
+    return "".join(
+        part for part in unicodedata.normalize("NFKC", one).translate(_PLAIN) if unicodedata.category(part) not in ("Mn", "Me")
+    )
+
+
+def readings(text: str) -> list[tuple[str, Sequence[int]]]:
+    """The text as a search has to read it, with the place in the text each character came from.
+
+    Strange characters stand for plain ones. An invisible one may join two words or cut one, so the text is read twice: once
+    without it, and once with a space for it.
+    """
+    if not STRANGE.search(text):
+        return [(text, range(len(text)))]
+    found: list[tuple[str, Sequence[int]]] = []
+    for instead in ("", " "):
+        plain = [(part, at) for at, one in enumerate(text) for part in _plain(one, instead)]
+        found.append(("".join(part for part, _ in plain), [at for _, at in plain]))
+
+    return found if found[0] != found[1] else found[:1]
 
 
 def letters(text: str) -> str:
