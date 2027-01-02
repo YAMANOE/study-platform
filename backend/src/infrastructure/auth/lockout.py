@@ -8,6 +8,7 @@ student out. Here three budgets stand apart:
 - all those others together have a wide one for each account and for each address, against guessing from many places.
 """
 
+import secrets
 from contextvars import ContextVar
 from dataclasses import dataclass
 
@@ -101,15 +102,16 @@ class DeviceLockout(LockoutPolicy):
     async def release(self, username: str) -> None:
         """Free an account by hand: its own lock, and that of every device that typed this name, known or not.
 
-        Nothing lists those devices, so their budgets carry a number that this raises: they all start again. The number
-        outlives every count made before it. What an address used up stays, because it is not the account's.
+        Nothing lists those devices, so their budgets carry a number that this changes: they all start again. The number
+        outlives every count made before it, and it grows by chance, so that the next release after it is gone does not
+        bring back a number used before. What an address used up stays, because it is not the account's.
 
         Raises:
             Exception: The limiter did not answer.
         """
         user = canonical_identifier(username)
         outlives = max(self.attempt_window, self.lockout_max, self.round_retention) + self.lockout_base
-        await self.backend.increment(f"{LOCKOUT_NAMESPACE}:freed:{user}", 1, outlives)
+        await self.backend.increment(f"{LOCKOUT_NAMESPACE}:freed:{user}", 1 + secrets.randbelow(2**40), outlives)
         for key in (f"user:{user}", f"lock:user:{user}"):
             await self.backend.delete(f"{LOCKOUT_NAMESPACE}:{key}")
 

@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.infrastructure.auth.browser import BROWSER_COOKIE, KNOWN_COOKIE
 from src.infrastructure.auth.lockout import DeviceLockout, known_device
 from src.modules.s01_identity.user.models import User
-from tests.integration.identity.helpers import Browser
-from tests.integration.skeleton.test_students import register
+from tests.integration.identity.helpers import CODE, Browser
+from tests.integration.skeleton.test_students import PASSWORD, register
 
 STUDENT, SISTER = "salma_11", "huda_11"
 HOME, SCHOOL = "203.0.113.7", "198.51.100.9"
@@ -220,6 +220,42 @@ async def test_a_changed_password_makes_every_browser_unknown(client: AsyncClien
     db_session.expire_all()
 
     assert (await tablet.sign_in(STUDENT, "another one 11")).status_code == 429
+
+
+async def test_the_browser_the_password_was_changed_on_stays_known(client: AsyncClient, tablet: Browser):
+    new = "another one 11"
+    changed = await tablet.post("/api/v1/auth/change-password", {"current_password": PASSWORD, "new_password": new})
+    assert changed.status_code == 200, changed.text
+    tablet_of_before = tablet.cookies[KNOWN_COOKIE]
+    await errs(Browser(client))
+
+    assert (await Browser(client).sign_in(STUDENT, new)).status_code == 429
+    assert (await tablet.sign_in(STUDENT, new)).status_code == 200
+    assert tablet.cookies[KNOWN_COOKIE].split(".")[0] == tablet_of_before.split(".")[0]
+
+
+async def test_the_browser_an_account_was_recovered_on_is_known(client: AsyncClient, tablet: Browser):
+    code = (await tablet.post(CODE, {"password": PASSWORD})).json()["recovery_code"]
+    await errs(Browser(client))
+    phone, new = Browser(client), "another one 11"
+    answer = await phone.post("/api/v1/recovery/code", {"username": STUDENT, "recovery_code": code, "new_password": new})
+    assert answer.status_code == 200, answer.text
+
+    assert (await Browser(client).sign_in(STUDENT, new)).status_code == 429
+    assert (await phone.sign_in(STUDENT, new)).status_code == 200
+
+
+async def test_a_release_brings_no_old_lock_back(lockout: DeviceLockout, pass_time: Callable[[float], None]):
+    """The number behind a release is gone after a while, and the next one must not be one that was used before."""
+    await lockout.release(STUDENT)
+    pass_time(3600)
+    for _ in range(4):
+        last = await may(lockout, HOME, STUDENT)
+    assert not last
+    pass_time(301 if lockout.lockout_max < 3600 else 299)
+    await lockout.release(STUDENT)
+
+    assert await may(lockout, HOME, STUDENT)
 
 
 async def test_a_known_browser_has_three_tries_whichever_name_is_typed(

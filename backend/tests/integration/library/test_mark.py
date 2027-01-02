@@ -140,11 +140,13 @@ async def test_the_next_day_starts_again_and_another_student_has_their_own(monke
     await count_page(SECOND, "BOOK", 2, NOON)
 
 
-async def test_reading_goes_on_when_the_limiter_is_down(student: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+async def test_a_page_that_cannot_be_counted_stays_closed_for_now(student: AsyncClient, monkeypatch: pytest.MonkeyPatch):
     class Gone:
         async def get_count(self, key: str) -> int:
             raise ConnectionError
 
     monkeypatch.setattr(auth.runtime, "rate_limiter", Gone())
 
-    assert (await student.get(f"{PAGES}/10")).status_code == 200
+    for asked in (f"{PAGES}/10", IMAGE):
+        answer = await student.get(asked)
+        assert (answer.status_code, answer.json()["code"], answer.headers["retry-after"]) == (503, "page_not_counted", "5")

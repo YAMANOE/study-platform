@@ -193,7 +193,7 @@ Body is a FORM, not JSON: `Content-Type: application/x-www-form-urlencoded`, fie
 
 Errors: `401` wrong username or password (one message for both), `403` cross-site request, `422` missing field, `429` too many attempts (`Retry-After` header).
 
-Three wrong passwords lock the device that typed them (D282), for 5 minutes and then longer each time, up to an hour; the fourth try answers `429` even when it is right. After the wait the three tries start again. A browser that signed in to the account before carries the `known_here` cookie and has three tries of its own, so nobody can lock a student out of their own device. Devices that are not known share wider limits too: 30 tries for an account and 60 for an address in 15 minutes, and then a wait of 15. Changing the password makes every browser unknown until it signs in again. `scripts/unlock_account.py` frees an account at once, its own devices too.
+Three wrong passwords lock the device that typed them (D282), for 5 minutes and then longer each time, up to an hour; the fourth try answers `429` even when it is right. After the wait the three tries start again. A browser that signed in to the account before carries the `known_here` cookie and has three tries of its own, so nobody can lock a student out of their own device. Devices that are not known share wider limits too: 30 tries for an account and 200 for an address in 15 minutes, and then a wait of 15. A right password takes a try and gives it back, so the second number also has to hold every pupil of a school who signs in at the same moment. A new password makes every browser unknown until it signs in again, except the one it was set on, by a change or by a recovery. An unknown device has three tries with the username and three with the email: counted together, a lock under one name would tell a stranger which email belongs to it. `scripts/unlock_account.py <username-or-email> --by <owner's username>` frees an account at once, its own devices too, and leaves `account.unlock` in the staff record. When the limiter's Redis does not answer, every sign-in is refused with `429`.
 
 ### Logout: `POST /api/v1/auth/logout` (unchanged from the base)
 Header `X-CSRF-Token`. No body. `200 {"message": "Logged out successfully"}`, cookies cleared. `401` not signed in, `403` CSRF header missing or wrong.
@@ -341,7 +341,7 @@ The web takes the first code right after sign-up. `POST /recovery/code` answers 
 - Two approved requests for one account at once: `409 recovery_conflict`. Decided before: `409 recovery_decided`. Not approved, used or too late: `409 recovery_not_approved`.
 - Each decision is a row that is only added: who, when, on what evidence and why.
 
-**Every recovery** sets the password, ends all sessions of that account alone, voids the code that was there, issues the next one, and signs nobody in. Plan, work, devices and the siblings' accounts stay as they are. A login lockout from earlier wrong passwords is not lifted.
+**Every recovery** sets the password, ends all sessions of that account alone, voids the code that was there, issues the next one, and signs nobody in. Plan, work, devices and the siblings' accounts stay as they are. The browser it was done on is known to the account from then on, so earlier wrong passwords do not hold it; a lock on other browsers stays.
 
 **By email:** the base's password reset serves an account with a verified address. A student verifies theirs with a code, at sign-up or later. Sending is not real yet. When it is used it voids the recovery code.
 

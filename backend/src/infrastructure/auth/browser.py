@@ -79,6 +79,17 @@ async def check_password(db: AsyncSession, identifier: str, password: str, reque
         known_device.reset(asked)
 
 
+async def remember_after_new_password(db: AsyncSession, request: Request, response: Response, username: str) -> None:
+    """Whoever set the new password proved that the account is theirs: their browser is known, and no other is now."""
+    user = await auth.repo.resolve_login(db, username)
+    if user is None:
+        return
+    await db.refresh(user)
+    token = browser_token(request)
+    remember_browser(response, token)
+    remember_account(request, response, token, user)
+
+
 def remember_account(request: Request, response: Response, token: str, user: Any) -> None:
     """After a sign-in: this browser is known to the account, whichever of its names is typed."""
     mark = _mark(token, user)
