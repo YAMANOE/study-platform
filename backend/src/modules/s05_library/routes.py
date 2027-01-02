@@ -227,7 +227,7 @@ async def read_page_image(
 ) -> Response:
     """The page as the book prints it (D45), with the student's code at its edges (D282).
 
-    One too small to be read has no code, and does not count against the day.
+    Whatever its width: a page of 240 pixels can be read when it is enlarged.
     """
     accept = ",".join(request.headers.getlist("Accept"))
     stored = await service.find_image(db, book_id, page)
@@ -241,9 +241,6 @@ async def read_page_image(
             width=width,
         )
     )
-    if image.width < mark.READABLE_WIDTH:
-        return image_response(request, image.file, image.media_type, image.etag, Vary="Accept")
-
     await limits.count_page(caller.student.id, book_id, page)
     code = caller.student.watermark_code
     headers = image_headers(mark.etag_of(image, code), Vary="Accept")

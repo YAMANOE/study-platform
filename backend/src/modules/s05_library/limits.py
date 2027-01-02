@@ -45,10 +45,11 @@ async def count_page(student_id: uuid.UUID, book_id: str, page: int, now: dateti
     try:
         if await counters.get_count(this):
             return
-        over = (await counters.get_count(opened) or 0) >= settings.LIBRARY_PAGES_A_DAY
-        # The page and its picture are asked for together, and only the first of the two adds to the day.
-        if not over and await counters.increment(this, 1, left) == 1:
-            await counters.increment(opened, 1, left)
+        # A place is taken first, and given back when the day is full or another request took one for the same page: so
+        # many pages asked for at the same moment cannot pass where there is room for one.
+        over = await counters.increment(opened, 1, left) > settings.LIBRARY_PAGES_A_DAY
+        if over or await counters.increment(this, 1, left) > 1:
+            await counters.increment(opened, -1, left)
     except Exception as error:
         logger.warning(f"The pages of the day could not be counted: {type(error).__name__}")
         return

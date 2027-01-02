@@ -23,8 +23,6 @@ DRAWING = CapacityLimiter(cpu_count() or 1)
 """One drawing keeps a processor busy for about a tenth of a second. More at once would only make each of them late."""
 STYLE = "k1"
 """Part of the ETag: change it whenever the drawing changes."""
-READABLE_WIDTH = 400
-"""In pixels. On a narrower picture neither the page's words nor the code can be read."""
 LETTERS = 0.013
 """The height of the code, of the page's width."""
 INK = 60

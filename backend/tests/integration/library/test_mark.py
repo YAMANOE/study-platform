@@ -1,9 +1,13 @@
 """The student's code inside the picture of a page, and how many pages a day has (D282)."""
 
 import uuid
+from asyncio import gather, sleep
+from contextlib import suppress
 from datetime import datetime, timedelta
+from typing import Any
 
 import pytest
+from crudauth.ratelimit import MemoryRateLimiterBackend
 from httpx import AsyncClient
 from PIL import Image, ImageChops
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +21,7 @@ from tests.integration.entitlements.helpers import subscribed
 from tests.integration.identity.helpers import Browser
 from tests.integration.library.conftest import Shelf
 from tests.integration.library.test_api import PAGES
-from tests.integration.library.test_versions import CHROME, HEIGHT, IMAGE, ORIGINAL, SAFARI_13, WIDTH, opened, student
+from tests.integration.library.test_versions import CHROME, HEIGHT, IMAGE, ORIGINAL, SAFARI_13, WIDTH, make_all, opened, student
 from tests.integration.skeleton.test_students import sign_in
 
 __all__ = ["student"]
@@ -68,14 +72,47 @@ async def test_two_students_get_two_pictures_and_neither_gets_the_others(
     assert touched(first.content, second.content).getbbox() is not None
 
 
-async def test_the_small_picture_of_a_list_has_none_and_costs_nothing(
-    student: AsyncClient, shelf: Shelf, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("width", [1, 240, 828, WIDTH])
+async def test_every_width_carries_the_code_and_counts(
+    student: AsyncClient, shelf: Shelf, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, width: int
 ):
+    """The smallest too: a page of 240 pixels can be read when it is enlarged."""
     monkeypatch.setattr(settings, "LIBRARY_PAGES_A_DAY", 1)
+    await make_all(db_session, shelf.storage)
 
-    assert opened(await picture(student, f"{PAGES}/11/image")).size == (6, 8)
-    assert opened(await picture(student, f"{PAGES}/12/image")).size == (6, 8)
-    assert (await student.get(IMAGE)).status_code == 200
+    got = opened(await picture(student, f"{IMAGE}?width={width}")).convert("L")
+    # The page prints nothing in its last lines, so what is dark there is the code.
+    foot = got.crop((0, got.height - max(round(got.width * 0.015), 7), *got.size))
+
+    assert foot.getextrema()[0] < 215
+    assert (await student.get(f"{PAGES}/11/image?width={width}")).status_code == 429
+
+
+async def test_pages_asked_for_together_do_not_pass_the_day(monkeypatch: pytest.MonkeyPatch):
+    class Slow(MemoryRateLimiterBackend):
+        async def get_count(self, key: str) -> int | None:
+            await sleep(0)
+            return await super().get_count(key)
+
+        async def increment(self, *args: Any, **more: Any) -> int:
+            await sleep(0)
+            return await super().increment(*args, **more)
+
+    monkeypatch.setattr(auth.runtime, "rate_limiter", Slow())
+    monkeypatch.setattr(settings, "LIBRARY_PAGES_A_DAY", 5)
+    student = uuid.uuid4()
+    # Each page twice, as its words and its picture.
+    asked = [page for page in range(40) for _ in range(2)]
+    answers = await gather(*(count_page(student, "BOOK", page, NOON) for page in asked), return_exceptions=True)
+    got = {page for page, answer in zip(asked, answers, strict=True) if answer is None}
+
+    assert 1 <= len(got) <= 5
+    # What was given back is there for the next, and the day ends at five.
+    for page in range(100, 110):
+        with suppress(PagesOfTheDayError):
+            await count_page(student, "BOOK", page, NOON)
+            got.add(page)
+    assert len(got) == 5
 
 
 async def test_a_day_has_so_many_pages_and_the_same_one_again_is_free(student: AsyncClient, monkeypatch: pytest.MonkeyPatch):

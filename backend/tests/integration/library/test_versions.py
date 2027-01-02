@@ -207,10 +207,10 @@ async def test_a_phone_without_avif_gets_webp_when_avif_is_served(
     monkeypatch.setattr(settings, "LIBRARY_PAGE_IMAGES", "avif-q80")
     await make_all(db_session, shelf.storage, "avif-q80")
 
-    types = [(await ask(student, accept, width=240)).headers["content-type"] for accept in (CHROME, SAFARI_14, SAFARI_13)]
+    types = [(await ask(student, accept, width=828)).headers["content-type"] for accept in (CHROME, SAFARI_14, SAFARI_13)]
 
-    # Too small to carry the code, so each goes out as it is stored. The last has no version, and gets the page drawn.
-    assert types == ["image/avif", "image/webp", "image/jpeg"]
+    # The code is drawn into what is stored for that browser, and written in what it can show.
+    assert types == ["image/webp", "image/webp", "image/jpeg"]
 
 
 async def test_the_originals_can_be_served_to_everyone(
