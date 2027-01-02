@@ -535,6 +535,13 @@ async def test_verdicts_the_ledger_does_not_vouch_for_stop_the_load(
     assert await db_session.scalar(select(func.count()).select_from(QuestionLoad)) == 0
 
 
+async def test_a_pair_may_name_a_question_of_the_set_nobody_judged_again(sets: Sets, db_session: AsyncSession):
+    pair = {"leaks_earlier_to_later": [["GM-001", "GM-002"]]}
+    await sets.load(db_session, [question(1), question(2)], [verdict("GM-002")], **pair)
+
+    assert await reasons_of(db_session, "GM-002") == (State.HELD, {Reason.REVEALED_EARLIER})
+
+
 async def test_verdicts_need_a_ledger_that_can_be_read(sets: Sets, db_session: AsyncSession, tmp_path: Path):
     generated, checked = sets.generated([question(1)]), sets.checked([verdict("GM-001")])
     with pytest.raises(QuestionLoadError, match="--ledger"):

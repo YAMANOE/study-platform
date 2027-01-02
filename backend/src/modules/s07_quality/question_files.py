@@ -284,7 +284,8 @@ def read_checked(directory: Path, generated: GeneratedSet, ledger: Path) -> Chec
     return CheckedSet(
         file_hash=hashlib.sha256(content).hexdigest(),
         verdicts=verdicts,
-        **_reveals(summary, sorted(verdicts)),
+        # A checker of a repair judges what changed, and its pairs may name the questions that did not.
+        **_reveals(summary, sorted({*verdicts, *(one.id for one in generated.records)})),
         **_options_only(summary),
     )
 
