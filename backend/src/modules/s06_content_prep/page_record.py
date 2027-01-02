@@ -30,6 +30,8 @@ SCHEMA_VERSION = "1"
 
 Unit = Annotated[float, Field(ge=0, le=1)]
 BBox = tuple[Unit, Unit, Unit, Unit]
+SAME_PLACE = 0.001
+"""Of a page: what rounding moves an edge by."""
 ElementId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_\-]+/p\d{3}/[a-z][a-z0-9.]*$")]
 
 
@@ -83,6 +85,11 @@ class ElementBase(RecordModel):
     parent_id: ElementId | None = None
     reading_order: int = Field(ge=0)
     bbox: BBox
+    line_boxes: list[BBox] = Field(
+        default=[],
+        description="One box for each printed line, from the top, when the element runs over several and is shown from the "
+        "picture. ``bbox`` is around them all. Left out of the file when empty.",
+    )
     position_source: PositionSource
     anchor_words: list[int] = Field(default=[], description="Indices of the text-layer words of the element itself.")
     anchor_drawings: list[int] = Field(default=[], description="Indices of the drawing regions of the element itself.")
@@ -102,12 +109,28 @@ class ElementBase(RecordModel):
             raise ValueError(f"{self.id}: empty or inverted box")
         return self
 
+    @model_validator(mode="after")
+    def _lines_make_the_box(self) -> "ElementBase":
+        if not self.line_boxes:
+            return self
+        if len(self.line_boxes) == 1 or any(x0 >= x1 or y0 >= y1 for x0, y0, x1, y1 in self.line_boxes):
+            raise ValueError(f"{self.id}: one line alone, or an empty or inverted one")
+        if [box[1] for box in self.line_boxes] != sorted(box[1] for box in self.line_boxes):
+            raise ValueError(f"{self.id}: its lines are not from the top")
+        left, top, right, bottom = zip(*self.line_boxes, strict=True)
+        around = (min(left), min(top), max(right), max(bottom))
+        if any(abs(one - other) > SAME_PLACE for one, other in zip(around, self.bbox, strict=True)):
+            raise ValueError(f"{self.id}: its box is not the one around its lines")
+        return self
+
     @model_serializer(mode="wrap")
     def _leave_out_the_usual_case(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         """A loaded page is recognised by the hash of its record, so a new field must not change the old records."""
         data: dict[str, Any] = handler(self)
         if not data.get("shown_as_wrong"):
             data.pop("shown_as_wrong", None)
+        if not data.get("line_boxes"):
+            data.pop("line_boxes", None)
         return data
 
 

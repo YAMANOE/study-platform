@@ -212,6 +212,7 @@ Every field in this table is on every element, and is null where it does not app
 | `type` | `heading`, `paragraph`, `definition_law`, `equation`, `table`, `figure`, `figure_part`, `example`, `question`, `solution_step`, `practice` and the other types in the page record schema |
 | `reading_order` | integer |
 | `bbox` | `[x0, y0, x1, y1]`, fractions of the page, origin top-left |
+| `line_boxes` | only on an element shown from the page's picture over several lines, such as a verse: one box for each printed line, from the top. `bbox` is the one around them. Absent on every other element |
 | `text` | the original text; maths inside `$...$` as LaTeX |
 | `segments` | language, direction and function of each part (D102) |
 | `printed_label` | for example «مثال 1», when the page prints one |

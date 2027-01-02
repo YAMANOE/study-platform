@@ -185,6 +185,8 @@ class ElementRead(BaseModel):
     result: str | None
     label: str | None
     unresolved: str | None
+    line_boxes: list[tuple[float, float, float, float]] | None = None
+    """Sent only on an element that has them: one box for each printed line, from the top, inside ``bbox``."""
 
     # heading
     level: int | None = None
