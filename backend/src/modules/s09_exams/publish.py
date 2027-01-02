@@ -9,7 +9,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..common.events import record_event
+from ..s07_quality.exam_check import refuse_scripture
 from ..s07_quality.exam_release import ExamRelease, ReleasedQuestion, ReleaseError
+from ..s07_quality.protected_wording import ProtectedWording
 from .constants import EXAM_PUBLISHED
 from .ledger import LEDGER
 from .models import Exam, ExamKey, ExamPaper
@@ -48,10 +50,13 @@ async def publish_exam(
     options and key alike (D131).
 
     Raises:
-        ReleaseError: A question has no teacher's approval, and ``allow_unreviewed`` does not say to take it anyway.
+        ReleaseError: A question has no teacher's approval, and ``allow_unreviewed`` does not say to take it anyway. Or words
+            of the Quran are in it: that much is checked whoever calls. ``load`` compares with the books' passages too.
     """
     if not release.approved and not allow_unreviewed:
         raise ReleaseError(f"{release.id}: every question of an exam needs a teacher's approval first (D115, D244)")
+
+    refuse_scripture(release, ProtectedWording())
 
     content = release.model_dump(mode="json")
     # Fields added after the first exams were loaded count only where they are used, so an old file is still unchanged.

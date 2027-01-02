@@ -4,7 +4,11 @@ No page of a book, hint, explanation or solution opens before the submission. ``
 gives one. ``has_running_exam`` only looks.
 """
 
+import uuid
+from datetime import datetime
+
 from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...infrastructure.dependencies import AsyncSessionDep
 from ..s01_identity.student.routes import CurrentStudentDep
@@ -12,13 +16,22 @@ from .clock import NowDep
 from .exceptions import ExamInProgressError
 from .service import has_running_exam, running_exam
 
-__all__ = ["has_running_exam", "no_exam_running"]
+__all__ = ["has_running_exam", "no_exam_running", "refuse_during_exam"]
+
+
+async def refuse_during_exam(db: AsyncSession, student_id: uuid.UUID, now: datetime) -> None:
+    """For a route that is closed in some cases only.
+
+    Raises:
+        ExamInProgressError: An attempt of the student runs.
+    """
+    attempt_id = await running_exam(db, student_id, now)
+    if attempt_id is not None:
+        raise ExamInProgressError(attempt_id)
 
 
 async def _refuse(caller: CurrentStudentDep, db: AsyncSessionDep, now: NowDep) -> None:
-    attempt_id = await running_exam(db, caller.student.id, now)
-    if attempt_id is not None:
-        raise ExamInProgressError(attempt_id)
+    await refuse_during_exam(db, caller.student.id, now)
 
 
 no_exam_running = Depends(_refuse)

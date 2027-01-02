@@ -110,14 +110,27 @@ async def test_help_is_closed_on_the_other_device_as_well(reader: Seat, time: Ti
             assert said(await ask(tablet)) == CLOSED, name
 
 
-async def test_the_students_own_work_stays_open(reader: Seat):
+async def test_work_is_saved_during_the_exam_and_no_earlier_sheet_is_read(reader: Seat):
+    """D278: an earlier solution of the student's own is a reference too. A save that conflicts must not bring it either."""
+    save = ("PUT", "/api/v1/practice/sheet")
+    assert (await write(reader, *save, sheet(0, "EARLIER") | {"activity_id": EXAMPLE})).status_code == 200
+    conflict = await write(reader, *save, sheet(0, "other") | {"activity_id": EXAMPLE})
+    assert "EARLIER" in conflict.text
+    copy = f"/api/v1/practice/sheet/rejected-copies/{conflict.json()['rejected_copy_id']}"
+    mine = {"activity": EXAMPLE}
     await reader.start()
 
-    saved = await write(reader, "PUT", "/api/v1/practice/sheet", sheet(0, "one") | {"activity_id": EXAMPLE})
+    saved = await write(reader, *save, sheet(1, "LATER") | {"activity_id": EXAMPLE})
     placed = await write(reader, "PUT", "/api/v1/practice/explanation-position", position(1) | {"activity_id": EXAMPLE})
+    late = await write(reader, *save, sheet(1, "third") | {"activity_id": EXAMPLE})
 
-    assert (saved.status_code, placed.status_code) == (200, 200)
-    assert (await reader.client.get("/api/v1/practice/sheet", params={"activity": EXAMPLE})).status_code == 200
+    assert (saved.status_code, placed.status_code, said(late)) == (200, 200, CLOSED)
+    assert "LATER" not in late.text
+    assert said(await reader.client.get("/api/v1/practice/sheet", params=mine)) == CLOSED
+    assert said(await reader.client.get(copy)) == CLOSED
+    await reader.submit()
+    assert "LATER" in (await reader.client.get("/api/v1/practice/sheet", params=mine)).text
+    assert (await reader.client.get(copy)).status_code == 200
 
 
 async def test_the_solutions_of_an_earlier_exam_wait_too(reader: Seat, publish: Publish):

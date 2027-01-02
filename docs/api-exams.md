@@ -121,7 +121,16 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 
 ## 9. The exam file
 
-`uv run python -m src.modules.s09_exams.load --exam FILE [--unreviewed]`. The contract is `s07_quality/exam_release.py`, which belongs to S07 and is what its approval will send; until S07 exists the file stands in for it.
+`uv run python -m src.modules.s09_exams.load --exam FILE --ledger FILE --scripture-digests DIR`. The contract is `s07_quality/exam_release.py`, which belongs to S07 and is what its approval will send; until S07 exists the file stands in for it.
+
+An exam for students is refused unless all of this holds:
+
+- Every question names who approved it.
+- The ledger has a line for this very file, and its last one says `{"exam_sha256", "generator_agent", "checker_agent", "recorded_by": "orchestrator", "use": "exam"}` with three different names. It catches mistakes and not a forger: on a shared database, whoever keeps the ledger runs the loader.
+- No words of a verse or a hadith in any field, drawings included, against the digests (`docs/scripture-digests.md`) and the pages of its lessons. So the exam names its lesson or lessons, and the library has them.
+- No invisible characters, Persian letters or ready-joined forms: words written with them would pass unseen.
+
+`--unreviewed` needs none of it, works in development alone, and marks the exam whatever names it holds. Words of the Quran are refused there too.
 
 ```json
 {
@@ -135,7 +144,7 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 }
 ```
 
-- `approved_by` names the teacher. A question without one stops the load. `--unreviewed` takes it for local use, and the student is told.
+- `approved_by` names the teacher. With `--unreviewed` it is not kept, and the student is told.
 - A lesson exam has `"kind": "lesson"` and `"lesson": {"book_id", "first_page"}`. `"counted_by_school": true` makes a counted school exam. Who may see one waits for S02: today it is listed like any other.
 - A unit exam may name its lessons: `"lessons": [{"book_id", "first_page"}]`, and each question may then name one of them in `"lesson"`. Both are optional. An exam loaded before 2026-12-31 without them is still "unchanged" when its file is loaded again.
 - `place` is where the book has the question or what it asks about, by the PDF sheet. `boxes` and `place` itself are optional, and a file loaded before it existed is still "unchanged".
@@ -176,7 +185,7 @@ For another module, from `s09_exams/access.py`:
 - Closed: `GET /library/explanation`, `GET /practice/hints`, `POST /practice/hints/open`, `POST /practice/solutions/opened`, and the result of an earlier exam. A repeated operation id is refused too.
 - Closed since D278, whatever the exam's subject: a page, its picture (a copy the browser kept is not confirmed), the parts of a lesson (`/books/{book}/lessons/{first_page}`) and the contents pages.
 - Open in the library: the books, subjects, covers, and the lists of lessons and prepared pages. They give names and numbers, nothing printed on a page.
-- The student's own work stays open: sheets, positions, places. A sheet that goes on from an explanation cannot be opened in the web meanwhile, because the board above it is the explanation.
+- The student's own sheets and the copies a conflict refused are closed for reading: an earlier solution is a reference too (D278). Work can still be saved. A save that conflicts answers `exam_in_progress` instead of `sheet_conflict`, so that it does not bring the stored sheet, and the refused work is kept. Positions, places and the list of archived sheets, which has dates alone, stay open.
 - What another tab had on its screen before the exam began stays there until it is asked for again. The web asks the server before it shows a solution it already has.
 
 ## 14. The request limit

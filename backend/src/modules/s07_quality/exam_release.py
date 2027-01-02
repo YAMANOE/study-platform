@@ -6,7 +6,6 @@ in S09 changes. The answers and the solutions travel here and nowhere else befor
 
 import re
 import xml.etree.ElementTree as ElementTree
-from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, ConfigDict, Field, ValidationError, model_validator
@@ -177,13 +176,20 @@ class ExamRelease(_Part):
     def approved(self) -> bool:
         return all(question.approved_by for question in self.questions)
 
+    def without_approval(self) -> Self:
+        return self.model_copy(update={"questions": [one.model_copy(update={"approved_by": None}) for one in self.questions]})
 
-def read_release(path: Path) -> ExamRelease:
+
+def parse_release(content: bytes, name: str) -> ExamRelease:
     """
     Raises:
-        ReleaseError: The file cannot be read, or something in it is not as a release must be.
+        ReleaseError: Something in it is not as a release must be. It says where, and repeats nothing of the exam.
     """
     try:
-        return ExamRelease.model_validate_json(path.read_bytes())
-    except (OSError, ValidationError) as error:
-        raise ReleaseError(f"{path.name}: {error}") from error
+        return ExamRelease.model_validate_json(content)
+    except ValidationError as error:
+        found = "; ".join(
+            f"{'.'.join(map(str, one['loc']))}: {one['msg']}"
+            for one in error.errors(include_input=False, include_url=False, include_context=False)
+        )
+        raise ReleaseError(f"{name}: {found}") from None

@@ -10,12 +10,13 @@ from ..common.operations import OperationIdDep
 from ..s01_identity.student.routes import CurrentStudentDep
 from ..s01_identity.study.access import require_study_device
 from ..s04_entitlements.access import ENDED_LONG_AGO, LAST_SAVE
-from ..s09_exams.access import no_exam_running
+from ..s09_exams.access import no_exam_running, refuse_during_exam
+from ..s09_exams.clock import NowDep
 from ..s12_agent_ops.model.choose import chosen_model
 from ..s12_agent_ops.model.port import Model
 from . import correction, hints, lessons, service
 from .constants import SHEET_MAX_BYTES
-from .exceptions import SheetTooLargeError
+from .exceptions import SheetConflictError, SheetTooLargeError
 from .guards import LOCKED, OWN_LESSON, ActivityQuery, BookQuery, FirstPageQuery, check_activities, check_place, own_work
 from .schemas import (
     ArchivedSheetList,
@@ -41,6 +42,7 @@ from .schemas import (
 )
 
 UNAUTHENTICATED: dict[int | str, dict[str, Any]] = {401: {"description": "Not authenticated"}}
+EXAM_RUNNING: dict[int | str, dict[str, Any]] = {409: {"description": "An exam is under way"}}
 BAD_OPERATION: dict[int | str, dict[str, Any]] = {400: {"description": "Operation id missing or not a UUID"}}
 
 
@@ -88,8 +90,8 @@ async def save_position(
 @router.get(
     "/sheet",
     summary="Read my sheet on an activity",
-    dependencies=[own_work("mathlab.draft")],
-    responses={**LOCKED, 404: {"description": "No such activity, or no sheet saved"}},
+    dependencies=[own_work("mathlab.draft"), no_exam_running],
+    responses={**LOCKED, **EXAM_RUNNING, 404: {"description": "No such activity, or no sheet saved"}},
 )
 async def read_sheet(activity_id: ActivityQuery, caller: CurrentStudentDep, db: AsyncSessionDep) -> SheetRead:
     return await service.read_sheet(db, caller.student.id, activity_id)
@@ -109,15 +111,21 @@ async def read_sheet(activity_id: ActivityQuery, caller: CurrentStudentDep, db: 
     },
 )
 async def save_sheet(
-    asked: SheetWrite, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep
+    asked: SheetWrite, operation_id: OperationIdDep, caller: CurrentStudentDep, db: AsyncSessionDep, now: NowDep
 ) -> Response:
     """Replace the whole sheet. On a conflict the refused work is kept too, and the answer says where (D109).
+
+    While an exam runs work can still be saved, and a conflict shows nothing of the stored sheet (D278).
 
     When a plan ends, a sheet that was begun can still be saved, and so can the first save of one that was open.
     """
     after_end = ENDED_LONG_AGO if asked.base_revision else LAST_SAVE
     standing = await check_activities(db, caller.student.id, "mathlab.sheet", [asked.activity_id], after_end)
-    done = await service.save_sheet(db, caller.student.id, operation_id, asked, consented=standing.consented)
+    try:
+        done = await service.save_sheet(db, caller.student.id, operation_id, asked, consented=standing.consented)
+    except SheetConflictError:
+        await refuse_during_exam(db, caller.student.id, now)
+        raise
     return done.as_response()
 
 
@@ -199,7 +207,8 @@ async def correct_sheet(
 @router.get(
     "/sheet/rejected-copies/{copy_id}",
     summary="Read work a conflict refused",
-    responses={**LOCKED, 404: {"description": "No such copy of mine"}},
+    responses={**LOCKED, **EXAM_RUNNING, 404: {"description": "No such copy of mine"}},
+    dependencies=[no_exam_running],
 )
 async def read_rejected_copy(copy_id: uuid.UUID, caller: CurrentStudentDep, db: AsyncSessionDep) -> RejectedCopyRead:
     copy = await service.read_rejected_copy(db, caller.student.id, copy_id)

@@ -8,7 +8,7 @@ All paths start with `/api/v1`. A signed-in student session is required. Writes 
 
 Everything here but `GET /practice/book-places` needs consent and a plan, except in the trial lesson: 403 with a code and an Arabic `message`. What still answers after a plan ends is in `docs/api-entitlements.md`, section 7.
 
-While the student has an exam under way, the explanation (section 1), the hints (section 5) and `POST /practice/solutions/opened` (section 6) answer 409 `exam_in_progress` with `attempt_id` and an Arabic `message`, and solutions are left out of the page (section 4). They open again with the submission (`docs/api-exams.md`, section 13).
+While the student has an exam under way, the explanation (section 1), the hints (section 5) and `POST /practice/solutions/opened` (section 6) answer 409 `exam_in_progress` with `attempt_id` and an Arabic `message`, and so do the book's pages, `GET /practice/sheet` and a refused copy of one. Saving goes on, and a save that conflicts answers `exam_in_progress` too (section 4). They open again with the submission (`docs/api-exams.md`, section 13).
 
 An "activity" is a tappable unit on a book page: a solved example (or one of its numbered questions) or an unsolved question. Its id is the page element id, for example `MT12_SE1/p104/ex1.q1`. Because ids contain `/`, they travel as a query parameter, never in the path. Only `example` and `question` elements are activities: any other id answers 404 `activity_not_found`, and an id of the wrong shape answers 422.
 

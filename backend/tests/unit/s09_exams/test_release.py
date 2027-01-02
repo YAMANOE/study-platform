@@ -1,13 +1,12 @@
 """What S07's release must be before S09 takes it."""
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from src.modules.s07_quality.exam_release import ExamRelease, ReleaseError, read_release
+from src.modules.s07_quality.exam_release import ExamRelease, ReleaseError, parse_release
 from src.modules.s09_exams.schemas import PaperQuestion
 from tests.integration.exams.helpers import SVG, release
 
@@ -74,12 +73,10 @@ def test_a_figure_that_is_more_than_a_drawing(svg: str):
         ExamRelease.model_validate(changed(figure={"svg": svg}))
 
 
-def test_a_file_that_is_none(tmp_path: Path):
-    with pytest.raises(ReleaseError):
-        read_release(tmp_path / "none.json")
-    (tmp_path / "bad.json").write_text(json.dumps(changed(answer="z")))
-    with pytest.raises(ReleaseError, match=r"bad\.json"):
-        read_release(tmp_path / "bad.json")
+def test_what_is_wrong_is_named_and_nothing_of_the_exam_is_repeated():
+    with pytest.raises(ReleaseError, match=r"bad\.json: questions\.0") as refused:
+        parse_release(json.dumps(changed(answer="z", text="SECRET $x")).encode(), "bad.json")
+    assert "SECRET" not in str(refused.value)
 
 
 def test_a_question_on_the_paper_has_no_room_for_an_answer():
