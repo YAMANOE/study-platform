@@ -19,6 +19,7 @@ from ..s05_library.service import list_books, list_lessons
 from ..s06_content_prep import question_bank
 from ..s06_content_prep.question_bank import Key
 from ..s06_content_prep.question_content import Placed, Stored
+from ..s16_admin.audit import TargetKind, record_action, staff
 from .exceptions import NotConfirmedError, QuestionNotFoundError
 from .ledger import LEDGER
 from .models import QuestionCheck, QuestionLoad, QuestionRelease, QuestionReveal
@@ -276,6 +277,9 @@ async def withdraw(
             )
         )
         await record_event(db, LEDGER, RELEASE_WITHDRAWN, record_id=question_id, record_version=row.version)
+        await record_action(
+            db, staff(user_id), "question_bank.withdraw", on=(TargetKind.QUESTION, question_id), reason=asked.reason
+        )
         await db.refresh(row)
 
         return _line(await _placed_version(db, question_id, row.version), row)

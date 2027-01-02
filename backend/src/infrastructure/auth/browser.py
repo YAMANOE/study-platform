@@ -8,9 +8,10 @@ and nothing stored links their accounts (D157). The token grants nothing: it onl
 import hashlib
 import re
 import secrets
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from crudauth import Principal
 from crudauth.transports.session.schemas import SessionData
@@ -73,9 +74,8 @@ class OpenSession:
     last_activity_at: datetime
 
 
-def _name_of(session: SessionData) -> str:
+def device_name(device: Mapping[str, Any]) -> str:
     """«هاتف، Chrome»: the kind of device and the browser, as far as they are known."""
-    device = session.device_info
     kind = (
         "هاتف"
         if device.get("is_mobile")
@@ -96,7 +96,7 @@ async def session_browser(session_id: str | None) -> SessionBrowser | None:
     session = await auth.sessions.get_session(session_id) if session_id else None
     key = session.metadata.get(BROWSER_METADATA) if session else None
 
-    return SessionBrowser(key, _name_of(session)) if session and key else None
+    return SessionBrowser(key, device_name(session.device_info)) if session and key else None
 
 
 async def browser_of(principal: Principal) -> str | None:
@@ -118,7 +118,7 @@ async def open_sessions(account_id: int) -> list[OpenSession]:
         session = await storage.get(handle, SessionData)
         if session is not None:
             key = session.metadata.get(BROWSER_METADATA)
-            found.append(OpenSession(handle, key, _name_of(session), session.created_at, session.last_activity))
+            found.append(OpenSession(handle, key, device_name(session.device_info), session.created_at, session.last_activity))
 
     return sorted(found, key=lambda session: session.last_activity_at, reverse=True)
 

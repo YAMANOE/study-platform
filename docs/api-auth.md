@@ -19,6 +19,8 @@ Same-origin is assumed in the browser (the web server proxies `/api` to the API)
 Every `POST`, `PATCH`, `PUT`, `DELETE` made while signed in must send the header `X-CSRF-Token: <csrf_token>`.
 Login, and everything under `/signups/`, do not need it. Cookies are `Secure` unless `SESSION_SECURE_COOKIES=false` (needed for plain http in development).
 
+**Staff have a door of their own**, `POST /admin/session` (`docs/api-admin.md`). Signed in here, an owner or a member of staff holds no permission.
+
 ## Operation id (header `Idempotency-Key`)
 
 These require `Idempotency-Key: <UUID>`: `POST /api/v1/users/`, and every `POST` below under `/signups/`, `/students/me/` and `/recovery/`, except `/signups/username`, `/signups/open` and `/recovery/requests/open`, which change nothing.
@@ -330,7 +332,7 @@ The web takes the first code right after sign-up. `POST /recovery/code` answers 
 | `POST /recovery/requests/{id}/decide` | `recovery.read` and `recovery.decide` | `{"decision", "username", "basis", "evidence", "reason"}` | the request |
 
 - States: `open`, `referred`, `approved`, `refused`, `completed`. An approval lasts 24 hours and works once. Silence closes nothing. The account does not change before `complete`.
-- `decision`: `approve`, `refuse`, or `refer` when the information conflicts. After that only a superuser decides (`403 owner_only`).
+- `decision`: `approve`, `refuse`, or `refer` when the information conflicts. After that only an owner decides, and only an owner ever approves (D282): `403 owner_only`.
 - `basis` and the evidence each needs: `personal_subscription` (`payment_reference` and `linked_proof`), `school_subscription` (`school_activation` and `school_confirmation`), `free_account` (`linked_proof`). Less is `422 evidence_missing` with `missing`.
 - **`family_phone` can be recorded as evidence and never counts.** No recovery route takes a code from a phone: a code there confirms the number at sign-up, and opens nothing.
 - Two approved requests for one account at once: `409 recovery_conflict`. Decided before: `409 recovery_decided`. Not approved, used or too late: `409 recovery_not_approved`.

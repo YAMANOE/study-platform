@@ -31,9 +31,9 @@ class RequestDecidedError(ResourceExistsError):
 
 
 class OwnerOnlyError(PermissionDeniedError):
-    """The information conflicts, and D165 leaves that to an owner."""
+    """An approval is an owner's, always (D282), and so is whatever was referred to them (D165)."""
 
-    public_detail = "This request was referred: only an owner can decide it."
+    public_detail = "Only an owner approves a request, or decides one that was referred."
     code = "owner_only"
 
 

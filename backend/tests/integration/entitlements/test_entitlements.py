@@ -20,6 +20,7 @@ from src.modules.s04_entitlements.catalogue import FEATURES, Plan, features_in
 from src.modules.s04_entitlements.ledger import LEDGER
 from src.modules.s04_entitlements.models import Entitlement
 from src.wiring.events import LEDGERS
+from tests.fixtures.accounts import sign_in_for_real
 from tests.integration.entitlements.helpers import consented, events, hold, said, send
 from tests.integration.skeleton.test_students import register, sign_in
 
@@ -31,10 +32,8 @@ pytestmark = pytest.mark.usefixtures("fresh_login_lockout")
 
 async def staff_sign_in(client: AsyncClient, user: dict[str, Any]) -> str:
     client.cookies.clear()
-    answer = await client.post("/api/v1/auth/login", data={"username": user["username"], "password": user["password"]})
-    assert answer.status_code == 200, answer.text
 
-    return str(answer.json()["csrf_token"])
+    return await sign_in_for_real(client, user)
 
 
 def asked(student_id: str, plan: Plan = Plan.PLUS, **more: Any) -> dict[str, Any]:

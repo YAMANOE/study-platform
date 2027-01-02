@@ -16,9 +16,10 @@ NEAR_LIMIT_PERCENT = 80
 
 
 class Source(StrEnum):
-    """Where coverage comes from. Payment and school seats join it when S03 and S02 exist."""
+    """Where coverage comes from. Orders and school seats join it when they exist."""
 
     ADMINISTRATIVE = "administrative"
+    ACTIVATION_CODE = "activation_code"
 
 
 class EntitlementState(StrEnum):
