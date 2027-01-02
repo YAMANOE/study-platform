@@ -15,6 +15,9 @@ the solution it has.
 The hints file is optional too, with the same rules: a JSON object from question id to its two hints. Hints are S08's
 (D200), which writes them itself, in this transaction.
 
+A record, a solution or a hint in which words of a verse or a hadith are typed stops the load, and nothing switches that
+off (``typed_scripture``).
+
 Everything is checked before anything is written, and one transaction holds the whole load.
 """
 
@@ -60,6 +63,7 @@ from .models import BookEdition, BookPage, QuestionSolution
 from .schemas import Solution
 from .service import list_lessons
 from .storage import PageImage, read_png, store_image
+from .typed_scripture import typed_in, typed_in_element
 
 
 class BookMeta(BaseModel):
@@ -126,6 +130,9 @@ def _read_page(path: Path, pages: Path, books: dict[str, BookMeta]) -> _Page:
         checked = PageRecord.model_validate_json(path.read_bytes())
         record = checked.model_dump(mode="json")
         refuse_unencodable_text("the record", record)
+        for element in record["elements"]:
+            if why := typed_in_element(element):
+                raise ValueError(f"{element['id']}: {why}")
         source = checked.page
         book = books.get(source.source_name)
         if book is None:
@@ -200,6 +207,10 @@ async def load(
 
     solved = _read_solutions(solutions) if solutions is not None else {}
     hinted = _read_hints(hints) if hints is not None else {}
+    for file in filter(None, (solutions, hints)):
+        for question_id, written in json.loads(file.read_bytes()).items():
+            if why := typed_in(written):
+                raise LoadError(f"{file.name}: {question_id}: {why}")
 
     for page in read:
         store_image(storage, page.image)

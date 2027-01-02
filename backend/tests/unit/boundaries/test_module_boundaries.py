@@ -107,3 +107,12 @@ def test_every_table_lives_in_the_schema_of_the_module_that_declares_it():
         boundary = _boundary_in(tuple(mapper.class_.__module__.split(".")))
         assert boundary is not None, mapper.class_
         assert mapper.local_table.schema == boundary[0]
+
+
+def test_study_acts_are_written_by_one_function():
+    """``s08_practice.activity`` alone knows the table, and writes to it once."""
+    naming = {path.relative_to(SRC).as_posix() for path in SRC.glob("**/*.py") if "StudentActivity" in path.read_text()}
+    activity = (SRC / "modules/s08_practice/activity.py").read_text()
+
+    assert naming == {"modules/s08_practice/activity.py", "modules/s08_practice/models.py"}
+    assert activity.count("insert(StudentActivity)") == 1

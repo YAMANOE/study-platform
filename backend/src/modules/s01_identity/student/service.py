@@ -2,10 +2,11 @@
 
 import secrets
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 
 from crudauth import verify_password_async
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ARRAY, ColumnElement, Uuid, any_, func, literal, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,7 @@ from ..study.models import ActiveStudy
 from ..study_field.plan import GRADE_WITH_FIELDS
 from ..user.models import User
 from .constants import (
+    ACCOUNT_MARKED,
     ACTIVITY_PRECISION,
     DEVICE_REGISTERED,
     DEVICE_REMOVED,
@@ -27,6 +29,7 @@ from .constants import (
     STUDENT_REGISTERED,
     WATERMARK_CODE_DIGITS,
     WATERMARK_CODE_PREFIX,
+    AccountKind,
 )
 from .exceptions import (
     DeviceAlreadyRegisteredError,
@@ -189,6 +192,46 @@ async def choose_field(db: AsyncSession, student_id: uuid.UUID, operation_id: uu
         status_code=200,
         work=work,
     )
+
+
+async def mark_account(db: AsyncSession, student_id: uuid.UUID, kind: AccountKind) -> None:
+    """Say whether a real student is behind the account, in the caller's transaction. For scripts: no route calls it.
+
+    Raises:
+        StudentNotFoundError: No such student.
+    """
+    student = await db.scalar(select(Student).where(Student.id == student_id).with_for_update())
+    if student is None:
+        raise StudentNotFoundError(f"no student {student_id}")
+    if student.account_kind == kind:
+        return
+
+    student.account_kind = kind
+    student.version += 1
+    await db.flush()
+    await record_event(db, LEDGER, ACCOUNT_MARKED, record_id=student_id, record_version=student.version)
+
+
+async def grades_of_real(db: AsyncSession, student_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """The grades of those of them that are real students. The others are left out."""
+    found = await db.execute(
+        select(Student.id, Student.grade).where(
+            Student.id == any_(literal(list(student_ids), ARRAY(Uuid))), Student.account_kind == AccountKind.REAL
+        )
+    )
+
+    return dict(found.tuples().all())
+
+
+async def count_new_students(db: AsyncSession, since: datetime, until: datetime) -> dict[int, int]:
+    """How many real students each grade got, from ``since`` up to, not including, ``until``."""
+    found = await db.execute(
+        select(Student.grade, func.count())
+        .where(Student.created_at >= since, Student.created_at < until, Student.account_kind == AccountKind.REAL)
+        .group_by(Student.grade)
+    )
+
+    return dict(found.tuples().all())
 
 
 async def is_student_account(db: AsyncSession, account_id: int) -> bool:

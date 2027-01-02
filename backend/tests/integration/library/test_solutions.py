@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.modules.s05_library.exceptions import LoadError
 from src.modules.s05_library.ledger import LEDGER
 from src.modules.s05_library.load import LoadReport, load
-from src.modules.s05_library.models import QuestionSolution
+from src.modules.s05_library.models import BookPage, QuestionSolution
+from src.modules.s10_assistant import scripture
 from tests.integration.entitlements.helpers import subscribed
 from tests.integration.library.conftest import BOOK, Shelf, record
 from tests.integration.skeleton.test_students import sign_in
@@ -119,3 +120,19 @@ async def test_the_page_carries_the_solution_on_questions_only(client: AsyncClie
     unsolved = await elements(12)
     assert unsolved["q1"]["solution"] is None
     assert [key for key, element in unsolved.items() if "solution" in element] == ["q1"]
+
+
+@pytest.mark.parametrize("where", ["a record", "a solution"])
+async def test_typed_scripture_stops_the_whole_load(
+    shelf: Shelf, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, where: str
+):
+    """The words are made up, and so is the list they are on."""
+    invented = "سلم معدني طويل لامع"
+    monkeypatch.setattr(scripture, "_digests", lambda: scripture.digest(invented.split()))
+    if where == "a record":
+        shelf.put(11, record(11, text=f"قرأ: {invented}"))
+    reason = invented if where == "a solution" else "بالجمع"
+
+    with pytest.raises(LoadError, match="words of a verse"):
+        await load_with(shelf, db_session, {QUESTION: {**GUIDE, "steps": [{**GUIDE["steps"][0], "reason": reason}]}})
+    assert await db_session.scalar(select(func.count()).select_from(BookPage)) == 0

@@ -15,7 +15,7 @@ from src.modules.s07_quality.question_rules import Stock, Use
 from src.modules.s08_practice import bank
 from src.modules.s08_practice.evidence import read_evidence, read_practice
 from src.modules.s08_practice.ledger import LEDGER
-from src.modules.s08_practice.models import BankAttempt, HelpOpening
+from src.modules.s08_practice.models import BankAttempt, HelpOpening, StudentActivity
 from src.modules.s11_progress.record import keep_help, read_record
 from tests.integration.entitlements.helpers import events, said, send, subscribed
 from tests.integration.entitlements.test_entitlements import staff_sign_in
@@ -421,3 +421,19 @@ async def test_the_operator_counts_lists_and_withdraws(
         assert await question_gate.read_usable(db, Use.PRACTICE, "GM-001", 1) is None
     await sign_in(client)
     assert said(await client.get(f"{BANK}/attempts/{given['attempt_id']}")) == (409, "question_withdrawn")
+
+
+async def test_an_answer_is_noted_as_a_study_act_of_its_lesson(student: Practice, sets: Sets, db_session: AsyncSession):
+    await sets.load(db_session, [question(1)])
+    given = await student.given()
+    await student.on("answer", given, option="a")
+    await student.on("answer", given, option="c")
+
+    noted = (await db_session.scalars(select(StudentActivity))).one()
+
+    assert (noted.student_id, noted.book_id, noted.pdf_page, noted.act) == (
+        student.student_id,
+        BOOK,
+        FIRST_PAGE,
+        "question_answered",
+    )

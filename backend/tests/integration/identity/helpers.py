@@ -30,6 +30,12 @@ class Browser:
 
         return answer
 
+    async def sign_in_as_staff(self, username: str, password: str) -> None:
+        """By the administration's own door."""
+        answer = await self.send("POST", "/api/v1/admin/session", data={"username": username, "password": password})
+        assert answer.status_code == 200, answer.text
+        self.csrf = answer.json()["csrf_token"]
+
     async def send(self, method: str, url: str, operation: UUID | None = None, **more: Any) -> Response:
         headers = {"User-Agent": self.agent, **more.pop("headers", {})}
         if method != "GET":

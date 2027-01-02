@@ -15,10 +15,11 @@ from crudauth.exceptions import ForbiddenException
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...wiring.hooks import PERMISSION_SOURCES
+from ...wiring.hooks import PERMISSION_SOURCES, REFUSAL_RECORDERS
 from ..composition import PermissionSource
 from ..database.session import async_session
 from ..permissions import all_permissions
+from .admin_door import came_by_the_admin_door
 from .dependencies import get_current_principal
 from .scope import carries_a_scope, owner_is_superuser
 
@@ -80,7 +81,9 @@ async def get_current_permissions(
 
         return held & frozenset(principal.scopes)
 
-    return await load_permissions(db, principal.user_id, is_superuser=principal.is_superuser)
+    held = await load_permissions(db, principal.user_id, is_superuser=principal.is_superuser)
+
+    return held if held and await came_by_the_admin_door(principal) else frozenset()
 
 
 def require_permissions(*needed: str) -> Any:
@@ -105,9 +108,15 @@ def require_permissions(*needed: str) -> Any:
     async def dependency(
         principal: Annotated[Principal, Depends(get_current_principal)],
         permissions: Annotated[frozenset[str], Depends(get_current_permissions)],
+        db: Annotated[AsyncSession, Depends(async_session)],
     ) -> Principal:
         if (principal.is_superuser and not carries_a_scope(principal)) or required <= permissions:
             return principal
+
+        # Whoever holds nothing is no member of staff: their tries are noise, and would let anyone fill the record.
+        if permissions:
+            for record in REFUSAL_RECORDERS:
+                await record(db, principal.user_id, min(required - permissions))
 
         raise ForbiddenException("Insufficient permissions")
 

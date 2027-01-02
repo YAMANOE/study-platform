@@ -15,6 +15,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from ..common.operations import OperationResult, run_once
 from ..s05_library.explanation import read_explanation, start_of_activity
 from ..s05_library.service import list_activities, name_pages, require_page
+from .activity import Act, record
 from .ledger import LEDGER
 from .models import ArchivedSheet, BookPlace, ExplanationPosition, HelpOpening, Sheet
 from .schemas import ActivityWork, LessonWork, PlaceList, PlaceRead, PlaceWrite
@@ -51,7 +52,9 @@ async def _places(db: AsyncSession, student_id: uuid.UUID, book_id: str | None =
     ]
 
 
-async def save_place(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: PlaceWrite) -> OperationResult:
+async def save_place(
+    db: AsyncSession, student_id: uuid.UUID, operation_id: uuid.UUID, asked: PlaceWrite, *, consented: bool
+) -> OperationResult:
     """The last place that arrives is the student's place in that book. The other book's place is not touched.
 
     Raises:
@@ -65,13 +68,14 @@ async def save_place(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid
         if asked.activity_id is not None:
             await start_of_activity(db, asked.activity_id)
 
+        now = datetime.now(UTC)
         written = insert(BookPlace).values(
             student_id=student_id,
             book_id=asked.book_id,
             pdf_page=asked.page,
             activity_id=asked.activity_id,
             view=asked.view,
-            saved_at=datetime.now(UTC),
+            saved_at=now,
         )
         await db.execute(
             written.on_conflict_do_update(
@@ -79,6 +83,8 @@ async def save_place(db: AsyncSession, student_id: uuid.UUID, operation_id: uuid
                 set_={name: written.excluded[name] for name in ("pdf_page", "activity_id", "view", "saved_at")},
             )
         )
+        await record(db, student_id, Act.PAGE_OPENED, asked.book_id, asked.page, now, consented=consented)
+
         return (await _places(db, student_id, asked.book_id))[0]
 
     return await run_once(

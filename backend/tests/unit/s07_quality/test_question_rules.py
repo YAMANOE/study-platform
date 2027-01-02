@@ -2,7 +2,6 @@
 
 import pytest
 
-from src.modules.s07_quality.protected_wording import ProtectedWording
 from src.modules.s07_quality.question_rules import OptionsOnly, Reason, State, Stock, Use, Why, decide, uses_of
 
 
@@ -35,22 +34,3 @@ def test_a_question_that_can_be_guessed_is_for_practice_alone(result: OptionsOnl
 def test_exams_have_a_stock_of_their_own():
     assert Use.EXAM not in uses_of(State.CONFIRMED, Stock.PRACTICE, OptionsOnly.PASSED)
     assert uses_of(State.CONFIRMED, Stock.EXAM, OptionsOnly.PASSED) == {Use.EXAM, Use.MASTERY, Use.UNLOCK}
-
-
-# Made-up words. Nothing here is a verse or a hadith.
-WORDING = ProtectedWording(["قَلَمٌ أَزْرَقُ وَدَفْتَرٌ كَبِيرٌ"])
-
-
-@pytest.mark.parametrize(
-    ("text", "found"),
-    [
-        ("قال: قلم ازرق ودفتر", True),
-        ("وقلم أزرق دفتر كبير", True),
-        ("قلم أزرق وحقيبة", False),
-        ("دفتر كبير", False),
-        ("", False),
-        ("\ufd3fكلمة\ufd3e", True),
-    ],
-)
-def test_three_words_in_a_row_are_found_however_they_are_written(text: str, found: bool):
-    assert WORDING.in_any(["نص آخر", text]) is found

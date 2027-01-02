@@ -12,20 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.auth import authorization as authz
 from src.modules.s01_identity.user.models import User
+from tests.fixtures.accounts import sign_in_for_real
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("fresh_login_lockout")]
 
 
-async def _login(client: AsyncClient, user: dict) -> str:
-    """Sign in for real and return the CSRF token for unsafe requests."""
-    response = await client.post(
-        "/api/v1/auth/login",
-        data={"username": user["username"], "password": user["password"]},
-    )
-    assert response.status_code == 200, response.text
-    token: str = response.json()["csrf_token"]
-
-    return token
+_login = sign_in_for_real
 
 
 async def test_listing_users_needs_the_read_permission(client: AsyncClient, test_user: dict):

@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 90 | 15 |
-| How long to keep it is open | 80 | 10 |
-| How to delete it is open | 79 | 6 |
+| With a card | 99 | 15 |
+| How long to keep it is open | 89 | 10 |
+| How to delete it is open | 88 | 6 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
@@ -460,6 +460,48 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Kept | **Open** (D210): no period is decided |
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s08_practice.student_activity`
+
+| | |
+|---|---|
+| Purpose | That a student opened a page, moved in an explanation, saved work on a sheet or answered a question, once a day for each page. The saved places keep the last one alone (D54, D178). Other uses: The daily figures count different students from it. They keep no id. |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s08_practice |
+| Readers | Nobody reads a student's rows. S16 asks S08 who was active on a day, to count them. |
+| Writers | The student's own acts, through one function, and only while a consent is in force (D246). |
+| Source | The same requests that save the place, the position, the sheet or the answer. |
+| Relations | `s01_identity.student`, `s05_library.book_page` |
+| Original or copy | original (أصلية) |
+| Version | none: a row is never changed |
+| When corrected | None. A row says that something was done, and not how well. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): 90 days is proposed, in ACTIVITY_RETENTION_DAYS |
+| Deleted | **Open** (D210): the daily job deletes older rows only once ACTIVITY_PURGE_ENABLED is switched on, and it is off |
+| Withdrawn | **Open** (D246, D210): withdrawing consent stops new rows, and the erasure it should start is not designed |
+
+#### `s08_practice.student_lesson`
+
+| | |
+|---|---|
+| Purpose | The day a student started a lesson and the day they completed it, by a rule whose version is on the row (D178). Other uses: The daily figures count lessons from it. They keep no id. |
+| Kind of purpose | learning and assessment (تعلّم وتقييم) |
+| Owner | s08_practice |
+| Readers | S16 asks S08 for the lessons of a day, to count them. No screen shows it. |
+| Writers | The daily job. |
+| Source | Worked out from s08_practice.student_activity, and kept after its rows are deleted. |
+| Relations | `s01_identity.student`, `s05_library.book_edition` |
+| Original or copy | original (أصلية) |
+| Version | `rule_version` |
+| When corrected | A new version of the rule writes new rows beside the old. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent stops new rows, also for the day it is withdrawn on, and the erasure it should start is not designed |
 
 #### `s08_practice.help_opening`
 
@@ -937,7 +979,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | The login of every person, student or staff: name, username, password digest, and an email. A student's email is here only once a code or a link proved that it reaches them (D157, D158). Other uses: The display name is shown to the guardian who opens a consent link. The table also has columns for signing in with Google or GitHub and for a profile picture. They came with the base, and no document gives them a purpose. |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
-| Readers | The person reads their own. Staff with user.read list accounts. The password digest is given to nobody. The base's admin panel, off by default, shows every account to its one administrator. |
+| Readers | The person reads their own. Staff with user.read list staff accounts, and the owners list all. The password digest is given to nobody. The base's admin panel, off by default, shows every account to its one administrator. |
 | Writers | The person changes their own profile and closes their own account, a student with the password. Staff with user.create or user.update act on other accounts, and only an administrator closes or erases another person's. A recovery sets the password. A student who confirms their email puts it here. |
 | Source | Typed by the person at sign-up, or by staff who create an account. |
 | Relations | `s01_identity.user_roles`, `s01_identity.student` |
@@ -1018,7 +1060,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | |
 |---|---|
-| Purpose | Who the student is on the platform, with a fixed id: grade, track, the family's phone, an email that was not confirmed yet, when each of the two was confirmed, whether the student said they are 18, and the code drawn over the pages (D123, D157). Other uses: The watermark code can lead from a leaked page back to the account. Only the owners may make that link (D161, D206), and no screen for it exists. |
+| Purpose | Who the student is on the platform, with a fixed id: grade, track, the family's phone, an email that was not confirmed yet, when each of the two was confirmed, whether the student said they are 18, whether the account is a real student's, a demo or a test, and the code drawn over the pages (D123, D157). Other uses: The watermark code can lead from a leaked page back to the account. Only the owners may make that link (D161, D206), and no screen for it exists. |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
 | Readers | The student reads their own. Other modules ask S01 whether a student exists and which grade they are in. The phone is also counted, never shown, to limit how many accounts confirm one number. |
@@ -1168,7 +1210,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | A request for a person to check whose account it is, from someone who lost both ways in (D158, D165). |
 | Kind of purpose | account, school and permissions (حساب ومدرسة وصلاحيات) |
 | Owner | s01_identity |
-| Readers | Staff with recovery.read. The one who asked reads only where it stands, through their link. |
+| Readers | Staff with recovery.read, and of the username and the typed texts only the owners. The one who asked reads only where it stands, through their link. |
 | Writers | Anyone may ask. Staff with recovery.decide decide it, and an owner when it was referred. |
 | Source | Typed by the one who asks, true or not. |
 | Relations | `s01_identity.student`, `s01_identity.recovery_decision` |
@@ -1189,7 +1231,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | Who decided on a recovery request, on what evidence and why: the audit record (D165). |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s01_identity |
-| Readers | Staff with recovery.read. |
+| Readers | Staff with recovery.read, and of the username and the typed texts only the owners. |
 | Writers | Staff with recovery.decide add a row. None is changed. |
 | Source | The decision of an authorised person. |
 | Relations | `s01_identity.recovery_request`, `s01_identity.user` |
@@ -1357,6 +1399,111 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Purpose | Marks which events this module has handled, so that a repeated delivery has no second effect (D200). |
 | Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
 | Owner | s01_identity |
+| Readers | The module's own event handlers. |
+| Writers | The module's own event handlers, in the transaction of the effect. |
+| Source | Events of other modules. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one event, written once |
+| When corrected | Nothing to correct. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and marks stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s03_finance.activation_code`
+
+| | |
+|---|---|
+| Purpose | A code good once: the plan and months it opens, and how it ended. Either an owner issued it for one matched CliQ transfer and one account (D247), or it is one of a batch for paper and names its student only once used. |
+| Kind of purpose | finance and subscriptions (مالية واشتراكات) |
+| Owner | s03_finance |
+| Readers | Staff with activation_code.read. The code itself is in no column: a digest and its last four signs are. |
+| Writers | Staff with activation_code.issue, activation_code.batch or activation_code.revoke, which the documents leave to the owners. The student who uses it marks it used. |
+| Source | Typed by the owner from the bank's application. A single code is drawn from the server's key, a batch's codes at random. |
+| Relations | `s01_identity.student`, `s01_identity.user`, `s03_finance.code_batch`, `s04_entitlements.entitlement` |
+| Original or copy | original (أصلية) |
+| Version | `version` grows with each change |
+| When corrected | A wrong code is revoked with a reason, and its transfer may then have another. |
+| Sensitivity | highly restricted, by special authorisation (شديد التقييد بتفويض خاص) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided, and a transfer's record may have a legal one |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent leaves the payment's record as it is |
+
+#### `s03_finance.code_batch`
+
+| | |
+|---|---|
+| Purpose | A set of activation codes made at once for paper: its label, why, the plan and months, how many, and who made, activated and stopped it. No student is named here. |
+| Kind of purpose | finance and subscriptions (مالية واشتراكات) |
+| Owner | s03_finance |
+| Readers | Staff with activation_code.read. |
+| Writers | Staff with activation_code.batch, which no role has unless the owners give it. |
+| Source | Typed by the owner who makes the batch. |
+| Relations | `s01_identity.user`, `s03_finance.activation_code` |
+| Original or copy | original (أصلية) |
+| Version | `version` grows with each change |
+| When corrected | A wrong batch is stopped with a reason, and another is made. |
+| Sensitivity | highly restricted, by special authorisation (شديد التقييد بتفويض خاص) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided, and a sale's record may have a legal one |
+| Deleted | **Open** (D210): nothing deletes a row today |
+| Withdrawn | none: no student is in it |
+
+#### `s03_finance.operation`
+
+| | |
+|---|---|
+| Purpose | Remembers the answer to each modifying request, so that sending it again changes nothing twice (D200). The answer holds the student's username, the plan, the transfer reference and the last four signs of a code, and never the whole code. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s03_finance |
+| Readers | Only the code that repeats an answer to the same actor with the same operation id. No screen shows it. |
+| Writers | The module's own code, in the transaction that makes the change. A row is never changed after its request ends. |
+| Source | The request itself: a keyed digest of what was asked, and the answer given. |
+| Relations | `s01_identity.student`, `s01_identity.user` |
+| Original or copy | original (أصلية) |
+| Version | none: one row for one operation id, written once |
+| When corrected | Nothing is corrected. A repeated request gets the first answer, also when the record behind it changed since. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided, and rows stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s03_finance.outbox_event`
+
+| | |
+|---|---|
+| Purpose | Events the module has to tell others about, written with the change they report (D200). It names the activation code that changed, by id. |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s03_finance |
+| Readers | The scheduled delivery job. The receiving module gets the seven fields of the event and asks the owner for the rest. |
+| Writers | The module's own code adds a row. The delivery job marks it sent, failed or set aside. |
+| Source | The change made in the same transaction. |
+| Relations | `s01_identity.student` |
+| Original or copy | original (أصلية) |
+| Version | `contract_version` is the version of the event's form, `record_version` that of the record it names |
+| When corrected | An event is not corrected: another change is another event. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | can wait (يقبل الانتظار) |
+| Kept | **Open** (D210): no period is decided, and sent events stay for ever today |
+| Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
+| Withdrawn | **Open** (D246, D210): withdrawing consent locks the student's work, and the erasure it should start is not designed |
+
+#### `s03_finance.processed_event`
+
+| | |
+|---|---|
+| Purpose | Marks which events this module has handled, so that a repeated delivery has no second effect (D200). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s03_finance |
 | Readers | The module's own event handlers. |
 | Writers | The module's own event handlers, in the transaction of the effect. |
 | Source | Events of other modules. |
@@ -2085,6 +2232,48 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Deleted | **Open** (D210): no erasure step is designed, and nothing deletes a row today |
 | Withdrawn | **Open** (D246, D210): the events stay, and name no student |
 
+#### `s16_admin.daily_figure`
+
+| | |
+|---|---|
+| Purpose | One figure of one day, for everyone or for a grade: how many, out of how many, and how many different students are behind it (D178). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s16_admin |
+| Readers | Nobody yet. The analytics pages of the administration are to read it. |
+| Writers | The scheduled count. |
+| Source | Counted from S01 and S08 by their own services, real students alone. It names no student. |
+| Relations | none |
+| Original or copy | original (أصلية) |
+| Version | `definition_version` |
+| When corrected | Counting a day again replaces its rows. |
+| Sensitivity | restricted by a right of access (مقيّد بحق وصول) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | allows a substitute (يسمح ببديل) |
+| Kept | **Open** (D210): no period is decided |
+| Deleted | **Open** (D210): nothing deletes a row today |
+| Withdrawn | none: no row leads to a student. A figure of very few students is for the page to hide |
+
+#### `s16_admin.admin_action`
+
+| | |
+|---|---|
+| Purpose | What was done through the administration, and what was tried without the permission: who, what, on what, why, when and from which browser (D150, D165, D208). |
+| Kind of purpose | operation, quality and audit (تشغيل وجودة وتدقيق) |
+| Owner | s16_admin |
+| Readers | Staff with admin_action.read. |
+| Writers | Each module, through this one's own function, in the transaction of the change it reports. |
+| Source | The action itself, and the reason its author typed. |
+| Relations | `s01_identity.user`, `s01_identity.student`, `s01_identity.recovery_request`, `s03_finance.code_batch`, `s06_content_prep.generated_question` |
+| Original or copy | original (أصلية) |
+| Version | none: a row is written once |
+| When corrected | Nothing is corrected: the database refuses to change or delete a row. Another action is another row. |
+| Sensitivity | private to its owner and to those authorised for a named purpose (خاص بصاحبه وبالمخوّلين لغرض محدد) |
+| If lost | may not be lost once confirmed (لا يجوز فقده بعد التأكيد) |
+| If it is down | blocks the task (يمنع المهمة) |
+| Kept | **Open** (D210): no period is decided, and rows stay for ever today |
+| Deleted | **Open** (D210): the rows hold ids and a typed reason, no names. What an erasure leaves of them is not decided |
+| Withdrawn | **Open** (D246, D210): withdrawing consent leaves the record of what staff did |
+
 ### Operation: stores outside the module tables
 
 #### `redis.sessions`
@@ -2291,7 +2480,7 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 | Tickets and the evidence of a dispute | `s13_support` | D38, D173 |
 | Messages, their delivery, and each student's choices | `s14_messaging` | D147, D174 |
 | Campaigns, posts and their results | `s15_marketing` | D168, D191 |
-| Approval requests, and the record of who approved what | `s16_admin` | D164, D165 |
+| Approval requests, and who approved what | `s16_admin` | D164, D165 |
 | Leak reports and warnings | `s16_admin` | D161, D162 |
 | The record of changes: before, after, when, why, and by whose authority | `s16_admin` | D208 |
 | Erasure requests and what became of each copy | `s16_admin` | D210 |

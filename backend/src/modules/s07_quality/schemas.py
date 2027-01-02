@@ -63,6 +63,8 @@ class LoadReport(BaseModel):
     options_only: OptionsOnly
     options_guessed: int | None
     options_tried: int | None
+    scripture_digests: int = 0
+    """How many digests of what the books quote the words were compared with. Reports from before them have none."""
     protected_passages: int
     """How many verses and hadiths of the page records the words were compared with."""
     repeated: bool = False
