@@ -8,16 +8,19 @@ beside this one holds no verse. A hadith has no such list; it is recognised by t
 import hashlib
 import re
 from bisect import bisect_left
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import lru_cache
 from pathlib import Path
 
-from .arabic import letters
+from .arabic import letters, readings
 
 WINDOW = 4
 DIGEST_BYTES = 5
 DIGESTS = Path(__file__).with_name("quran_windows.bin")
 PLACEHOLDER = "[نصّ ديني يُقرأ من صورة الصفحة]"
+
+Spans = list[tuple[int, int]]
+"""Where in a text, from and up to."""
 
 ARABIC_WORD = re.compile("[\u0621-\u064a\u0610-\u061a\u064b-\u065f\u0670\u0671\u06d6-\u06ed]+")
 
@@ -65,31 +68,8 @@ def _is_known(words: list[str]) -> bool:
     return at(bisect_left(range(len(kept) // DIGEST_BYTES), wanted, key=at)) == wanted
 
 
-def verse_spans(text: str) -> list[tuple[int, int]]:
-    """Where the text holds four or more words of the Quran in a row."""
-    words = [(letters(found.group()), found.start(), found.end()) for found in ARABIC_WORD.finditer(text)]
-    words = [word for word in words if word[0]]
-    spans: list[tuple[int, int]] = []
-    for at in range(len(words) - WINDOW + 1):
-        window = words[at : at + WINDOW]
-        if _is_known([word for word, _, _ in window]):
-            start, end = window[0][1], window[-1][2]
-            if spans and start <= spans[-1][1]:
-                spans[-1] = (spans[-1][0], end)
-            else:
-                spans.append((start, end))
-
-    return spans
-
-
-def spans_of(text: str) -> list[tuple[int, int]]:
-    """Where the text holds the words of a verse or of a quoted hadith."""
-    spans = [match.span() for match in BRACKETED.finditer(text)]
-    spans += [match.span() for match in SAID.finditer(text)]
-    if PROPHET.search(text):
-        spans += [match.span() for match in QUOTED.finditer(text) if len(match.group().split()) >= WINDOW]
-    spans += verse_spans(text)
-    merged: list[tuple[int, int]] = []
+def _merged(spans: Spans) -> Spans:
+    merged: Spans = []
     for start, end in sorted(spans):
         if merged and start <= merged[-1][1]:
             merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
@@ -97,6 +77,40 @@ def spans_of(text: str) -> list[tuple[int, int]]:
             merged.append((start, end))
 
     return merged
+
+
+def _in_readings(text: str, search: Callable[[str], Spans]) -> Spans:
+    """What a search finds in the text, however its letters are written, as places in the text itself."""
+    spans = ((at, *one) for plain, at in readings(text) for one in search(plain))
+
+    return _merged([(at[start], at[end - 1] + 1) for at, start, end in spans])
+
+
+def verse_spans(text: str) -> Spans:
+    """Where the text holds four or more words of the Quran in a row."""
+    return _in_readings(text, _verses)
+
+
+def _verses(text: str) -> Spans:
+    words = [(letters(found.group()), found.start(), found.end()) for found in ARABIC_WORD.finditer(text)]
+    words = [word for word in words if word[0]]
+    windows = (words[at : at + WINDOW] for at in range(len(words) - WINDOW + 1))
+
+    return [(window[0][1], window[-1][2]) for window in windows if _is_known([word for word, _, _ in window])]
+
+
+def spans_of(text: str) -> Spans:
+    """Where the text holds the words of a verse or of a quoted hadith."""
+    return _in_readings(text, _quotations)
+
+
+def _quotations(text: str) -> Spans:
+    spans = [match.span() for match in BRACKETED.finditer(text)]
+    spans += [match.span() for match in SAID.finditer(text)]
+    if PROPHET.search(text):
+        spans += [match.span() for match in QUOTED.finditer(text) if len(match.group().split()) >= WINDOW]
+
+    return spans + _verses(text)
 
 
 def withhold(text: str) -> tuple[str, bool]:

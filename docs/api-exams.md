@@ -121,16 +121,16 @@ All are in Basic. "Open" needs a plan that once covered them, and consent: once 
 
 ## 9. The exam file
 
-`uv run python -m src.modules.s09_exams.load --exam FILE --ledger FILE --scripture-digests DIR`. The contract is `s07_quality/exam_release.py`, which belongs to S07 and is what its approval will send; until S07 exists the file stands in for it.
+`uv run python -m src.modules.s09_exams.load --exam FILE --scripture-digests DIR (--ledger FILE | --unreviewed)`. The contract is `s07_quality/exam_release.py`, which belongs to S07 and is what its approval will send; until S07 exists the file stands in for it.
 
 An exam for students is refused unless all of this holds:
 
 - Every question names who approved it.
-- The ledger has a line for this very file, and its last one says `{"exam_sha256", "generator_agent", "checker_agent", "recorded_by": "orchestrator", "use": "exam"}` with three different names. It catches mistakes and not a forger: on a shared database, whoever keeps the ledger runs the loader.
-- No words of a verse or a hadith in any field, drawings included, against the digests (`docs/scripture-digests.md`) and the pages of its lessons. So the exam names its lesson or lessons, and the library has them.
+- The ledger has a line for this very file, and its last one says `{"exam_sha256", "generator_agent", "checker_agent", "recorded_by": "orchestrator", "use": "exam"}` with three different names, read as the ledger of the question bank is (`docs/api-question-bank.md`, section 3). It catches mistakes and not a forger: on a shared database, whoever keeps the ledger runs the loader.
+- No words of a verse or a hadith in any field, drawings included, against the digests (`docs/scripture-digests.md`) and the pages of its lessons. So the exam names its lesson or lessons, and the library has them. What may be chance is refused too: the refusal names digests, and a line of `cleared.jsonl` with the id `EXAM/QUESTION` lets them pass once somebody looked at the page.
 - No invisible characters, Persian letters or ready-joined forms: words written with them would pass unseen.
 
-`--unreviewed` needs none of it, works in development alone, and marks the exam whatever names it holds. Words of the Quran are refused there too.
+`--unreviewed` asks for no name and no line, works in development alone, and marks the exam whatever names it holds. Words of a verse or a hadith stop it too; the pages of its lessons are not compared.
 
 ```json
 {

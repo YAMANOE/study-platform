@@ -39,6 +39,15 @@ class Stock(StrEnum):
     EXAM = "exam"
 
 
+class Grant(StrEnum):
+    """What the ledger lets a checked set be used for, whatever its checker found."""
+
+    PRACTICE_ONLY = "practice_only"
+    FULL = "full"
+    EXAM = "exam"
+    """An exam in a file of its own. A set of questions never has it."""
+
+
 class OptionsOnly(StrEnum):
     """What came of guessing the answers of the set from their options alone (06-Question-Generator.md, step 5)."""
 
@@ -60,6 +69,8 @@ class Reason(StrEnum):
     """It depends on a verse or a hadith, which only a page's picture may show."""
     WORDING_REMOVED = "wording_removed"
     """It held words of a verse or a hadith. They were not stored."""
+    WORDING_SUSPECTED = "wording_suspected"
+    """It was in use, and may hold words of a verse or a hadith. It waits for a checker who looks at them."""
     SPECIALIST = "specialist"
     """A specialist in the subject has to see it first."""
     LATER_LESSON = "later_lesson"
@@ -102,17 +113,17 @@ def decide(reasons: Sequence[Why]) -> Decision:
     return Decision(state, tuple(reasons))
 
 
-def uses_of(state: State, stock: Stock, options_only: OptionsOnly) -> frozenset[Use]:
+def uses_of(state: State, stock: Stock, options_only: OptionsOnly, grant: Grant) -> frozenset[Use]:
     """What a question may be used for.
 
     An answer that can be guessed from the options proves nothing, so a set whose options were not measured is treated as
-    one that failed: it is for practice alone. Of the first maths sets a program guessed 51%.
+    one that failed: it is for practice alone. Of the first maths sets a program guessed 51%. So is a set without a full grant.
     """
     if state is not State.CONFIRMED:
         return frozenset()
 
     allowed = {Use.PRACTICE, Use.SIMILAR} if stock is Stock.PRACTICE else set()
-    if options_only is OptionsOnly.PASSED:
+    if options_only is OptionsOnly.PASSED and grant is Grant.FULL:
         allowed |= {Use.MASTERY, Use.UNLOCK}
         if stock is Stock.EXAM:
             allowed.add(Use.EXAM)

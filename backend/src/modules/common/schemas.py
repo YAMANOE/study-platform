@@ -2,7 +2,15 @@ import json
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, Field, field_serializer, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_serializer, model_validator
+
+
+def problem_in(error: ValueError) -> str:
+    """What is wrong, without repeating what the file says."""
+    if isinstance(error, ValidationError):
+        return "; ".join(f"{'.'.join(map(str, one['loc']))}: {one['msg']}" for one in error.errors(include_input=False)[:3])
+
+    return str(error)
 
 
 class TimestampSchema(BaseModel):

@@ -8,10 +8,14 @@ import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from src.infrastructure.config.settings import settings
 from src.modules.s05_library.exceptions import LoadError
 from src.modules.s05_library.ledger import LEDGER
 from src.modules.s05_library.load import LoadReport
 from src.modules.s05_library.models import BookEdition, BookPage
+from src.modules.s05_library.typed_scripture import main as check_scripture
+from src.modules.s07_quality.protected_wording import RUN_FILES
+from src.modules.s10_assistant.scripture import digest
 from src.wiring.events import LEDGERS
 from tests.integration.library.conftest import BOOK, META, Shelf, png, record
 
@@ -239,3 +243,62 @@ async def test_a_trial_lesson_must_be_a_loaded_lesson_and_the_only_one_of_its_su
     (shelf.pages / "TEST_WB1-p010.png").write_bytes(png())
     with pytest.raises(LoadError, match="one trial lesson"):
         await shelf.load(db_session)
+
+
+# --- verses and hadiths -------------------------------------------------------------------------------------------
+
+SAYING = "قلم أزرق كبير"
+"""Made up. Its digest stands among those of hadiths."""
+
+
+@pytest.mark.parametrize("title", ["التربية الإسلامية", "اللغة العربية", "تاريخ الأردن"])
+async def test_a_subject_that_prints_scripture_needs_the_digests_or_a_check_of_these_files(
+    shelf: Shelf, db_session: AsyncSession, title: str
+):
+    shelf.describe(title=title)
+    with pytest.raises(LoadError, match="scripture-digests is needed"):
+        await shelf.load(db_session, scripture_digests=None)
+
+    check = shelf.book_meta.with_name("check.json")
+    asked = ["--records", str(shelf.records), "--scripture-digests", str(shelf.digests), "--out", str(check)]
+    assert check_scripture(asked) == 0
+    assert (await shelf.load(db_session, scripture_digests=None, scripture_check=check)).pages_added == 3
+    shelf.put(11, record(11, text="نص آخر"))
+    with pytest.raises(LoadError, match=f"other files than these: {BOOK}-p011.json"):
+        await shelf.load(db_session, scripture_digests=None, scripture_check=check)
+
+
+async def test_a_saying_nobody_marked_stops_the_load_and_is_not_printed(shelf: Shelf, db_session: AsyncSession):
+    (shelf.digests / RUN_FILES[1]).write_bytes(digest(["قلم", "زرق", "كبير"]))
+    shelf.put(11, record(11, text=f"عنده {SAYING}"))
+    with pytest.raises(LoadError, match=f"{BOOK}/p011/p1") as stopped:
+        await shelf.load(db_session)
+    shelf.put(11, {**record(11), "elements": SAYING})
+    with pytest.raises(LoadError) as broken:
+        await shelf.load(db_session)
+
+    assert "أزرق" not in str(stopped.value) + str(broken.value)
+
+
+async def test_a_book_that_prints_scripture_loads_only_when_another_read_its_pages_again(
+    shelf: Shelf, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "LIBRARY_SCRIPTURE_BOOKS", (BOOK,))
+    with pytest.raises(LoadError, match="reread.json is needed"):
+        await shelf.load(db_session)
+
+    files = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in shelf.records.glob("*.json")}
+    good = {"read_by": "reader", "reread_by": "another", "looked_at": "page picture", "files": files}
+    record_of_it = shelf.records.with_name("reread.json")
+    for wrong in (
+        {"reread_by": " Reader "},
+        {"reread_by": ""},
+        {"looked_at": "the record"},
+        {"files": {**files, f"{BOOK}-p011.json": "0"}},
+        {"files": None},
+    ):
+        record_of_it.write_text(json.dumps({**good, **wrong}))
+        with pytest.raises(LoadError, match="reread.json"):
+            await shelf.load(db_session)
+    record_of_it.write_text(json.dumps(good))
+    assert (await shelf.load(db_session)).pages_added == 3

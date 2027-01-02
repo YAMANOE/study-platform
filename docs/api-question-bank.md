@@ -31,12 +31,12 @@ Only `confirmed` may be used, and each use is allowed on its own:
 | Use | Needs, besides `confirmed` |
 |---|---|
 | `practice`, `similar` | the practice stock |
-| `mastery`, `unlock` | the set passed the options-only gate |
-| `exam` | the set passed the options-only gate, and is in the exam stock |
+| `mastery`, `unlock` | the set passed the options-only gate, and has full use (section 3) |
+| `exam` | the same, and the exam stock |
 
-- **Options-only gate** (`options_only`): `passed`, `failed` or `not_measured`. A program tries to find the answers from the options alone. The first maths sets failed: 169 of 330. A set nobody measured is treated as one that failed. Only `summary.json` can pass a set, with `"options_only_gate": {"result": "passed", "guessed": n, "tried": n}`; a pass whose numbers are clearly above chance (one in four) stops the load.
+- **Options-only gate** (`options_only`): `passed`, `failed` or `not_measured`. A program tries to find the answers from the options alone. The first maths sets failed: 169 of 330. A set nobody measured is treated as one that failed. Only `summary.json` can pass a set, with `"options_only_gate": {"result": "passed", "guessed": n, "tried": n}`; a pass whose numbers are clearly above chance (one in four) stops the load, and so does one whose `tried` is not the number of questions in `generated.json`: a checker of a part runs the gate on the whole set. A pass on fewer than 30 counts as `not_measured`.
 - The table `s07_quality.question_release` repeats these rules as constraints, so a row that breaks one cannot be stored.
-- `reasons`: `not_checked`, `checker_held`, `checker_rejected`, `answers_differ`, `generator_held`, `generator_failed`, `verse_or_hadith`, `wording_removed`, `specialist`, `later_lesson` (it rests on a page of a later lesson, D86), `revealed_earlier` (D66). `detail` is the checker's or the generator's own sentence.
+- `reasons`: `not_checked`, `checker_held`, `checker_rejected`, `answers_differ`, `generator_held`, `generator_failed`, `verse_or_hadith`, `wording_removed`, `wording_suspected` (it was in use, and waits for a checker to look at its words), `specialist`, `later_lesson` (it rests on a page of a later lesson, D86), `revealed_earlier` (D66). `detail` is the checker's or the generator's own sentence, left out when it quotes a verse or a hadith.
 - A question the generator held stays held when the checker confirms it: both have to let it pass.
 - **Verses and hadiths.** A question that depends on one is held with `protected_place` (page, element, boxes) and its own words. One that repeats the wording is stored without any of its text, and its earlier versions lose theirs. Nothing clears either today, because no specialist review exists.
 - For «التربية الإسلامية» the checker has to write `student_without_specialist: "الآن"`, or the question is held.
@@ -45,19 +45,21 @@ Only `confirmed` may be used, and each use is allowed on its own:
 
 ```
 cd backend
-uv run python -m src.modules.s07_quality.load_questions --generated DIR --checked DIR --scripture-digests DIR --report FILE
+uv run python -m src.modules.s07_quality.load_questions --generated DIR --checked DIR --ledger FILE --scripture-digests DIR --report FILE
 ```
 
-- `--generated`: the folder with `generated.json` and `figures/`. `--checked`: the folder with `compare.json` and `summary.json`; left out, every new question waits as `generated`. `--name`: left out, the folder's name.
+- `--generated`: the folder with `generated.json` and `figures/`. `--checked`: the folder with `compare.json` and `summary.json`; left out, every new question waits as `generated`. `--ledger`: needed with `--checked` (below). `--name`: left out, the folder's name.
 - `--scripture-digests`: one-way digests of the verses and hadiths the books quote (`docs/scripture-digests.md`). Every sentence of a question is compared with them, three words in a row, and with the whole Quran, four in a row, whatever the diacritics. One or two words from a verse or hadith of its lesson hold a question until the checker clears it; more than that, in a row or in pieces, no file clears. Arabic and Islamic education are refused without the digests. Without the digests no hadith is recognised, and the report says 0 digests. `--page-records` also compares with records that still hold marked wording.
 - `--stock exam` puts the set in the stock for exams.
 - The book must be in the library first, and every page a question cites.
 
-A record is refused alone, and not stored, for: `shape` (four different options, one of them right, a reason on each wrong one, a solution, two different hints, closed formulas, a drawing that only draws, a pointer to the bank and not its text), `book_not_in_library`, `page_not_in_library`, `lesson_not_in_library`, `order` (a place taken twice, or depending on a question that is not before it).
+A record is refused alone, and not stored, for: `shape` (four different options, one of them right, a reason on each wrong one, a solution, two different hints, closed formulas, no invisible or look-alike letters, a drawing that only draws, a pointer to the bank and not its text), `book_not_in_library`, `page_not_in_library`, `lesson_not_in_library`, `order` (a place taken twice, or depending on a question that is not before it).
 
-- The same files again change nothing. The operation id is a digest of what the run decided; after a new book is loaded, the same files are a new operation.
+- **The ledger.** One line of JSON for each folder a checker hands back, written by whoever gave out the work, and by neither agent: `generator_agent`, `checker_agent`, `generated_sha256`, `compare_sha256`, `summary_sha256`, `figures_sha256` (when the questions have drawings), `recorded_by`, `use`. The same command with `--hashes` prints the hashes and loads nothing. The last line that names this `compare.json` counts. Nothing is loaded when there is none, when a file or a drawing has changed since, or when the three names are not three, whatever their case and spaces. `use` is `practice_only` or `full` (`exam` is for the file of an exam, `docs/api-exams.md`, section 9); a line without it means `practice_only`. Under `practice_only` confirmed questions are for practice and the similar question: neither mastery nor unlocking opens, whatever the options-only gate says, and the set is refused as exam stock. `full` counts only on a line `recorded_by` the `orchestrator`, and only when whoever loads says `--full` as well. The report keeps the names, the hash of the line and the hash of the ledger.
+- **What the ledger does not do.** It shows that the verdicts belong to these questions. It does not stop somebody who can write to the ledger, so **only the orchestrator loads into a shared database**, with its own copy of the ledger, until the agents that write questions run as a user who cannot write there.
+- The same files again change nothing, as long as they were not loaded with another decision in between: then this one is made again, so full use can always be taken back. The operation id is a digest of what the run decided; after a new book or new digests, the same files are a new operation.
 - A question that says something new gets the next version, and the versions before stay. One that says what an earlier version said is that version, so an old file loaded late takes nothing back.
-- A new version nobody checked does not take the place of a confirmed one (`waiting_versions`). A `compare.json` that was read for one version says nothing about another. For a question with a `repair` field it must also be newer than `generated.json`: keep the files' times when copying (`cp -a`).
+- A new version nobody checked does not take the place of a confirmed one (`waiting_versions`). A `compare.json` that was read for one version says nothing about another.
 - A question held by a later checker stops at once.
 
 ## 4. Practice: `/api/v1/practice/bank`
