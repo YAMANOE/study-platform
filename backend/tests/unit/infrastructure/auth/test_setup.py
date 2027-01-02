@@ -353,7 +353,7 @@ class TestTheLoginLockout:
     def test_the_declared_defaults_count_over_fifteen_minutes(self):
         """The defaults a project gets, read from an interpreter started without the variables."""
         assert _lockout_defaults() == {
-            "LOGIN_MAX_ATTEMPTS": 5,
+            "LOGIN_MAX_ATTEMPTS": 3,
             "LOGIN_ATTEMPT_WINDOW_SECONDS": 900,
             "LOGIN_LOCKOUT_BASE_SECONDS": 300,
             "LOGIN_LOCKOUT_MAX_SECONDS": 3600,

@@ -14,7 +14,7 @@ from ..s01_identity.student.routes import CurrentStudentDep, get_current_student
 from ..s01_identity.study.access import StudyUse, require_study_device
 from ..s04_entitlements.access import ENDED_LONG_AGO, require_feature
 from ..s09_exams.access import no_exam_running
-from . import covers, explanation, lesson_parts, service, trial, versions
+from . import covers, explanation, lesson_parts, limits, mark, service, trial, versions
 from .constants import ACTIVITY_ID_MAX_LENGTH, ACTIVITY_ID_PATTERN
 from .schemas import (
     BookContents,
@@ -36,6 +36,7 @@ LOCKED: dict[int | str, dict[str, Any]] = {403: {"description": "Not in the stud
 # No page of a book, and nothing printed on one, while an exam runs (D278). What stays open names books, lessons and pages.
 EXAM_RUNNING: dict[int | str, dict[str, Any]] = {409: {"description": "An exam is under way"}}
 NO_PAGE: dict[int | str, dict[str, Any]] = {404: {"description": "No such book, or no record for this page"}}
+TOO_MANY: dict[int | str, dict[str, Any]] = {429: {"description": "As many pages as a minute or a day has"}}
 
 router = APIRouter(tags=["Library"], dependencies=[Depends(get_current_student)], responses=UNAUTHENTICATED)
 
@@ -124,14 +125,20 @@ async def read_cover(book_id: BookIdDep, request: Request) -> Response:
     return image_response(request, file, "image/webp", etag)
 
 
-def image_response(request: Request, file: FilePath, media_type: str, etag: str, **more: str) -> Response:
+def image_headers(etag: str, **more: str) -> dict[str, str]:
     # no-cache: the browser may keep the image, and asks here before each use, so it is not shown after signing out.
-    headers = {"Cache-Control": "private, no-cache", "ETag": etag, **more}
-    if etag in request.headers.get("If-None-Match", ""):
-        return Response(status_code=304, headers=headers)
-
     # An image is already compressed. Naming an encoding is what keeps GZipMiddleware from doing it again.
-    headers["Content-Encoding"] = "identity"
+    return {"Cache-Control": "private, no-cache", "ETag": etag, "Content-Encoding": "identity", **more}
+
+
+def is_current(request: Request, headers: dict[str, str]) -> bool:
+    return headers["ETag"] in request.headers.get("If-None-Match", "")
+
+
+def image_response(request: Request, file: FilePath, media_type: str, etag: str, **more: str) -> Response:
+    headers = image_headers(etag, **more)
+    if is_current(request, headers):
+        return Response(status_code=304, headers=headers)
 
     return FileResponse(file, media_type=media_type, headers=headers)
 
@@ -187,15 +194,28 @@ async def list_pages(book_id: BookIdDep, db: AsyncSessionDep) -> PreparedPageLis
 @router.get(
     "/books/{book_id}/pages/{page}",
     summary="Read a page",
-    responses={**NO_PAGE, **LOCKED, 409: {"description": "An exam is under way, or study is on another device"}},
+    responses={
+        **NO_PAGE,
+        **LOCKED,
+        **TOO_MANY,
+        409: {"description": "An exam is under way, or study is on another device"},
+    },
     response_model_exclude_unset=True,
     dependencies=[FULL_PAGE, no_exam_running, require_study_device(StudyUse.READ)],
 )
-async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep) -> PageRead:
-    """The page's elements and relations. The words are the book's own; the image is at ``image_url``."""
+async def read_page(
+    book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep, caller: CurrentStudentDep
+) -> PageRead:
+    """The page's elements and relations. The words are the book's own; the image is at ``image_url``.
+
+    No page while an exam runs (D278). Each page read counts toward the day (D282).
+    """
     image_url = str(request.app.url_path_for("read_page_image", book_id=book_id, page=page))
 
-    return await service.read_page(db, book_id, page, image_url)
+    found = await service.read_page(db, book_id, page, image_url)
+    await limits.count_page(caller.student.id, book_id, page)
+
+    return found
 
 
 @router.get(
@@ -205,16 +225,26 @@ async def read_page(book_id: BookIdDep, page: PageDep, request: Request, db: Asy
     responses={
         **NO_PAGE,
         **LOCKED,
-        200: {"content": {"image/webp": {}, "image/avif": {}, "image/png": {}}},
+        **TOO_MANY,
+        200: {"content": {"image/webp": {}, "image/avif": {}, "image/jpeg": {}, "image/png": {}}},
         409: {"description": "An exam is under way, or study is on another device"},
         304: {"description": "The browser's copy is current"},
     },
     dependencies=[FULL_PAGE, no_exam_running, require_study_device(StudyUse.READ)],
 )
 async def read_page_image(
-    book_id: BookIdDep, page: PageDep, request: Request, db: AsyncSessionDep, width: ImageWidthQuery = None
+    book_id: BookIdDep,
+    page: PageDep,
+    request: Request,
+    db: AsyncSessionDep,
+    caller: CurrentStudentDep,
+    width: ImageWidthQuery = None,
 ) -> Response:
-    """The page as the book prints it (D45): a lighter version for a browser that shows it, or else the stored original."""
+    """The page as the book prints it (D45), with the student's code at its edges (D282).
+
+    Whatever its width: a page of 240 pixels can be read when it is enlarged.
+    """
+    accept = ",".join(request.headers.getlist("Accept"))
     stored = await service.find_image(db, book_id, page)
     image = await to_thread.run_sync(
         partial(
@@ -222,11 +252,18 @@ async def read_page_image(
             stored.file,
             stored.sha256,
             stored.width,
-            accept=",".join(request.headers.getlist("Accept")),
+            accept=accept,
             width=width,
         )
     )
-    return image_response(request, image.file, image.media_type, image.etag, Vary="Accept")
+    await limits.count_page(caller.student.id, book_id, page)
+    code = caller.student.watermark_code
+    headers = image_headers(mark.etag_of(image, code), Vary="Accept")
+    if is_current(request, headers):
+        return Response(status_code=304, headers=headers)
+    drawn = await mark.draw(image, code, page, accept)
+
+    return Response(drawn.content, media_type=drawn.media_type, headers=headers)
 
 
 @router.get(

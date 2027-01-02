@@ -6,6 +6,7 @@ and nothing stored links their accounts (D157). The token grants nothing: it onl
 """
 
 import hashlib
+import hmac
 import re
 import secrets
 from collections.abc import Iterable, Mapping
@@ -16,8 +17,10 @@ from typing import Any
 from crudauth import Principal
 from crudauth.transports.session.schemas import SessionData
 from fastapi import Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config.settings import settings
+from .lockout import known_device
 from .setup import auth
 
 BROWSER_COOKIE = "browser_id"
@@ -42,6 +45,58 @@ def remember_browser(response: Response, token: str) -> None:
     response.set_cookie(
         BROWSER_COOKIE,
         token,
+        max_age=BROWSER_COOKIE_MAX_AGE,
+        httponly=True,
+        secure=settings.SESSION_SECURE_COOKIES,
+        samesite="lax",
+    )
+
+
+KNOWN_COOKIE = "known_here"
+"""The accounts this browser signed in to, as marks that only the server can make, and that name nobody."""
+KNOWN_ACCOUNTS = 10
+
+
+def _mark(token: str, user: Any) -> str:
+    """Of this browser and this account, by its number, and only until its password changes: whoever had the old one
+    keeps no tries."""
+    text = f"known-device:{token}:{auth.repo.user_id(user)}:{auth.repo.get(user, 'hashed_password')}"
+
+    return hmac.new(settings.SECRET_KEY.encode(), text.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+async def check_password(db: AsyncSession, identifier: str, password: str, request: Request) -> Any:
+    """``auth.authenticate_password``, which also says to the lockout whether this browser is known to the account."""
+    marks = [one for one in request.cookies.get(KNOWN_COOKIE, "").split(".") if one]
+    # Without a mark there is nothing to look up, and a browser that is locked out costs the database nothing.
+    user = await auth.repo.resolve_login(db, identifier) if marks else None
+    mark = _mark(request.cookies.get(BROWSER_COOKIE, ""), user) if user is not None else None
+    known = mark is not None and any(hmac.compare_digest(mark.encode(), one.encode()) for one in marks)
+    asked = known_device.set(mark if known else None)
+    try:
+        return await auth.authenticate_password(db, identifier, password, request=request)
+    finally:
+        known_device.reset(asked)
+
+
+async def remember_after_new_password(db: AsyncSession, request: Request, response: Response, username: str) -> None:
+    """Whoever set the new password proved that the account is theirs: their browser is known, and no other is now."""
+    user = await auth.repo.resolve_login(db, username)
+    if user is None:
+        return
+    await db.refresh(user)
+    token = browser_token(request)
+    remember_browser(response, token)
+    remember_account(request, response, token, user)
+
+
+def remember_account(request: Request, response: Response, token: str, user: Any) -> None:
+    """After a sign-in: this browser is known to the account, whichever of its names is typed."""
+    mark = _mark(token, user)
+    kept = [one for one in request.cookies.get(KNOWN_COOKIE, "").split(".") if one and one != mark]
+    response.set_cookie(
+        KNOWN_COOKIE,
+        ".".join([mark, *kept][:KNOWN_ACCOUNTS]),
         max_age=BROWSER_COOKIE_MAX_AGE,
         httponly=True,
         secure=settings.SESSION_SECURE_COOKIES,

@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 from ...infrastructure.config.base import config, project_root
@@ -24,3 +25,5 @@ class LibrarySettings(BaseSettings):
     READING_RATE_LIMIT_LIMIT: int = config("READING_RATE_LIMIT_LIMIT", default=240, cast=int)
     """Pages, and images, one student may ask for in a period: about twice the fastest turning measured, 128 a minute."""
     READING_RATE_LIMIT_PERIOD: int = config("READING_RATE_LIMIT_PERIOD", default=60, cast=int)
+    LIBRARY_PAGES_A_DAY: int = Field(default=config("LIBRARY_PAGES_A_DAY", default=600, cast=int), ge=1)
+    """Different pages one student may open in a day (D282). The same page again costs nothing."""

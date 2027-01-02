@@ -20,11 +20,13 @@ from crudauth import Principal
 from crudauth.account import build_account_router
 from crudauth.email.router import build_email_router
 from crudauth.exceptions import ForbiddenException
+from crudauth.hooks import HookContext
 from crudauth.ratelimit import KeyBy
 from crudauth.transports.session.management import build_session_management_router
 from crudauth.utils import is_cross_site
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.routing import APIRoute
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...modules.s01_identity.student.exceptions import PasswordRequiredError
 from ...modules.s01_identity.student.service import is_student_account
@@ -32,7 +34,16 @@ from ...modules.s01_identity.study.service import study_browser
 from ...modules.s01_identity.user.crud import crud_users
 from ..dependencies import AsyncSessionDep
 from ..logging import get_logger
-from .browser import BROWSER_METADATA, browser_key, browser_token, make_room, remember_browser
+from .browser import (
+    BROWSER_METADATA,
+    browser_key,
+    browser_token,
+    check_password,
+    make_room,
+    remember_account,
+    remember_after_new_password,
+    remember_browser,
+)
 from .dependencies import get_optional_principal, get_session_principal
 from .deps import OAuth2FormDep, a_redirect_a_link_can_carry, body_a_database_can_hold
 from .setup import auth as crud_auth
@@ -73,6 +84,20 @@ async def _a_student_types_the_password(
         raise PasswordRequiredError(f"account {principal.user_id} is a student's")
 
 
+def _hand_over_the_answer(request: Request, response: Response) -> None:
+    """crudauth's password change leaves no cookie itself, and its hook is given the request alone."""
+    request.state.answer = response
+
+
+async def _keep_this_browser_known(user: dict[str, Any], *, db: AsyncSession, context: HookContext) -> None:
+    """After a password change, or a stranger could lock the student's own device until its next sign-in (D282)."""
+    if context.request is not None:
+        await remember_after_new_password(db, context.request, context.request.state.answer, user["username"])
+
+
+crud_auth.hooks.on_after_password_changed = _keep_this_browser_known
+
+
 def _mount(source: APIRouter) -> None:
     """Mount ``source``'s routes under ``router``, each with the gates its path calls for."""
     open_router, session_only, counted, staff = APIRouter(), APIRouter(), APIRouter(), APIRouter()
@@ -90,7 +115,7 @@ def _mount(source: APIRouter) -> None:
     guards = [Depends(body_a_database_can_hold), Depends(a_redirect_a_link_can_carry)]
     session = Depends(get_session_principal)
     router.include_router(open_router, dependencies=guards)
-    router.include_router(session_only, dependencies=[*guards, session])
+    router.include_router(session_only, dependencies=[*guards, session, Depends(_hand_over_the_answer)])
     router.include_router(counted, dependencies=[*guards, session, Depends(_password_budget)])
     router.include_router(staff, dependencies=[*guards, Depends(_a_student_types_the_password)])
 
@@ -135,7 +160,8 @@ root_routers: tuple[APIRouter, ...] = (_with_the_redirect_guard(crud_auth.oauth_
             restarts; otherwise it ends with the browser session.
 
             The endpoint is protected by rate limiting to prevent brute force attacks.
-            After multiple failed attempts, further login attempts will be temporarily blocked.
+            After three wrong passwords the device waits, and a device that signed in to the
+            account before is not stopped by what others type (D282).
             A request the browser marks as sent from another site is refused, so a
             third-party page can't sign a visitor into an account it controls.
             """,
@@ -164,7 +190,7 @@ async def login(
     if is_cross_site(request):
         raise ForbiddenException("Cross-site login requests are not allowed.")
 
-    user = await crud_auth.authenticate_password(db, form_data.username, form_data.password, request=request)
+    user = await check_password(db, form_data.username, form_data.password, request)
     browser = browser_token(request)
     account_id = crud_auth.repo.user_id(user)
     replaced = request.cookies.get(crud_auth.sessions.session_cookie_name)
@@ -183,6 +209,7 @@ async def login(
         },
     )
     remember_browser(response, browser)
+    remember_account(request, response, browser, user)
 
     return signed_in
 

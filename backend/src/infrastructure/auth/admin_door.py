@@ -21,7 +21,7 @@ from crudauth.transports.session.useragent import parse_user_agent
 from fastapi import Request, Response
 
 from ..config.settings import settings
-from .browser import BROWSER_METADATA, browser_key, browser_token, device_name, remember_browser
+from .browser import BROWSER_METADATA, browser_key, browser_token, device_name, remember_account, remember_browser
 from .setup import auth, session_transport
 
 UNTIL_METADATA = "admin_until"
@@ -99,6 +99,7 @@ async def open_admin_session(request: Request, response: Response, user: Any) ->
         },
     )
     remember_browser(response, token)
+    remember_account(request, response, token, user)
     response.delete_cookie(WAITING_COOKIE)
     acting_device.set(device)
 

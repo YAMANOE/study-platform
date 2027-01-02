@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from crudauth import Principal, get_password_hash
+from crudauth.ratelimit import MemoryRateLimiterBackend
 from crudauth.utils import canonical_email
 from faker import Faker
 from httpx import AsyncClient
@@ -248,14 +249,10 @@ async def reset_recovery_budgets(*addresses: str) -> None:
         await _reset_limiter_keys(per_ip, f"{per_ip}:{window}", *per_address)
 
 
-@pytest_asyncio.fixture
-async def fresh_login_lockout():
-    """Clear the login lockout counted against the test client's address."""
-    await _reset_limiter_keys(
-        f"login:ip:{TEST_CLIENT_IP}",
-        f"login:lock:ip:{TEST_CLIENT_IP}",
-        f"login:rounds:ip:{TEST_CLIENT_IP}",
-    )
+@pytest.fixture
+def fresh_login_lockout(monkeypatch: pytest.MonkeyPatch):
+    """A sign-in lockout that counted nothing yet."""
+    monkeypatch.setattr(crud_auth.runtime.lockout, "backend", MemoryRateLimiterBackend())
 
 
 async def sign_in_for_real(client: AsyncClient, user: dict[str, Any]) -> str:

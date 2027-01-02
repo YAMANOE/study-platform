@@ -2,13 +2,15 @@ import uuid
 from typing import Annotated, Any
 
 from crudauth.ratelimit import KeyBy, RateLimit
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....infrastructure.auth.authorization import require_permissions
+from ....infrastructure.auth.browser import remember_after_new_password
 from ....infrastructure.auth.deps import CurrentPrincipalDep
 from ....infrastructure.auth.setup import auth
 from ....infrastructure.dependencies import AsyncSessionDep
-from ...common.operations import OperationIdDep
+from ...common.operations import OperationIdDep, OperationResult
 from ...common.pagination import ItemsPerPageDep, PageDep
 from ..student.identity import NamedDep
 from ..student.routes import CurrentStudentDep, count_password_attempt
@@ -50,6 +52,14 @@ _attempts = Depends(auth.rate_limit("account_recovery", RateLimit(30, 3600), key
 _requests = Depends(auth.rate_limit("account_recovery_request", RateLimit(10, 3600), key=KeyBy.IP))
 
 
+async def _recovered(db: AsyncSession, request: Request, done: OperationResult) -> Response:
+    answer = done.as_response()
+    if not done.replayed:
+        await remember_after_new_password(db, request, answer, done.body["username"])
+
+    return answer
+
+
 @student_router.get("", summary="Read whether I have a recovery code")
 async def read_code_status(caller: CurrentStudentDep, db: AsyncSessionDep) -> CodeStatus:
     return await service.read_code_status(db, caller.student.id)
@@ -87,9 +97,9 @@ async def replace_code(
     },
     dependencies=[_attempts],
 )
-async def recover_with_code(asked: CodeUse, operation_id: OperationIdDep, db: AsyncSessionDep) -> Response:
+async def recover_with_code(asked: CodeUse, operation_id: OperationIdDep, request: Request, db: AsyncSessionDep) -> Response:
     """Ends every session of this account, and signs nobody in."""
-    return (await service.recover_with_code(db, operation_id, asked)).as_response()
+    return await _recovered(db, request, await service.recover_with_code(db, operation_id, asked))
 
 
 @router.post(
@@ -123,9 +133,9 @@ async def follow(asked: RequestToken, db: AsyncSessionDep) -> RequestStatus:
     },
     dependencies=[_attempts],
 )
-async def complete(asked: RequestComplete, operation_id: OperationIdDep, db: AsyncSessionDep) -> Response:
+async def complete(asked: RequestComplete, operation_id: OperationIdDep, request: Request, db: AsyncSessionDep) -> Response:
     """Ends every session of this account, and signs nobody in."""
-    return (await service.complete(db, operation_id, asked)).as_response()
+    return await _recovered(db, request, await service.complete(db, operation_id, asked))
 
 
 @router.get(

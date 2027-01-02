@@ -28,7 +28,6 @@ from crudauth import (
     SessionTransport,
 )
 from crudauth.constants import DEFAULT_FRESH_SIGN_IN_SECONDS
-from crudauth.ratelimit import LockoutConfig
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...modules.s01_identity.contact.after_email_change import record_the_confirmed_email
@@ -44,6 +43,7 @@ from ..database.session import async_session
 from .audit import record_a_lockout, record_a_refused_login
 from .evictions import end_every_session_through
 from .limiter import build_rate_limiter, rate_limiter_redis_client
+from .lockout import DeviceLockout
 from .oauth_profile import refresh_the_provider_profile
 from .password_policy import password_policy
 from .store import database_store
@@ -150,12 +150,6 @@ auth = CRUDAuth(
     transports=[session_transport, *EXTRA_TRANSPORTS],
     database_store=database_store if _session_backend() == SessionBackend.DATABASE else None,
     rate_limiter=build_rate_limiter(),
-    lockout=LockoutConfig(
-        max_attempts=settings.LOGIN_MAX_ATTEMPTS,
-        attempt_window_seconds=settings.LOGIN_ATTEMPT_WINDOW_SECONDS,
-        lockout_base_seconds=settings.LOGIN_LOCKOUT_BASE_SECONDS,
-        lockout_max_seconds=settings.LOGIN_LOCKOUT_MAX_SECONDS,
-    ),
     trusted_proxy_hops=settings.TRUSTED_PROXY_HOPS,
     fresh_sign_in_seconds=_fresh_sign_in_seconds(),
     hooks=AuthHooks(
@@ -176,6 +170,16 @@ auth = CRUDAuth(
         "callback_path": "/callback/{provider}",
     },
     oauth_response_mode="redirect",
+)
+
+auth.runtime.lockout = DeviceLockout(
+    auth.runtime.rate_limiter,
+    max_attempts=settings.LOGIN_MAX_ATTEMPTS,
+    account_attempts=settings.LOGIN_MAX_ATTEMPTS_ACCOUNT,
+    address_attempts=settings.LOGIN_MAX_ATTEMPTS_ADDRESS,
+    attempt_window_seconds=settings.LOGIN_ATTEMPT_WINDOW_SECONDS,
+    lockout_base_seconds=settings.LOGIN_LOCKOUT_BASE_SECONDS,
+    lockout_max_seconds=settings.LOGIN_LOCKOUT_MAX_SECONDS,
 )
 
 

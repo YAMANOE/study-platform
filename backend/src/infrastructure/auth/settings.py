@@ -24,7 +24,13 @@ class AuthSettings(BaseSettings):
     """Ask staff for a second step after the password. Not built yet: on, it keeps everyone out of the administration."""
     FRESH_SIGN_IN_SECONDS: int | None = config("FRESH_SIGN_IN_SECONDS", default=None, cast=int)
 
-    LOGIN_MAX_ATTEMPTS: int = config("LOGIN_MAX_ATTEMPTS", default=5, cast=int)
+    LOGIN_MAX_ATTEMPTS: int = config("LOGIN_MAX_ATTEMPTS", default=3, cast=int)
+    """Wrong passwords one device may type for one account before it has to wait (D282)."""
+    LOGIN_MAX_ATTEMPTS_ACCOUNT: int = config("LOGIN_MAX_ATTEMPTS_ACCOUNT", default=30, cast=int)
+    """The same for all the devices together that never signed in to the account."""
+    LOGIN_MAX_ATTEMPTS_ADDRESS: int = config("LOGIN_MAX_ATTEMPTS_ADDRESS", default=200, cast=int)
+    """And for those behind one address, on any account. A sign-in under way counts until its password proves right, so this
+    has to hold a whole school at the bell."""
     LOGIN_ATTEMPT_WINDOW_SECONDS: int = config("LOGIN_ATTEMPT_WINDOW_SECONDS", default=900, cast=int)
     LOGIN_LOCKOUT_BASE_SECONDS: int = config("LOGIN_LOCKOUT_BASE_SECONDS", default=300, cast=int)
     LOGIN_LOCKOUT_MAX_SECONDS: int = config("LOGIN_LOCKOUT_MAX_SECONDS", default=3600, cast=int)
@@ -45,6 +51,10 @@ class AuthSettings(BaseSettings):
     # client IP for login lockout from the last hop of X-Forwarded-For; 0 = the socket
     # peer (no proxy). Set to 1 behind a single nginx/Caddy, 2 if Cloudflare is also in front.
     TRUSTED_PROXY_HOPS: int = config("TRUSTED_PROXY_HOPS", default=0, cast=int)
+    EDGE: str = config("EDGE", default="none")
+    """What stands before our nginx: ``none``, or ``cloudflare`` for its tunnel, which needs the server's own port closed."""
+    WEB_BIND: str = config("WEB_BIND", default="127.0.0.1")
+    """The address compose opens the site's port on."""
 
     PASSWORD_MIN_LENGTH: int = config("PASSWORD_MIN_LENGTH", default=8, cast=int)
     PASSWORD_REQUIRE_UPPERCASE: bool = config("PASSWORD_REQUIRE_UPPERCASE", default=False, cast=bool)

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from anyio import to_thread
 from httpx import AsyncClient, Response
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,6 +56,15 @@ SHA256 = hashlib.sha256(ORIGINAL).hexdigest()
 FILES = {width: name for width, (_, name) in versions.files_of(SHA256, EXACT, WIDTH).items()}
 
 
+def looks_like(content: bytes, original: bytes = ORIGINAL) -> bool:
+    """The same page to the eye, but for the code at its edges."""
+    one, other = (opened(each).convert("L") for each in (content, original))
+    width, height = one.size
+    inside = (30, 30, width - 30, height - 30)
+
+    return one.size == other.size and ImageStat.Stat(ImageChops.difference(one.crop(inside), other.crop(inside))).mean[0] < 2
+
+
 def opened(content: bytes) -> Image.Image:
     return Image.open(BytesIO(content))
 
@@ -91,10 +100,11 @@ async def test_the_page_says_which_widths_there_are(student: AsyncClient):
     assert (await student.get(f"{PAGES}/11")).json()["image_widths"] == [6]
 
 
-async def test_a_missing_version_is_answered_with_the_original(student: AsyncClient):
+async def test_a_missing_version_is_answered_from_the_original(student: AsyncClient):
     for query in ({}, {"width": 828}):
         answer = await ask(student, **query)
-        assert (answer.headers["content-type"], answer.content) == ("image/png", ORIGINAL)
+        assert answer.headers["content-type"] == "image/webp"
+        assert looks_like(answer.content)
 
 
 async def test_the_browser_gets_the_width_it_asked_for(student: AsyncClient, shelf: Shelf, db_session: AsyncSession):
@@ -111,20 +121,19 @@ async def test_the_browser_gets_the_width_it_asked_for(student: AsyncClient, she
     assert sizes == {1: (240, 320), 240: (240, 320), 390: (828, 1104), 828: (828, 1104)} | dict.fromkeys(
         (829, WIDTH, 5000), (WIDTH, HEIGHT)
     )
-    # Not one pixel of the full page differs from the original, and it is lighter.
-    assert ImageChops.difference(opened(whole.content).convert("RGB"), opened(ORIGINAL).convert("RGB")).getbbox() is None
-    assert len(whole.content) < len(ORIGINAL)
+    assert looks_like(whole.content)
 
 
 @pytest.mark.parametrize("accept", [SAFARI_13, "*/*", "image/webp;q=0, image/*"])
-async def test_a_browser_that_does_not_name_the_format_gets_the_original(
+async def test_a_browser_that_does_not_name_the_format_gets_one_it_can_show(
     student: AsyncClient, shelf: Shelf, db_session: AsyncSession, accept: str
 ):
     await make_all(db_session, shelf.storage)
 
     answer = await ask(student, accept, width=828)
 
-    assert (answer.headers["content-type"], answer.content) == ("image/png", ORIGINAL)
+    assert answer.headers["content-type"] == "image/jpeg"
+    assert looks_like(answer.content)
 
 
 async def test_the_browsers_copy_is_checked_for_its_own_version(student: AsyncClient, shelf: Shelf, db_session: AsyncSession):
@@ -183,12 +192,12 @@ async def test_changing_the_recipe_is_a_setting(
     await make_all(db_session, shelf.storage, "webp-exact")
     monkeypatch.setattr(settings, "LIBRARY_PAGE_IMAGES", name)
     # Not made yet for this setting: what is there of it already, or else the original, but always the page.
-    assert (await ask(student)).headers["content-type"] == ("image/png" if name == "webp-q92" else "image/webp")
+    assert looks_like((await ask(student)).content)
 
     await make_all(db_session, shelf.storage, name)
 
     answer = await ask(student, width=828)
-    assert answer.headers["content-type"] == SERVED[name][0].media_type
+    assert answer.headers["content-type"] == "image/webp"
     assert opened(answer.content).size == (828, 1104)
 
 
@@ -200,7 +209,8 @@ async def test_a_phone_without_avif_gets_webp_when_avif_is_served(
 
     types = [(await ask(student, accept, width=828)).headers["content-type"] for accept in (CHROME, SAFARI_14, SAFARI_13)]
 
-    assert types == ["image/avif", "image/webp", "image/png"]
+    # The code is drawn into what is stored for that browser, and written in what it can show.
+    assert types == ["image/webp", "image/webp", "image/jpeg"]
 
 
 async def test_the_originals_can_be_served_to_everyone(
@@ -210,7 +220,7 @@ async def test_the_originals_can_be_served_to_everyone(
     monkeypatch.setattr(settings, "LIBRARY_PAGE_IMAGES", "original")
 
     assert (await student.get(f"{PAGES}/10")).json()["image_widths"] == [WIDTH]
-    assert (await ask(student, width=828)).content == ORIGINAL
+    assert looks_like((await ask(student, width=828)).content)
     assert versions.main([]) == 0
 
 

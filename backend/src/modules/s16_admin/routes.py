@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query, Request, Response
 
 from ...infrastructure.auth.admin_door import open_admin_session, wait_for_the_second_step
 from ...infrastructure.auth.authorization import load_permissions, require_permissions
+from ...infrastructure.auth.browser import check_password
 from ...infrastructure.auth.deps import CurrentPermissionsDep, CurrentPrincipalDep, CurrentUserDep, OAuth2FormDep
 from ...infrastructure.auth.setup import auth
 from ...infrastructure.config.settings import settings
@@ -44,7 +45,7 @@ async def sign_in(request: Request, response: Response, form_data: OAuth2FormDep
     if is_cross_site(request):
         raise ForbiddenException("Cross-site login requests are not allowed.")
 
-    user = await auth.authenticate_password(db, form_data.username, form_data.password, request=request)
+    user = await check_password(db, form_data.username, form_data.password, request)
     account_id = auth.repo.user_id(user)
     if not await load_permissions(db, account_id, is_superuser=user.is_superuser):
         raise NotStaffError(account_id)
