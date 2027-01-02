@@ -1,5 +1,5 @@
 /**
- * The whole API layer. Contracts: docs/api-auth.md, docs/api-library.md,
+ * The whole API layer. Contracts: docs/api-assistant.md, docs/api-auth.md, docs/api-library.md,
  * docs/api-practice.md, docs/api-entitlements.md, docs/api-exams.md and
  * docs/api-student-summary.md.
  * The session lives in an HttpOnly cookie; nothing is kept in localStorage.
@@ -777,7 +777,8 @@ export function watchRefusals(watcher: (error: ApiError) => void) {
   refusalWatchers.add(watcher)
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** The answer as it begins, or its refusal. */
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   if (pageOf) headers.set("X-Student-Id", pageOf)
   let response: Response
@@ -791,9 +792,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(0)
   }
 
-  // A proxy in front of the API can answer with something that is not JSON.
-  const body = await response.json().catch(() => undefined)
   if (!response.ok) {
+    // A proxy in front of the API can answer with something that is not JSON.
+    const body = await response.json().catch(() => undefined)
     const retryAfter = Number(response.headers.get("Retry-After"))
     const error = new ApiError(
       response.status,
@@ -804,7 +805,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     for (const watcher of refusalWatchers) watcher(error)
     throw error
   }
-  return body as T
+  return response
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(path, init)
+  return response.json().catch(() => undefined)
 }
 
 async function csrfToken(): Promise<string> {
@@ -939,6 +945,12 @@ export function getSheet(id: string) {
   return orNull("no_sheet", request<StoredSheet>(path))
 }
 
+const writing = async (operationId: string) => ({
+  "Content-Type": "application/json",
+  "Idempotency-Key": operationId,
+  "X-CSRF-Token": await csrfToken(),
+})
+
 async function write<T>(
   method: "PUT" | "POST" | "PATCH",
   path: string,
@@ -946,16 +958,8 @@ async function write<T>(
   operationId: string,
   init?: RequestInit,
 ) {
-  return request<T>(path, {
-    ...init,
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      "Idempotency-Key": operationId,
-      "X-CSRF-Token": await csrfToken(),
-    },
-    body,
-  })
+  const headers = await writing(operationId)
+  return request<T>(path, { ...init, method, headers, body })
 }
 
 export function putExplanationPosition(body: string, operationId: string) {
@@ -1772,3 +1776,144 @@ export const getCovers = async () =>
 
 /** Where the browser finds a picture the API named. */
 export const pictureUrl = (path: string) => `${API_URL}${path}`
+
+// --- the assistant (docs/api-assistant.md) ----------------------------------------
+
+/** What the question is about: the page, and what is open on it. */
+export type AskedPlace = {
+  book_id: string
+  page: number
+  activity_id: string | null
+  view: "page" | "question" | "explanation" | "sheet"
+}
+/** What of it goes with the question. */
+export type Sees = { page: boolean; question: boolean; writing: boolean }
+
+export type Citation = {
+  /** What `[[n]]` in the text names. */
+  n: number
+  source: "book" | "teacher_guide" | "platform"
+  book_id: string
+  book_title: string
+  book_kind: Book["kind"] | "teacher_guide"
+  page: number
+  printed_page_number: string | null
+  element_id: string
+  kind:
+    | "rule"
+    | "definition"
+    | "example"
+    | "example_step"
+    | "question"
+    | "solution"
+    | "figure"
+    | "table"
+    | "text"
+  label: string | null
+  /** Null for a teacher's guide: its page is named and not shown. */
+  picture: {
+    region: Box
+    width: number
+    height: number
+    image_widths: number[]
+  } | null
+}
+
+export type AssistantAction =
+  | { do: "open_hint"; activity_id: string; level: 1 | 2 }
+  | { do: "show_solution"; activity_id: string }
+  | {
+      do: "open_page"
+      book_id: string
+      page: number
+      printed_page_number: string | null
+      element_id: string | null
+    }
+  | { do: "choose_subject"; label: string; book_id: string | null }
+  | { do: "choose_book"; label: string; book_id: string; page: number }
+  | { do: "start_exam"; exam_id: string; title: string }
+
+export type AssistantMessage = {
+  id: string
+  author: "student" | "assistant"
+  kind: string | null
+  state: "pending" | "done" | "stopped" | "failed"
+  text: string
+  citations: Citation[]
+  actions: AssistantAction[]
+  steps: { what: string; message: string; actions: AssistantAction[] }[]
+}
+
+export type AssistantTalk = {
+  id: string
+  place: { book_id: string; page: number } | null
+  page_name: (PreparedPage & { lesson_name: string | null }) | null
+  last_message_at: string
+}
+
+/** Whether one may ask now, and why not in the server's words. */
+export const getAllowance = () =>
+  request<{ available: boolean; message: string | null }>(
+    "/assistant/allowance",
+  )
+
+export const getTalks = async () =>
+  (
+    await request<{ conversations: AssistantTalk[] }>(
+      "/assistant/conversations",
+    )
+  ).conversations
+
+export const getTalk = (id: string) =>
+  request<AssistantTalk & { messages: AssistantMessage[] }>(
+    `/assistant/conversations/${id}`,
+  )
+
+/** An empty one: each question says where it is asked from. */
+export const startTalk = (operationId: string) =>
+  write<{ id: string }>("POST", "/assistant/conversations", "{}", operationId)
+
+export const stopAnswer = (id: string) =>
+  write("POST", `/assistant/messages/${id}/stop`, "{}", crypto.randomUUID())
+
+/** What is heard while an answer is written. */
+export type Heard =
+  | { event: "begin"; data: { answer_id: string } }
+  | { event: "text"; data: { text: string; citations: Citation[] } }
+  | { event: "end"; data: AssistantMessage }
+  | { event: "error"; data: { code: string; message?: string } }
+
+/**
+ * Asks, and hears the answer as it is written. `EventSource` cannot send this,
+ * so the events are read from the body of the answer.
+ */
+export async function* ask(
+  talk: string,
+  body: { text: string; place?: AskedPlace; sees: Sees },
+  operationId: string,
+): AsyncGenerator<Heard> {
+  const response = await send(`/assistant/conversations/${talk}/messages`, {
+    method: "POST",
+    headers: { ...(await writing(operationId)), Accept: "text/event-stream" },
+    body: JSON.stringify(body),
+  })
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader()
+  let waiting = ""
+  try {
+    while (reader) {
+      const { done, value } = await reader.read().catch(() => {
+        throw new ApiError(0)
+      })
+      if (done) return
+      const blocks = (waiting + value).split("\n\n")
+      waiting = blocks.pop() ?? ""
+      for (const block of blocks) {
+        const [, event, data] = /^event: (\w+)\ndata: (.*)$/.exec(block) ?? []
+        if (event) yield { event, data: JSON.parse(data) } as Heard
+      }
+    }
+  } finally {
+    // Whoever listened has left, and hears nothing more of it.
+    reader?.cancel().catch(() => {})
+  }
+}

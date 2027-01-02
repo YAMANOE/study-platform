@@ -441,10 +441,7 @@
     background: var(--sky);
   }
 
-  /* ---- «اختبر نفسك»: the assistant stays out of it (D128) ---- */
-  .app-root:has(.sj-test) [data-assistant] {
-    display: none;
-  }
+  /* ---- «اختبر نفسك» ---- */
   .sj-turns {
     display: grid;
     grid-template-columns: repeat(auto-fill, 84px);

@@ -1,5 +1,6 @@
 import { Link, type LinkProps } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 
 import { type ICONS, Icon } from "@/components/app/icon"
 import { AssistantMark } from "@/components/app/mark"
@@ -7,6 +8,12 @@ import { Settings } from "@/components/app/settings"
 import { useSmall } from "@/components/app/small"
 import { Waves } from "@/components/app/waves"
 import type { Student } from "@/lib/api"
+import {
+  assistantHidden,
+  assistantWindow,
+  closeAssistant,
+  hideAssistant,
+} from "@/lib/assistant"
 import { setLook, useDark } from "@/lib/look"
 import { cn } from "@/lib/utils"
 
@@ -84,6 +91,7 @@ export function AppFrame({
       <div className="app-root" data-away={away || undefined}>
         {children}
         {assistant && !small && <Assistant where="corner" />}
+        <AssistantPlace shut={!assistant} />
       </div>
     )
   return (
@@ -126,6 +134,7 @@ export function AppFrame({
         </>
       )}
       {assistant && !small && <Assistant where="corner" />}
+      <AssistantPlace shut={!assistant} />
       {settings && <Settings me={me} onClose={() => setSettings(false)} />}
     </div>
   )
@@ -255,44 +264,109 @@ function usePanel() {
   return [open, set] as const
 }
 
-const TOLD_MS = 3200
+// Of its own file, which comes when it is first opened.
+const AssistantWindow = lazy(() =>
+  import("@/components/assistant/window").then((file) => ({
+    default: file.AssistantWindow,
+  })),
+)
 
-/**
- * The assistant is not built yet (S10), so its key says so and asks nothing.
- * Its window waits for the owner.
- */
+/** The window of the assistant where it is open, and the way back to one put away. */
+function AssistantPlace({ shut }: { shut: boolean }) {
+  const open = assistantWindow.use()
+  const hidden = assistantHidden.use()
+  const [told, setTold] = useState(false)
+  const was = useRef(hidden)
+  useEffect(() => {
+    if (was.current === hidden) return
+    was.current = hidden
+    setTold(!!hidden)
+    if (!hidden) return
+    const timer = setTimeout(() => setTold(false), TOLD_MS)
+    return () => clearTimeout(timer)
+  }, [hidden])
+  // Not before an exam, nor in «اختبر نفسك»: an open one leaves (D20, D128).
+  useEffect(() => {
+    if (shut) closeAssistant()
+  }, [shut])
+
+  if (open && !shut) {
+    const window = (
+      <Suspense fallback={null}>
+        <AssistantWindow {...open} />
+      </Suspense>
+    )
+    return open.inside?.isConnected ? createPortal(window, open.inside) : window
+  }
+  return (
+    <div role="status">
+      {told && !shut && (
+        <p className="app-tell as-told">
+          أُخفي مساعدك. تجده في الإعدادات.
+          <button type="button" onClick={() => hideAssistant(false)}>
+            أظهره
+          </button>
+        </p>
+      )}
+    </div>
+  )
+}
+const TOLD_MS = 6000
+
+/** The one key of the assistant. It opens its window, and closes it. */
 export function Assistant({
   where,
 }: {
-  /** At the corner of a wide screen, in a phone's bar, or in the line of the open book. */
-  where: "corner" | "bar" | "line"
+  /** At the corner of a wide screen, in a phone's bar, in the line of the open book, or on MathLab. */
+  where: "corner" | "bar" | "line" | "sheet"
 }) {
   const inBar = where === "bar"
-  const [told, setTold] = useState(false)
+  const open = assistantWindow.use()
+  const key = useRef<HTMLButtonElement>(null)
+  // The window gives the focus back to the key that opened it.
+  const opened = useRef(false)
   useEffect(() => {
-    if (!told) return
-    const timer = setTimeout(() => setTold(false), TOLD_MS)
-    return () => clearTimeout(timer)
-  }, [told])
+    if (opened.current && !open) key.current?.focus({ preventScroll: true })
+    if (!open) opened.current = false
+  }, [open])
+  useEffect(() => {
+    if (where !== "sheet") return
+    // The full screen it was opened in goes, and the window stays.
+    return () => {
+      const open = assistantWindow.get()
+      if (open) assistantWindow.set({ ...open, inside: undefined })
+    }
+  }, [where])
+  if (assistantHidden.use()) return null
   return (
-    <>
-      <button
-        type="button"
-        data-assistant
-        aria-label={inBar ? undefined : "اسأل مساعدك"}
-        title={inBar ? undefined : "اسأل مساعدك"}
-        onClick={() => setTold(true)}
-        className={
-          inBar ? "fr-place" : where === "line" ? "app-square" : "fr-ask"
-        }
-      >
-        <AssistantMark size={where === "corner" ? 56 : inBar ? 28 : 32} />
-        {inBar && <span className="fr-name">مساعدك</span>}
-      </button>
-      <p role="status" className="app-tell">
-        {told && "مساعدك غير جاهز بعد."}
-      </p>
-    </>
+    <button
+      ref={key}
+      type="button"
+      data-assistant
+      aria-haspopup="dialog"
+      aria-expanded={!!open}
+      aria-label={inBar ? undefined : "اسأل مساعدك"}
+      title={inBar ? undefined : "اسأل مساعدك"}
+      onClick={() => {
+        if (open) return closeAssistant()
+        opened.current = true
+        const inside = key.current?.closest("dialog") ?? undefined
+        assistantWindow.set({ large: false, inside })
+      }}
+      className={
+        {
+          bar: "fr-place",
+          line: "app-square",
+          corner: "fr-ask",
+          sheet: "ml-ask",
+        }[where]
+      }
+    >
+      <AssistantMark
+        size={{ bar: 28, line: 32, corner: 56, sheet: 56 }[where]}
+      />
+      {inBar && <span className="fr-name">مساعدك</span>}
+    </button>
   )
 }
 

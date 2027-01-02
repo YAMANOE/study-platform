@@ -60,6 +60,9 @@ const PLAN = [
 /** The open book has the whole screen, unless there is none to open. */
 const READER = "/_student/book/$bookId/$page"
 
+/** «اختبر نفسك»: no help before it is handed in (D128). */
+const SELF_TEST = "/_student/book/$bookId/lesson/$first_/test"
+
 /** Which of the four places a screen belongs to. Those of the account, to none. */
 function placeOf(route = ""): Place | undefined {
   if (route === "/_student/") return "/"
@@ -106,7 +109,7 @@ function StudentShell() {
     <AppFrame
       me={me}
       current={placeOf(route)}
-      assistant={!exam?.start}
+      assistant={!exam?.start && route !== SELF_TEST}
       bare={route === READER && last?.status !== "error"}
     >
       <Outlet />

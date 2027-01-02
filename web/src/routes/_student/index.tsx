@@ -56,6 +56,8 @@ export const Route = createFileRoute("/_student/")({
     sheet: z.enum(SHEETS).optional().catch(undefined),
     at: z.string().optional().catch(undefined),
   }),
+  // It holds a student's own hours: nothing of it waits for whoever comes next (D157).
+  gcTime: 0,
   loader: async ({ context: { queryClient, visitor } }) => {
     // A visitor sees the landing page at this address, and has no home.
     if (visitor) return {}

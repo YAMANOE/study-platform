@@ -8,7 +8,7 @@ import {
 } from "@/lib/api"
 
 /** One value that the whole app watches. */
-function notice<T>() {
+export function notice<T>() {
   let value: T | undefined
   const watchers = new Set<() => void>()
   const watch = (watcher: () => void) => {

@@ -31,6 +31,7 @@ import {
 import { usePage } from "@/components/reader/use-page"
 import "@/styles/reader.css"
 import type { RunningExam } from "@/lib/api"
+import { assistantWindow, pointed, standing } from "@/lib/assistant"
 import {
   activitiesOf,
   BOOK_KIND,
@@ -79,6 +80,8 @@ const TWO_FROM = 1240
 const NOTE_MS = 2600
 const UNDO_MS = 6000
 const LIT_MS = 1400
+/** One with `.as-win` of styles/assistant.css: its width, and its margins. */
+const ASSISTANT = 440
 
 const size = () =>
   `${document.documentElement.clientWidth} ${window.innerHeight}`
@@ -121,7 +124,11 @@ export function Reader({
   const { data, reading, model, waiting } = usePage(bookId, page)
   const stop = studyStop.use()
   const small = useSmall()
-  const [across, high] = useWindow()
+  const [wide, high] = useWindow()
+  // The assistant's window takes its side of a wide screen, and lies on no page.
+  const beside = assistantWindow.use()
+  const taken = !beside || small ? 0 : beside.large ? wide / 2 : ASSISTANT
+  const across = wide - taken
 
   const book = books.find(({ id }) => id === bookId)
   const kind = book ? BOOK_KIND[book.kind] : ""
@@ -208,6 +215,44 @@ export function Reader({
     })
   }, [bookId, page, placeId, video, mathlab, data])
   useEffect(() => flushPlaces, [])
+  // What the assistant is told of it, when he asks.
+  const bookTitle = book?.title ?? ""
+  const atName = at?.name
+  const atSolved = at?.kind === "example"
+  useEffect(() => {
+    standing.set({
+      place: {
+        book_id: bookId,
+        page,
+        activity_id: placeId,
+        view: !placeId
+          ? "page"
+          : video
+            ? "explanation"
+            : mathlab
+              ? "sheet"
+              : "question",
+      },
+      book: bookTitle,
+      kind,
+      number,
+      lesson: title,
+      activity: atName ? { name: atName, solved: atSolved } : undefined,
+    })
+  }, [
+    bookId,
+    page,
+    placeId,
+    video,
+    mathlab,
+    bookTitle,
+    kind,
+    number,
+    title,
+    atName,
+    atSolved,
+  ])
+  useEffect(() => () => standing.set(undefined), [])
   useEffect(() => {
     if (placeId && placeId !== stayId) setHere({ page, id: placeId })
   }, [placeId, stayId, page])
@@ -366,6 +411,31 @@ export function Reader({
     return () => clearTimeout(timer)
   }, [lit])
 
+  /* ---- a place the assistant names, once its page lies there ---- */
+  const named = pointed.use()
+  const cited = named?.book_id === bookId ? named : undefined
+  useEffect(() => {
+    if (!cited) return
+    let timer: ReturnType<typeof setTimeout>
+    const until = performance.now() + 4000
+    const look = () => {
+      const place = document.querySelector("[data-shown] [data-cited]")
+      if (!place || document.querySelector("[data-turning]")) {
+        if (performance.now() < until) timer = setTimeout(look, 60)
+        return
+      }
+      const { top, height } = place.getBoundingClientRect()
+      // On a phone only the top third is free over the sheet.
+      const free = window.innerHeight * (small ? 0.34 : 1)
+      window.scrollTo({
+        top: window.scrollY + top - Math.max(60, (free + 48 - height) / 2),
+        behavior: "instant",
+      })
+    }
+    timer = setTimeout(look, 30)
+    return () => clearTimeout(timer)
+  }, [cited, small])
+
   /* ---- an example studied alone: its printed steps are covered ---- */
   const [covers, setCovers] = useState<Covers>({})
   const [undo, setUndo] = useState<string>()
@@ -481,7 +551,7 @@ export function Reader({
       const field =
         target instanceof Element &&
         target.closest(
-          "input, select, textarea, math-field, [contenteditable], [data-box], .rd-drawer",
+          "input, select, textarea, math-field, [contenteditable], [data-box], .rd-drawer, .as-win",
         )
       if (field || document.querySelector("dialog[open]")) return
       event.preventDefault()
@@ -709,6 +779,7 @@ export function Reader({
     <div
       className={sky}
       data-reader={form}
+      style={{ "--beside": `${taken}px` } as React.CSSProperties}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return
         if (listed) {
@@ -842,6 +913,7 @@ export function Reader({
                 stay={stopped && sheetOf(stopped) === one ? stopped : undefined}
                 staying={staying}
                 covers={covers}
+                cited={cited?.page === one ? cited.picture?.region : undefined}
                 watermark={me?.watermark_code}
                 actions={actions}
                 onReady={onReady}

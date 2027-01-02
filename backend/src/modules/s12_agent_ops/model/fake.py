@@ -10,17 +10,20 @@ from .port import ModelError, Piece, Prompt, Usage
 PIECE = 12
 """Characters at a time, so a formula and a source number arrive in parts as they do from a real one."""
 
+LONGEST_LINE = 200
+
 Script = str | ModelError | Callable[[Prompt], str]
 
 
-def first_source(prompt: Prompt) -> str:
-    """Says it is a stand-in, and points at the first thing it was given."""
-    asked = json.loads(prompt.turns[-1].text)
-    if not asked["sources"]:
-        return "NO_SOURCE"
-    words = asked["sources"][0]["text"].replace("\n", " ").split()
+def first_sources(prompt: Prompt) -> str:
+    """Says it is a stand-in, and reads the first line of the first things it was given, each with its number."""
+    lines = []
+    for source in json.loads(prompt.turns[-1].text)["sources"][:3]:
+        line = source["text"].split("\n")[0].split(". ")[0].rstrip(" .:؟!")
+        if len(line) <= LONGEST_LINE and line.count("$") % 2 == 0:
+            lines.append(f"من كتابك: {line} [[{source['n']}]].")
 
-    return f"(ردّ تجريبي، لا نموذج خلفه.) الموضع المناسب في كتابك يبدأ هكذا: {' '.join(words[:14])} [[1]]"
+    return f"ردّ تجريبي بلا نموذج. {' '.join(lines)}" if lines else "NO_SOURCE"
 
 
 CORRECT_SHEET = "correct_sheet"
@@ -53,7 +56,7 @@ def sample_correction(prompt: Prompt) -> str:
 def stand_in(prompt: Prompt) -> str:
     asked = json.loads(prompt.turns[-1].text)
 
-    return sample_correction(prompt) if asked.get("task") == CORRECT_SHEET else first_source(prompt)
+    return sample_correction(prompt) if asked.get("task") == CORRECT_SHEET else first_sources(prompt)
 
 
 @dataclass

@@ -88,11 +88,11 @@ async def test_what_a_rule_answers_is_streamed_too(pupil: Pupil, model: FakeMode
 
 
 async def test_an_answer_stopped_halfway_is_replaced(pupil: Pupil, model: FakeModel, db_session: AsyncSession):
-    model.will_say("نبدأ بعكس الجمع. ثم نقسم فيكون $x=4$. وهكذا.")
+    model.will_say("نبدأ بعكس الجمع في المعادلة [[1]]. ثم نقسم فيكون $x=4$ [[1]]. وهكذا.")
 
     told = await pupil.stream(await pupil.start(place(activity=SOLVED)), "كيف ببدأ بحل المعادلة الخطية؟")
 
-    assert [data["text"].strip() for name, data in told if name == "text"] == ["نبدأ بعكس الجمع."]
+    assert [data["text"].strip() for name, data in told if name == "text"] == ["نبدأ بعكس الجمع في المعادلة [[1]]."]
     assert (told[-1][1]["kind"], told[-1][1]["text"]) == ("ladder", wording.STOPPED_LEAK)
     assert await usage(db_session) == ["released"]
     assert await calls(db_session) == [("failed", "refused_leak")]

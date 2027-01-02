@@ -230,7 +230,7 @@ test("the assistant has one key: in the corner, and in the bar of a phone", asyn
     expect(await key.evaluate((one) => !!one.closest(".fr-bar"))).toBe(phone)
   }
   await page.getByRole("button", { name: /مساعدك/ }).click()
-  await expect(page.getByText("مساعدك غير جاهز بعد.")).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "مساعدك" })).toBeVisible()
 })
 
 test("its mark lives while it is seen, and rests otherwise", async ({
@@ -306,7 +306,13 @@ test("the settings: what they hold, by keyboard, and out again", async ({
   const settings = page.getByRole("dialog", { name: "الإعدادات" })
   await expect(settings).toBeVisible()
   await expect(settings.getByRole("button", { name: "إغلاق" })).toBeFocused()
-  await expect(settings.getByRole("radio")).toHaveCount(3)
+  for (const [name, choices] of [
+    ["المظهر", 3],
+    ["مساعدك", 2],
+  ] as const)
+    await expect(
+      settings.getByRole("radiogroup", { name }).getByRole("radio"),
+    ).toHaveCount(choices)
   await expect(settings).toContainText("الثاني عشر")
   await expect(settings.getByRole("link")).toHaveText([
     /^الحقل/,

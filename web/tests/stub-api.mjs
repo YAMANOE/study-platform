@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 
+import { assistant } from "./stub-assistant.mjs"
 import { examRule, exams, runningExam } from "./stub-exams.mjs"
 import { plan, planRule } from "./stub-plan.mjs"
 import { progress } from "./stub-progress.mjs"
@@ -174,6 +175,10 @@ async function handle(request) {
   }
 
   const student = students.get(session.username)
+  const said = assistant(student, request, raw, csrfOk, (key) =>
+    refusal(student, key),
+  )
+  if (said) return said
   const sitting = exams(student, session, request, raw, csrfOk, takeStudy)
   if (sitting) return sitting
   const planned = plan(student, request, raw, csrfOk, () =>

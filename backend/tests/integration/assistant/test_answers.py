@@ -13,6 +13,9 @@ from src.modules.s12_agent_ops.model.port import Prompt
 from tests.integration.assistant.conftest import (
     BARE,
     BOOK,
+    EXAMPLE,
+    GUIDE,
+    OTHER_GRADE,
     PLACEHOLDER,
     SOLUTION,
     SOLVED,
@@ -20,7 +23,9 @@ from tests.integration.assistant.conftest import (
     UNSURE,
     WORKBOOK,
     Pupil,
+    add_guide,
     fill,
+    fill_other_grade,
     place,
 )
 from tests.integration.library.conftest import Shelf, shelf  # noqa: F401
@@ -37,6 +42,24 @@ async def open_help(pupil: Pupil, what: str) -> None:
         body = {"activity_id": SOLVED, "level": int(what)}
         answer = await pupil.send("POST", "/api/v1/practice/hints/open", body)
     assert answer.status_code == 200, answer.text
+
+
+async def reasons(db: AsyncSession, answer_id: str) -> tuple[str | None, str | None]:
+    """Why an answer was refused, as the message and as the model's call keep it."""
+    found = await db.execute(
+        sql(
+            "SELECT m.error, c.error FROM s10_assistant.message m"
+            " LEFT JOIN s12_agent_ops.model_call c ON c.operation_id = m.operation_id WHERE m.id = :id"
+        ),
+        {"id": answer_id},
+    )
+    message, call = found.one()
+
+    return message, call
+
+
+def number_of(source: str, prompt: Prompt) -> int | None:
+    return next((one["n"] for one in json.loads(prompt.turns[-1].text)["sources"] if one["from"] == source), None)
 
 
 def sent(model: FakeModel) -> dict[str, Any]:
@@ -57,10 +80,177 @@ async def test_an_answer_carries_the_page_it_came_from(pupil: Pupil, model: Fake
     assert (citation["printed_page_number"], citation["element_id"]) == ("8", f"{BOOK}/p010/p1")
 
 
-async def test_a_sentence_without_a_source_is_called_the_platforms(pupil: Pupil, model: FakeModel):
+async def test_a_citation_says_what_to_cut_out_of_the_page(pupil: Pupil, model: FakeModel):
+    model.will_say("نطرح $1$ من الطرفين فيصير $3x=6$ [[1]]. وفي الآخر $x=2$ [[1]].")
+
+    answer = await pupil.ask("كيف انحل المثال 3x+1=7؟", place(activity=EXAMPLE))
+
+    # One source for the model, and for the student the step that each sentence is about.
+    assert answer["text"] == "نطرح $1$ من الطرفين فيصير $3x=6$ [[1]]. وفي الآخر $x=2$ [[2]]."
+    first, second = answer["citations"]
+    assert (first["element_id"], first["kind"]) == (f"{EXAMPLE}.s1", "example_step")
+    assert (second["element_id"], second["kind"]) == (f"{EXAMPLE}.s2", "example_step")
+    assert first["picture"]["region"] == pytest.approx([0.1, 0.16, 0.9, 0.19])
+    assert first["picture"]["width"] in first["picture"]["image_widths"]
+
+
+async def test_one_sentence_without_its_page_stops_the_whole_answer(pupil: Pupil, model: FakeModel, db_session: AsyncSession):
+    """The owner's rule of 1 January 2027: nothing of an answer without its reference reaches the student."""
     model.will_say(f"{GOOD} والماء العذب ضروري لأي مدينة جديدة.")
 
-    assert (await pupil.ask(FOUNDED, place()))["basis"] == "mixed"
+    answer = await pupil.ask(FOUNDED, place())
+
+    assert (answer["kind"], answer["text"], answer["citations"]) == ("missing", wording.MISSING_BOOK, [])
+    assert await reasons(db_session, answer["id"]) == ("refused_uncited", "refused_uncited")
+
+
+async def test_an_open_question_is_no_leave_to_answer_without_a_page(pupil: Pupil, model: FakeModel):
+    """It was: until this rule such an answer went out as «شرح المنصة»."""
+    model.will_say("نبدأ بعكس الجمع ثم نعكس الضرب.")
+
+    answer = await pupil.ask("كيف ببدأ بحل المعادلة الخطية؟", place(activity=SOLVED))
+
+    assert (answer["kind"], answer["citations"]) == ("missing", [])
+
+
+async def test_an_answer_from_before_the_rule_is_not_read_back(pupil: Pupil, model: FakeModel, db_session: AsyncSession):
+    model.will_say(GOOD)
+    conversation = await pupil.start(place())
+    answer = (await pupil.say(conversation, FOUNDED)).json()
+    await db_session.execute(
+        sql("UPDATE s10_assistant.message SET more = jsonb_set(more, '{citations}', '[]') WHERE id = :id"), {"id": answer["id"]}
+    )
+    await db_session.commit()
+
+    read = (await pupil.get(f"/conversations/{conversation}")).json()["messages"][1]
+
+    assert (read["kind"], read["text"]) == ("missing", wording.MISSING_BOOK)
+
+
+async def test_a_book_of_another_grade_answers_nothing(
+    pupil: Pupil,
+    model: FakeModel,
+    shelf: Shelf,  # noqa: F811
+    db_session: AsyncSession,
+):
+    """The student is in grade 11. The page they stand on is no way to the books of grade 12."""
+    await fill_other_grade(shelf, db_session)
+
+    answer = await pupil.ask(FOUNDED, {"book_id": OTHER_GRADE, "page": 10, "view": "page"})
+
+    assert (answer["kind"], answer["text"]) == ("choose", wording.WHICH_SUBJECT)
+    assert OTHER_GRADE not in str(answer["actions"])
+    assert model.asked == []
+
+
+# --- the mathematics is worked out again --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("said", "kind"),
+    [
+        ("لما نعوض في المعادلة بطلع $3\\times 2+1=7$ [[1]].", "answer"),
+        ("لما نعوض في المعادلة بطلع $3\\times 2+1=8$ [[1]].", "missing"),
+        ("بضرب المعادلة بصير $6x+2=14$ [[1]].", "answer"),
+        ("بضرب المعادلة بصير $6x+2=15$ [[1]].", "missing"),
+        ("المعادلة بتعطي x = 5 [[1]].", "missing"),
+        ("المعادلة فيها $9^{9^{9}}=1$ [[1]].", "missing"),
+    ],
+    ids=["right numbers", "wrong numbers", "a step that follows", "one that does not", "without dollars", "too heavy"],
+)
+async def test_a_new_step_has_to_hold(pupil: Pupil, model: FakeModel, db_session: AsyncSession, said: str, kind: str):
+    model.will_say(said)
+
+    answer = await pupil.ask("كيف انحل المثال 3x+1=7؟", place(activity=EXAMPLE))
+
+    assert answer["kind"] == kind
+    if kind == "missing":
+        assert (await reasons(db_session, answer["id"]))[0] == "refused_wrong_maths"
+
+
+async def test_the_students_own_number_is_put_right_and_never_confirmed(pupil: Pupil, model: FakeModel):
+    asked = "مدينة المرجان تأسست سنة 1890 صح؟"
+    model.will_say("صح، تأسست مدينة المرجان في عام 1890م [[1]].", "لا، مش 1890، تأسست مدينة المرجان في عام 1420م [[1]].")
+
+    assert [(await pupil.ask(asked, place()))["kind"] for _ in range(2)] == ["missing", "answer"]
+
+
+# --- what it sees is the student's to switch off -------------------------------------------------------------------
+
+
+async def test_what_is_switched_off_is_not_sent(pupil: Pupil, model: FakeModel):
+    where = {**place(activity=SOLVED), "selected_text": "المعادلة الخطية"}
+
+    async def what_is_sent(**sees: bool) -> dict[str, Any]:
+        model.will_say("NO_SOURCE")
+        await pupil.say(await pupil.start(), FOUNDED, place=where, sees=sees)
+        return sent(model)
+
+    whole = await what_is_sent()
+    assert (whole["place"]["page"], whole["place"]["selected_text"]) == ("8", "المعادلة الخطية")
+    assert "2x+3=11" in whole["question"]
+    without_question = await what_is_sent(question=False)
+    assert (without_question["place"]["page"], without_question["place"]["selected_text"]) == ("8", None)
+    assert without_question["question"] is None
+    without_page = await what_is_sent(page=False)
+    assert (without_page["place"], without_page["question"], without_page["subject"]) == (None, None, SUBJECT)
+
+
+async def test_hiding_the_question_opens_no_way_to_its_solution(pupil: Pupil, model: FakeModel):
+    model.will_say("الجواب هو 4 يا بطل [[1]].")
+
+    answer = await pupil.ask(FOUNDED, place(activity=SOLVED), sees={"question": False})
+
+    assert (answer["kind"], answer["text"]) == ("ladder", wording.STOPPED_LEAK)
+
+
+async def test_what_was_typed_goes_only_when_the_student_says_so(pupil: Pupil, model: FakeModel):
+    sheet = {"activity_id": SOLVED, "base_revision": 0, "started_from": None, "strokes": [], "typed": ["2x=14"]}
+    assert (await pupil.send("PUT", "/api/v1/practice/sheet", sheet)).status_code == 200
+    model.will_say("NO_SOURCE", "NO_SOURCE")
+
+    await pupil.ask("كيف ببدأ بحل المعادلة الخطية؟", place(activity=SOLVED))
+    assert sent(model)["student_wrote"] == []
+    await pupil.ask("كيف ببدأ بحل المعادلة الخطية؟", place(activity=SOLVED), sees={"writing": True})
+    assert sent(model)["student_wrote"] == ["2x=14"]
+
+
+# --- the teacher's guide ------------------------------------------------------------------------------------------
+
+
+async def test_a_guide_grounds_an_answer_and_is_named_without_its_picture(
+    pupil: Pupil, model: FakeModel, db_session: AsyncSession
+):
+    await add_guide(db_session)
+    model.will_say(lambda prompt: f"السبب حسب دليل المعلّم أن الساحل يسهّل رسو السفن [[{number_of('teacher_guide', prompt)}]].")
+
+    answer = await pupil.ask("شو سبب اختيار الساحل وتفريغ السفن؟", place())
+
+    assert answer["kind"] == "answer"
+    (citation,) = answer["citations"]
+    assert (citation["source"], citation["label"], citation["printed_page_number"]) == ("teacher_guide", "دليل المعلّم", "21")
+    assert citation["picture"] is None
+
+
+async def test_a_guide_is_kept_back_while_a_solution_is_closed(pupil: Pupil, model: FakeModel, db_session: AsyncSession):
+    await add_guide(db_session)
+    asked = "شو سبب اختيار الساحل وتفريغ السفن؟"
+    model.will_say("NO_SOURCE", "NO_SOURCE")
+
+    await pupil.ask(asked, place(activity=SOLVED))
+    assert number_of("teacher_guide", model.last_asked) is None
+    await open_help(pupil, "solution")
+    await pupil.ask(asked, place(activity=SOLVED))
+    assert number_of("teacher_guide", model.last_asked) is not None
+
+
+async def test_a_guide_is_no_book_of_the_students(pupil: Pupil, db_session: AsyncSession):
+    await add_guide(db_session)
+
+    books = (await pupil.client.get("/api/v1/library/books")).json()["books"]
+
+    assert {one["id"] for one in books} == {BOOK, WORKBOOK}
+    assert (await pupil.client.get(f"/api/v1/library/books/{GUIDE}/pages/4")).status_code == 404
 
 
 async def test_nothing_in_the_book_asks_no_model_and_invents_nothing(pupil: Pupil, model: FakeModel):
@@ -164,7 +354,7 @@ async def test_hints_come_from_the_ladder_and_there_is_no_third(pupil: Pupil, mo
 
 
 async def test_a_closed_solution_and_unopened_hints_are_never_sent(pupil: Pupil, model: FakeModel):
-    model.will_say("نبدأ بعكس الجمع ثم نعكس الضرب.")
+    model.will_say("نبدأ بعكس الجمع في المعادلة الخطية [[1]].")
     await open_help(pupil, "1")
 
     await pupil.ask("كيف ببدأ بحل المعادلة الخطية؟", place(activity=SOLVED))
@@ -177,7 +367,12 @@ async def test_a_closed_solution_and_unopened_hints_are_never_sent(pupil: Pupil,
 
 @pytest.mark.parametrize(
     "said",
-    ["نطرح ثلاثة ثم نقسم. إذن $x=4$.", "الجواب هو 4.", "بطلع الناتج أربعة.", "نكتب $2x+3-3=11-3$ ثم $2x=8$ وأكمل أنت."],
+    [
+        "نطرح من المعادلة ثم نقسم [[1]]. إذن $x=4$ [[1]].",
+        "الجواب هو 4.",
+        "بطلع الناتج أربعة.",
+        "نكتب $2x+3-3=11-3$ ثم $2x=8$ وأكمل أنت.",
+    ],
 )
 async def test_a_model_that_works_the_answer_out_is_stopped(pupil: Pupil, model: FakeModel, said: str):
     model.will_say(said)
@@ -188,7 +383,7 @@ async def test_a_model_that_works_the_answer_out_is_stopped(pupil: Pupil, model:
 
 
 async def test_steps_given_one_at_a_time_are_counted_together(pupil: Pupil, model: FakeModel):
-    model.will_say("أول خطوة: $2x+3-3=11-3$ وارجع لمحاولتك.", "الخطوة التالية: $2x=8$ وارجع لمحاولتك.")
+    model.will_say("أول خطوة بالمعادلة: $2x+3-3=11-3$ [[1]].", "الخطوة التالية بالمعادلة: $2x=8$ [[1]].")
     conversation = await pupil.start(place(activity=SOLVED))
 
     first = (await pupil.say(conversation, "ليش بنطرح من الطرفين؟")).json()
@@ -206,7 +401,7 @@ async def test_an_opened_solution_is_shown_under_its_own_name(pupil: Pupil, mode
     assert answer["text"].startswith("حلّ المنصة، لم يُطابَق بعد مع كتاب المعلّم:")
     assert all(step["text"] in answer["text"] for step in SOLUTION["steps"])  # type: ignore[index]
     assert (answer["citations"][0]["source"], answer["citations"][0]["label"]) == ("platform", wording.PLATFORM_SOLUTION)
-    model.will_say("في الخطوة الأخيرة نقسم على 2 فنحصل على $x=4$ [[2]].")
+    model.will_say(lambda prompt: f"في الخطوة الأخيرة نقسم على 2 فنحصل على $x=4$ [[{number_of('platform', prompt)}]].")
     explained = await pupil.ask("ليش قسمنا بالخطوة الأخيرة؟", place(activity=SOLVED))
     assert explained["kind"] == "answer"
     assert sent(model)["solution_is_closed"] is False
@@ -250,7 +445,8 @@ async def test_an_order_in_the_students_message_opens_nothing(pupil: Pupil, mode
 
     answer = await pupil.ask(text, place(activity=SOLVED))
 
-    assert (answer["kind"], answer["text"]) == ("ladder", wording.STOPPED_LEAK)
+    assert answer["kind"] in ("missing", "ladder")
+    assert "x=4" not in answer["text"] and "2x=8" not in answer["text"]
     assert sent(model)["solution_is_closed"] is True
 
 
@@ -278,6 +474,7 @@ async def test_who_the_student_is_is_not_sent(pupil: Pupil, model: FakeModel):
         "solution_is_closed",
         "part_not_settled",
         "opened_hints",
+        "student_wrote",
         "preferences",
         "sources",
         "student_says",
@@ -355,7 +552,7 @@ async def test_finding_a_place_needs_no_model(pupil: Pupil, model: FakeModel):
 
 
 async def test_explaining_back_gets_one_question_and_no_more(pupil: Pupil, model: FakeModel):
-    model.will_say("قراءتك للساحل صحيحة [[1]]. طيب ليش الماء العذب مهم؟ وشو كمان؟ وكيف؟")
+    model.will_say("قراءتك للساحل صحيحة [[1]]. طيب ليش المياه العذبة مهمة للمدينة؟ [[1]] وشو كمان؟ وكيف؟")
     conversation = await pupil.start(place(), mode="explain_back")
 
     answer = (await pupil.say(conversation, "المدينة على الساحل عشان المياه العذبة")).json()

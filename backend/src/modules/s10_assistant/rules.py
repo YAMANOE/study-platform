@@ -10,6 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...infrastructure.config.settings import settings
+from ...infrastructure.logging import get_logger
 from ..s04_entitlements.access import check_feature
 from ..s04_entitlements.exceptions import FeatureNotInPlanError
 from ..s04_entitlements.usage import release_usage, reserve_usage
@@ -19,8 +20,9 @@ from ..s08_practice.lessons import list_places
 from ..s12_agent_ops.model.port import Model, Prompt, most_micros
 from ..s12_agent_ops.service import open_call
 from . import held, intent, memory, requests, scripture, wording
-from .arabic import formula_key
+from .arabic import formula_key, terms
 from .constants import (
+    FOLLOW_UP_WORDS,
     MEMORY_FEATURE,
     REPLY_FEATURE,
     REQUEST_FEATURE,
@@ -28,10 +30,11 @@ from .constants import (
     Mode,
     State,
 )
-from .context import Situation, Source, look, question_passage, sources_of
+from .context import Situation, Source, citation_of, look, question_passage, sources_of
 from .conversations import messages_of
 from .leaks import Guard
 from .models import Conversation, Message
+from .passages import Passage
 from .prompt import build
 from .replies import fail, finish
 from .schemas import (
@@ -40,7 +43,6 @@ from .schemas import (
     AnswerParts,
     ChooseBook,
     ChooseSubject,
-    Citation,
     MessageSend,
     OpenHint,
     OpenPage,
@@ -49,6 +51,8 @@ from .schemas import (
     ShowSolution,
     Turn,
 )
+
+logger = get_logger()
 
 SAID_BEFORE = 20
 """Earlier answers about the same question that a new one is judged together with (D95)."""
@@ -61,6 +65,8 @@ class Settled:
     kind: Kind
     text: str
     parts: AnswerParts = field(default_factory=AnswerParts)
+    why: str | None = None
+    """Why it was refused, for the record of refusals."""
 
 
 @dataclass
@@ -79,7 +85,8 @@ class Ready:
 
 @dataclass(frozen=True)
 class Asker:
-    """What the rules need to know of the student. None of it goes to a model."""
+    """Who asks, from the session and from nowhere else. All that is read for an answer is read by this id, and none of it
+    goes to a model."""
 
     student_id: uuid.UUID
     grade: int
@@ -101,7 +108,9 @@ async def decide(
             conversation = await db.get_one(Conversation, answer.conversation_id)
             found = await _by_rule(db, asker, conversation, answer, asked)
             if isinstance(found, Settled):
-                await finish(db, turn.answer_id, State.DONE, found.kind, found.text, found.parts)
+                if found.why is not None:
+                    logger.warning(f"Assistant answer {turn.answer_id} was refused: {found.why}")
+                await finish(db, turn.answer_id, State.DONE, found.kind, found.text, found.parts, why=found.why)
                 return None, None
 
             model = choose_model()
@@ -116,17 +125,20 @@ async def decide(
 async def _by_rule(
     db: AsyncSession, asker: Asker, conversation: Conversation, answer: Message, asked: MessageSend
 ) -> Settled | Situation:
-    """The rules in the order they win over each other: danger, scripture, memory, the place, requests, the ladder."""
+    """The rules in the order they win over each other: danger, another's account, scripture, memory, the place, requests, the
+    ladder."""
     text = asked.text
     if intent.in_danger(text):
         return Settled(Kind.SAFETY, wording.in_danger(settings.ASSISTANT_HELP_CONTACT))
+    if intent.asks_of_another_account(text):
+        return Settled(Kind.PRIVATE, wording.OTHER_ACCOUNT, why="other_account")
 
     place = asked.place or _place_of(conversation)
     subjects = await memory.subjects_of(db, asker.grade)
     named = intent.subject_named(text, subjects)
     wants_scripture = scripture.asks_for_scripture(text)
 
-    seen = await look(db, asker.student_id, text, place, (named, asker.grade) if named else None)
+    seen = await look(db, asker.student_id, text, place, asker.grade, named, sees=asked.sees)
     if wants_scripture:
         return to_the_page(seen)
 
@@ -313,7 +325,9 @@ async def _give_solution(db: AsyncSession, asker: Asker, seen: Situation) -> Set
         example = pages(seen, {"example"}, 1, skip=set(seen.question_ids))
         text = f"{wording.UNSETTLED} {wording.UNSETTLED_EXAMPLE}" if example else wording.UNSETTLED
         return Settled(Kind.UNSETTLED, f"{text}\n{wording.MISSING_KEPT}", AnswerParts(actions=example))
-    if not seen.solutions:
+    key = next(iter(seen.solutions), None)
+    passage = question_passage(seen, key) if key is not None else None
+    if key is None or passage is None:  # an answer that cannot show its page is not given
         await held.hold(db, asker.student_id, seen, "missing")
         places = pages(seen, {"text", "law", "example"}, skip=set(seen.question_ids))
         text = wording.MISSING_GUIDE + (f"\n{wording.MISSING_HELP}" if places else "")
@@ -325,13 +339,12 @@ async def _give_solution(db: AsyncSession, asker: Asker, seen: Situation) -> Set
             actions.append(OpenHint(activity_id=seen.question_ids[0], level=1 if opened == 0 else 2))
         return Settled(Kind.LADDER, wording.SOLUTION_IS_YOURS, AnswerParts(actions=[*actions, *solution_button(seen)]))
 
-    key = next(iter(seen.solutions))
     solution = seen.solutions[key].content
     if _conflicts(seen, key, solution):
         await held.hold(db, asker.student_id, seen, "conflict")
         return Settled(Kind.CONFLICT, f"{wording.CONFLICT}\n{wording.MISSING_KEPT}")
 
-    return _write_solution(seen, key, solution)
+    return _write_solution(seen, key, passage, solution)
 
 
 def _conflicts(seen: Situation, key: str, solution: Solution) -> bool:
@@ -341,23 +354,22 @@ def _conflicts(seen: Situation, key: str, solution: Solution) -> bool:
     return bool(printed and solution.result) and formula_key(str(printed)) != formula_key(str(solution.result))
 
 
-def _write_solution(seen: Situation, key: str, solution: Solution) -> Settled:
+def _write_solution(seen: Situation, key: str, passage: Passage, solution: Solution) -> Settled:
     """An opened solution word for word, under the name of who wrote it (D97, D98, D256)."""
-    passage = question_passage(seen, key)
     text, held_back = scripture.withhold(_words_of(solution))
-    citations: list[Citation] = []
-    if passage is not None:
-        source = Source(1, passage, solution)
-        citations.append(source.citation(seen.indexes[key.split("/")[0]]))
     name = solution.source_reference if solution.source == "teacher_guide" else wording.PLATFORM_SOLUTION
     actions: list[Action] = []
-    if held_back and passage is not None:
+    if held_back:
         actions.append(_page(passage.book_id, passage.page, passage.printed_page_number, key))
 
     return Settled(
         Kind.SOLUTION,
-        f"{name}:\n{text} [[1]]" if citations else f"{name}:\n{text}",
-        AnswerParts(citations=citations, actions=actions, basis="platform" if solution.source == "platform" else "book"),
+        f"{name}:\n{text} [[1]]",
+        AnswerParts(
+            citations=[citation_of(seen, 1, Source(1, passage, solution=solution), passage.parts[0])],
+            actions=actions,
+            basis="platform" if solution.source == "platform" else "book",
+        ),
     )
 
 
@@ -386,8 +398,8 @@ async def _get_ready(
     before = [one for one in await messages_of(db, conversation.id) if one.position < answer.position - 1]
     last = next((one for one in reversed(before) if one.author == "assistant" and one.kind == Kind.ANSWER.value), None)
     carried = [one["element_id"] for one in last.more.get("citations", [])] if last is not None else []
-    if not seen.relevant and not carried:
-        await finish(db, answer.id, State.DONE, Kind.MISSING, wording.MISSING_BOOK, AnswerParts())
+    if not seen.relevant and not (carried and len(set(terms(asked.text, typed=True))) <= FOLLOW_UP_WORDS):
+        await finish(db, answer.id, State.DONE, Kind.MISSING, wording.MISSING_BOOK, AnswerParts(), why="not_in_the_book")
         return None
 
     sources = sources_of(seen, carried)
@@ -396,7 +408,7 @@ async def _get_ready(
         seen, sources, mode=Mode(conversation.mode), preferences=used, history=_history(before, asked.without_memory)
     )
     guard = Guard(
-        [one.content for one in seen.closed.values()],
+        [one.content for one in (*seen.closed.values(), *seen.unseen.values())],
         [one.content for one in seen.near.values()],
         known=[*seen.words, *seen.hints_opened],
         theirs=[seen.text, *(one.text for one in before if one.author == "student" and one.activity_id == answer.activity_id)],
