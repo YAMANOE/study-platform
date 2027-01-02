@@ -17,9 +17,9 @@ withdrawn. The questions are those of [28-Data](plan/28-Data.md), sections 28.1 
 
 | | Tables | Stores outside the module tables |
 |---|---|---|
-| With a card | 101 | 15 |
-| How long to keep it is open | 91 | 10 |
-| How to delete it is open | 90 | 6 |
+| With a card | 103 | 15 |
+| How long to keep it is open | 93 | 10 |
+| How to delete it is open | 92 | 6 |
 | The effect of losing it is open | 2 | 2 |
 | No module is named as its owner | 0 | 5 |
 
