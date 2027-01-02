@@ -3,6 +3,7 @@
 import logging
 
 from crudauth import HookContext
+from crudauth.ratelimit.constants import LOCKOUT_NAMESPACE
 
 from src.infrastructure.auth.audit import record_a_lockout, record_a_refused_login
 from src.infrastructure.auth.setup import auth
@@ -60,6 +61,13 @@ async def test_a_caller_behind_no_proxy_is_still_recorded(caplog):
     assert "no user agent" in caplog.text
 
 
-def test_both_hooks_are_registered():
-    assert auth.hooks.on_login_failed is record_a_refused_login
+async def test_what_the_sign_in_calls_logs_a_refusal_and_counts_it_against_the_address(caplog, fresh_login_lockout):
+    """The library calls these two by their place. The count is what an address is told to wait by (D282)."""
+    lockout = auth.runtime.lockout
+    assert lockout is not None and auth.hooks.on_login_failed is not None
+    with caplog.at_level(logging.WARNING):
+        await auth.hooks.on_login_failed("ada", user={"id": 1}, reason="invalid_credentials", context=CALLER)
+
+    assert "refused at the login api" in caplog.text
+    assert await lockout.backend.get_count(f"{LOCKOUT_NAMESPACE}:wrong:ip:{CALLER.ip_address}") == 1
     assert auth.hooks.on_lockout is record_a_lockout
