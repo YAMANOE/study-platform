@@ -214,3 +214,12 @@ def test_a_missing_or_damaged_file_is_not_passed_over(tmp_path: Path, damage):
 
     with pytest.raises((OSError, ValueError)):
         ProtectedWording(digests=tmp_path)
+
+
+def test_a_question_waits_for_a_run_but_for_a_letter_or_a_word_where_scripture_is_printed(tmp_path: Path):
+    wording = ProtectedWording(digests=write_digests(tmp_path, runs="قلم زرق كبير"))
+    fields = {"stem": "كتب بقلم أزرق كبير"}
+
+    assert not wording.look(fields)
+    found = wording.look(fields, near=True)
+    assert (found.certain, len(found.unsure)) == (False, 1)

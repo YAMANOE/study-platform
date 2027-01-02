@@ -1,6 +1,9 @@
 """THE check for words of a verse, a hadith or an athar in what any loader stores (D258): book pages, solutions, hints,
 generated questions and exams. What it finds is not stored.
 
+**A pass is not proof.** No program sees two words of a verse in a row, or a hadith told again in other words or without its
+quotation marks. Pages of religious and Arabic books need a reading by eye, by somebody who did not write them (``LIMIT``).
+
 They are recognised by one-way digests, never by stored wording. The whole Quran's are S10's. Those of the passages our
 books quote are made outside the repository and stay there; ``docs/scripture-digests.md`` says how. A page record that
 still holds marked wording can be compared with as well: its words are turned into digests while it is read.
@@ -12,7 +15,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from hashlib import sha256
-from itertools import permutations
+from itertools import permutations, product
 from pathlib import Path
 
 from ..s10_assistant.arabic import letters, readings, stem
@@ -22,6 +25,11 @@ SPECIALIST_SUBJECTS = {"التربية الإسلامية"}
 """Subjects whose checker has to say that a student may see a question without a specialist (D258)."""
 SCRIPTURE_SUBJECTS = SPECIALIST_SUBJECTS | {"اللغة العربية", "تاريخ الأردن"}
 """Subjects whose books print verses and hadiths: nothing of them is loaded without the digests."""
+LIMIT = (
+    "A pass is not proof: two words in a row and a hadith told in other words are not seen. "
+    "Pages of religious and Arabic books need a reading by eye."
+)
+"""What a loader says beside every pass."""
 MARKED = re.compile(r"\[(QURAN|HADITH|ATHAR)\]")
 """The element is the wording. ``[CONTAINS]`` marks the prose above it, whose own words may be quoted."""
 MARKED_BEFORE = re.compile(r"(?:^|\| )(?:\d+ )?(?:قرآن|حديث|أثر):")
@@ -37,12 +45,14 @@ CHECKER_FOUND = re.compile(r"كلم(?:ة|تان|تين|ات)\s+متتالي\w*")
 """How a checker's note says that a question repeats words of a verse in a row."""
 RUN = 3
 """Words in a row that count as a quotation. Two are common in ordinary prose, and are left to the checker."""
-RUN_FILES = ("quran_runs3.bin", "hadith_runs3.bin", "athar_runs3.bin", "hadith_layer_runs3.bin")
+RUN_FILES = ("quran_runs3.bin", "hadith_runs3.bin", "athar_runs3.bin", "hadith_layer_runs3.bin", "quran_all_runs3.bin")
 WINDOW_FILES = ("hadith_layer_windows4.bin",)
 """Four in a row of what ``hadith_layer_runs3.bin`` holds three of: hadiths of the PDF's own text layer, which loses some."""
 CLEARED_FILE = "cleared.jsonl"
-"""Runs of words that a person looked at on the page and judged to be ordinary, one line of JSON for each id. The only
-way to let one pass, and only there: ``{"id", "runs", "reason", "by"}``, with the runs as the loader named them."""
+"""Runs of words that a person looked at on the page and judged to be ordinary, one line of JSON for each id. The only way to
+let one pass, and only there: ``{"id", "runs", "reason", "by", "judged_on": "page picture"}``, the runs as the loader named
+them. Judged on the words of the record alone it does not count."""
+JUDGED_ON = "page picture"
 PAGE_FILE = "page_words.bin"
 """What is printed on each page, a word and two in a row, each with its page before it."""
 GLOSSARY_FILE = "glossary_words.bin"
@@ -54,6 +64,17 @@ VERSE_ONLY_FILE = "verse_only_words.bin"
 ENDINGS = ("تان", "تين", "هما", "كما", "كم", "كن", "نا", "وا", "هن", "ت", "ك")
 OPENINGS = ("", "ف", "ك", "ب", "ل", "س", "فب", "وب", "ول", "فل", "وك", "فك", "وس", "فس", "ال")
 """What may be joined to the front of a word, before the prefixes a stem loses."""
+JOINED = frozenset("بكلسوف")
+"""One letter that may be joined to the front of a word and is none of it."""
+HONORIFICS = tuple(
+    tuple(letters(words).split())
+    for words in (
+        "صلى الله عليه وآله وسلم", "صلى الله عليه وسلم", "صلى الله عليه", "عليه الصلاة والسلام", "عليه السلام",
+        "رضي الله عنهما",
+        "رضي الله عنهم", "رضي الله عنها", "رضي الله عنه", "سبحانه وتعالى", "عز وجل", "جل جلاله",
+    )
+)  # fmt: skip
+"""Said after a name, and no part of what is quoted: one in words stands in the middle of a run as «ﷺ» does."""
 PIECES = 3
 """So many different pieces of what one page prints are the passage itself, cut up."""
 
@@ -146,7 +167,32 @@ def _parts(texts: Iterable[str]) -> list[str]:
 
 
 def _plain(texts: Iterable[str]) -> list[str]:
-    return [plain for text in texts for plain, _ in readings(text)]
+    """Each way a text can be read: strange letters as plain ones, and with and without the honorifics."""
+    plain = [plain for text in texts for plain, _ in readings(text)]
+
+    return [*plain, *(shorter for text in plain if (shorter := _without_honorifics(text)) != text)]
+
+
+def _without_honorifics(text: str) -> str:
+    words = [(letters(found.group()), found.start(), found.end()) for found in ARABIC_WORD.finditer(text)]
+    kept, at, start = "", 0, 0
+    while at < len(words):
+        said = next((one for one in HONORIFICS if tuple(word for word, _, _ in words[at : at + len(one)]) == one), ())
+        if said:
+            kept += text[start : words[at][1]]
+            start = words[at + len(said) - 1][2]
+        at += max(len(said), 1)
+
+    return kept + text[start:]
+
+
+def _changed(words: list[str]) -> Iterator[tuple[str, ...]]:
+    """The runs of three that would be there without one letter joined to a word, or without one word between two of them."""
+    for run in _runs(words):
+        bare = [(word, word[1:]) if len(word) > 3 and word[0] in JOINED else (word,) for word in run]
+        yield from (one for one in product(*bare) if one != run)
+    for one, two, three, four in _in_a_row(words, RUN + 1):
+        yield from ((one, three, four), (one, two, four))
 
 
 def _joined(fields: dict[str, str]) -> Iterator[tuple[set[str], str]]:
@@ -190,14 +236,25 @@ def _read_cleared(directory: Path) -> dict[str, frozenset[bytes]]:
         try:
             said = json.loads(line)
             runs = frozenset(bytes.fromhex(run) for run in said["runs"])
-            complete = runs and all(isinstance(said[name], str) and said[name].strip() for name in ("id", "reason", "by"))
+            complete = runs and said["judged_on"] == JUDGED_ON
+            complete = complete and all(isinstance(said[name], str) and said[name].strip() for name in ("id", "reason", "by"))
         except (KeyError, TypeError, ValueError) as error:
-            raise ValueError(f"{CLEARED_FILE}, line {number}: not an id, its runs, a reason and a name") from error
+            raise ValueError(
+                f'{CLEARED_FILE}, line {number}: not an id, its runs, a reason, a name and "judged_on": "{JUDGED_ON}"'
+            ) from error
         if not complete or any(len(run) != DIGEST_BYTES for run in runs):
-            raise ValueError(f"{CLEARED_FILE}, line {number}: not an id, its runs, a reason and a name")
+            raise ValueError(
+                f'{CLEARED_FILE}, line {number}: not an id, its runs, a reason, a name and "judged_on": "{JUDGED_ON}"'
+            )
         cleared[said["id"]] = cleared.get(said["id"], frozenset()) | runs
 
     return cleared
+
+
+def _said(what: str, *runs: set[bytes]) -> str | None:
+    named = sorted({run.hex() for some in runs for run in some})
+
+    return f"{what} ({', '.join(named)})" if named else None
 
 
 class ProtectedWording:
@@ -244,24 +301,44 @@ class ProtectedWording:
             {one for window in _windows(text) if (one := digest(window)) in self._windows} - cleared,
         )
 
-    def typed(self, text: str, of: str) -> str | None:
-        """Why this one text may not be stored, or nothing. ``of`` is the id it belongs to: a run cleared there is let pass.
+    def _near(self, text: str, of: str) -> set[bytes]:
+        """Runs that one joined letter or one added word keeps from being there: likely, and never certain."""
+        near = {one for run in _changed(_words(text)) if (one := digest(run)) in self._runs}
 
-        Four words of the Quran in a row, or its script, are never cleared.
-        """
+        return near - self._cleared.get(of, frozenset())
+
+    def _sure(self, text: str, of: str) -> str | None:
+        """Why this text is the wording itself, or nothing."""
         if SCRIPT.search(text):
             return "the script of the Quran"
         plain = _plain([text])
         if any(map(verse_spans, plain)):
             return "four words of the Quran in a row"
-        runs = sorted({run.hex() for one in plain for some in self._runs_in(one, of) for run in some})
 
-        return f"words of a verse, a hadith or an athar in a row ({', '.join(runs)})" if runs else None
+        return _said(
+            "words of a verse, a hadith or an athar in a row", *(some for one in plain for some in self._runs_in(one, of))
+        )
 
-    def look(self, fields: dict[str, str], places: Iterable[str] = (), *, of: str = "") -> Found:
-        """What the named fields of one question, each alone and all together, hold of verses and hadiths. ``of`` is its id."""
+    def typed(self, text: str, of: str, *, near: bool) -> str | None:
+        """Why this one text may not be stored, or nothing. ``of`` is the id it belongs to: a run cleared there is let pass.
+
+        Four words of the Quran in a row, or its script, are never cleared. ``near`` also asks for runs but for one letter or
+        one word: for books that print scripture. Ordinary prose makes such runs by chance, and each has to be judged.
+        """
+        sure = self._sure(text, of)
+        if sure is not None or not near:
+            return sure
+        found = (self._near(one, of) for one in _plain([text]))
+
+        return _said("words of a verse, a hadith or an athar but for a letter or a word", *found)
+
+    def look(self, fields: dict[str, str], places: Iterable[str] = (), *, of: str = "", near: bool = False) -> Found:
+        """What the named fields of one question, each alone and all together, hold of verses and hadiths. ``of`` is its id,
+        and ``near`` is as in ``typed``."""
         overlap, pieces = self._shared(list(fields.values()), places)
-        certain = overlap is Overlap.PASSAGE or any(BRACKETS.search(text) or self.typed(text, of) for text in fields.values())
+        certain = overlap is Overlap.PASSAGE or any(BRACKETS.search(text) or self._sure(text, of) for text in fields.values())
+        for text in _plain(fields.values()) if near else ():
+            pieces |= self._near(text, of)
         runs: set[bytes] = set()
         between: set[str] = set()
         for names, text in _joined(fields):
@@ -281,7 +358,7 @@ class ProtectedWording:
 
     def in_any(self, texts: Sequence[str]) -> bool:
         """Whether one of the texts holds a run of words of a verse or a hadith."""
-        return any(BRACKETS.search(text) or self.typed(text, "") for text in texts)
+        return any(BRACKETS.search(text) or self._sure(text, "") for text in texts)
 
     def overlap(self, texts: Sequence[str], places: Iterable[str]) -> Overlap:
         """What the fields of a question, taken together, repeat of the verses and hadiths printed on these pages."""

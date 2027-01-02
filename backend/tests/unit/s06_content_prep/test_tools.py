@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -96,6 +97,29 @@ def test_answers_and_book_checks_run(tmp_path: Path) -> None:
 def test_nothing_is_written_into_the_repository() -> None:
     done = _run("compile_notes", "BOOK", 7, "--work", REPO / "data")
     assert done.returncode != 0 and "refusing" in done.stderr
+
+
+def _checkout(folder: Path) -> Path:
+    """As much of a checkout as the tool and its guard need."""
+    shutil.copytree(REPO / "tools", folder / "tools", ignore=shutil.ignore_patterns("__pycache__"))
+    (folder / "backend").symlink_to(REPO / "backend")
+    (folder / "data").mkdir()
+    return folder
+
+
+@pytest.mark.parametrize("target", ["shared/data", "shared/data/books", "elsewhere"])
+def test_a_link_leads_no_tool_into_a_checkout(tmp_path: Path, target: str) -> None:
+    """A clone's ``data`` may be a link to another checkout's, and writing through it is writing into that one."""
+    _checkout(tmp_path / "shared")
+    clone, place = _checkout(tmp_path / "clone"), tmp_path / target
+    place.mkdir(exist_ok=True)
+    (clone / "data").rmdir()
+    (clone / "data").symlink_to(place)
+    command = [sys.executable, str(clone / "tools" / "compile_notes.py"), "BOOK", "7", "--work"]
+    for work in (clone / "data", clone / "data" / "new", place if target != "elsewhere" else clone / "tools" / ".." / "data"):
+        done = subprocess.run([*command, str(work)], capture_output=True, text=True, check=False)
+        assert done.returncode != 0 and "refusing" in done.stderr, done.stderr
+    assert list(place.iterdir()) == []
 
 
 def test_intake_takes_a_whole_book_once_and_reports_it(tmp_path: Path) -> None:

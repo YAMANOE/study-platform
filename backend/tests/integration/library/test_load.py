@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from src.infrastructure.config.settings import settings
 from src.modules.s05_library.exceptions import LoadError
 from src.modules.s05_library.ledger import LEDGER
 from src.modules.s05_library.load import LoadReport
@@ -277,3 +278,27 @@ async def test_a_saying_nobody_marked_stops_the_load_and_is_not_printed(shelf: S
         await shelf.load(db_session)
 
     assert "أزرق" not in str(stopped.value) + str(broken.value)
+
+
+async def test_a_book_that_prints_scripture_loads_only_when_another_read_its_pages_again(
+    shelf: Shelf, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "LIBRARY_SCRIPTURE_BOOKS", (BOOK,))
+    with pytest.raises(LoadError, match="reread.json is needed"):
+        await shelf.load(db_session)
+
+    files = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in shelf.records.glob("*.json")}
+    good = {"read_by": "reader", "reread_by": "another", "looked_at": "page picture", "files": files}
+    record_of_it = shelf.records.with_name("reread.json")
+    for wrong in (
+        {"reread_by": " Reader "},
+        {"reread_by": ""},
+        {"looked_at": "the record"},
+        {"files": {**files, f"{BOOK}-p011.json": "0"}},
+        {"files": None},
+    ):
+        record_of_it.write_text(json.dumps({**good, **wrong}))
+        with pytest.raises(LoadError, match="reread.json"):
+            await shelf.load(db_session)
+    record_of_it.write_text(json.dumps(good))
+    assert (await shelf.load(db_session)).pages_added == 3

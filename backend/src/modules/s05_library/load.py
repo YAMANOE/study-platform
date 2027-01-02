@@ -21,6 +21,10 @@ that off (``typed_scripture``). A book of a subject that prints them is refused 
 what the books quote. Where those cannot be, ``--scripture-check`` is the result of the same check made elsewhere on these very
 files; they are then compared here with the Quran alone.
 
+A pass of that check is not proof. The books of ``LIBRARY_SCRIPTURE_BOOKS`` load only when ``reread.json`` lies beside the
+folder of records: ``{"read_by", "reread_by", "looked_at": "page picture", "files": {name: sha256}}``, with every page of
+theirs as it is now. Somebody other than the reader has read each of them against its picture, and found no wording.
+
 Everything is checked before anything is written, and one transaction holds the whole load.
 """
 
@@ -44,7 +48,7 @@ from ...infrastructure.database.session import dispose_engine, local_session
 from ..common.events import record_event
 from ..common.schemas import problem_in, refuse_unencodable_text
 from ..s06_content_prep.page_record import PageRecord
-from ..s07_quality.protected_wording import SCRIPTURE_SUBJECTS, ProtectedWording
+from ..s07_quality.protected_wording import JUDGED_ON, LIMIT, SCRIPTURE_SUBJECTS, ProtectedWording
 from ..s08_practice.hints import publish_hints
 from ..s08_practice.schemas import PreparedHints
 from .constants import (
@@ -114,6 +118,31 @@ class _Page:
     record: dict[str, Any]
     record_hash: str
     image: PageImage
+
+
+REREAD = "reread.json"
+
+
+def _refuse_unread(read: list["_Page"], files: list[Path], records: Path) -> None:
+    """
+    Raises:
+        LoadError: A page of a book that prints scripture was not read a second time, by another, as it is now.
+    """
+    pages = [file for page, file in zip(read, files, strict=True) if page.book_id in settings.LIBRARY_SCRIPTURE_BOOKS]
+    if not pages:
+        return
+    file = records.resolve().parent / REREAD
+    try:
+        said = json.loads(file.read_bytes())
+        reader, second = (" ".join(said[name].split()).casefold() for name in ("read_by", "reread_by"))
+        by_another = reader and second and reader != second and said["looked_at"] == JUDGED_ON
+        other = [page.name for page in pages if said["files"].get(page.name) != hashlib.sha256(page.read_bytes()).hexdigest()]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise LoadError(f"these pages print verses and hadiths: {REREAD} is needed beside {records.name}") from error
+    if not by_another:
+        raise LoadError(f"{REREAD}: it has to name the reader and another who read the pages again, on the page picture")
+    if other:
+        raise LoadError(f"{REREAD}: not read again as they are now: {', '.join(other[:5])} ({len(other)} in all)")
 
 
 def _problem(error: OSError | ValueError) -> str:
@@ -244,6 +273,7 @@ async def load(
     subjects = {books[page.book_id].title for page in read}
     by_id = [file for file in (solutions, hints) if file is not None]
     _refuse_scripture(subjects, files, by_id, scripture_digests, scripture_check)
+    _refuse_unread(read, files, records)
 
     for page in read:
         store_image(storage, page.image)
@@ -448,6 +478,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{report.solutions_unchanged} unchanged. "
         f"Hints: {report.hints_added} added, {report.hints_replaced} replaced, {report.hints_unchanged} unchanged."
     )
+    print(LIMIT)
     if report.pages_added or report.pages_replaced:
         print("Next, the lighter page images: python -m src.modules.s05_library.versions")
         print("And where each page opens: python -m src.modules.s05_library.layouts")

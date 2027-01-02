@@ -44,7 +44,7 @@ from ..s06_content_prep.question_content import RUN_NAME_MAX_LENGTH, WITHHELD, C
 from ..s10_assistant.arabic import STRANGE
 from .exceptions import QuestionLoadError
 from .models import QuestionLoad, QuestionRelease
-from .protected_wording import SCRIPTURE_SUBJECTS, SPECIALIST_SUBJECTS, Found, ProtectedWording
+from .protected_wording import LIMIT, SCRIPTURE_SUBJECTS, SPECIALIST_SUBJECTS, Found, ProtectedWording
 from .question_files import (
     CheckedSet,
     GeneratedRecord,
@@ -201,7 +201,7 @@ class _Sieve:
         if strange:
             raise RefusedError("shape", f"characters that only look like plain Arabic, or cannot be seen: {', '.join(strange)}")
         places = self._places(record.book, sheets, lesson)
-        found = self._wording.look(fields, places, of=record.id)
+        found = self._wording.look(fields, places, of=record.id, near=self._prints_scripture(record.book))
         certain = found.certain or bool(verdict and verdict.wording_found)
         self._cleared[record.id] = self._cleared_by(verdict, found)
         wording = certain or not found.unsure <= self._cleared[record.id]
@@ -235,6 +235,9 @@ class _Sieve:
     def _verdict_on(self, record: GeneratedRecord) -> Verdict | None:
         return None if self._checked is None or self._is_stale(record) else self._checked.verdicts.get(record.id)
 
+    def _prints_scripture(self, book_id: str) -> bool:
+        return self._books[book_id].title in SCRIPTURE_SUBJECTS
+
     @staticmethod
     def _places(book_id: str, sheets: list[int], lesson: LessonRead) -> list[str]:
         return [f"{book_id}/p{sheet:03d}" for sheet in {*sheets, *range(lesson.first_page, lesson.last_page + 1)}]
@@ -254,7 +257,8 @@ class _Sieve:
         if stored.content is None or lesson is None:
             return None
         fields = {**stored.content.fields(), "skill": placed.skill, "difficulty": placed.difficulty}
-        found = self._wording.look(fields, self._places(placed.book_id, stored.pages, lesson), of=placed.question_id)
+        places, near = self._places(placed.book_id, stored.pages, lesson), self._prints_scripture(placed.book_id)
+        found = self._wording.look(fields, places, of=placed.question_id, near=near)
         if found.certain:
             return Reason.WORDING_REMOVED
         known = cleared | (self._cleared.get(placed.question_id, frozenset()) if judged_here else frozenset())
@@ -600,6 +604,7 @@ def describe(report: LoadReport) -> str:
         + (f", {report.options_guessed} of {report.options_tried} guessed." if report.options_tried else "."),
         f"Compared with the Quran, {report.scripture_digests} digests of what the books quote, "
         f"and {report.protected_passages} passages marked in page records.",
+        LIMIT,
         f"The checker confirmed {report.checker_confirmed}. Of those not released here: "
         f"{len(report.confirmed_and_not_released)}.",
         *(

@@ -17,7 +17,8 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-from ..s07_quality.protected_wording import ProtectedWording
+from ...infrastructure.config.settings import settings
+from ..s07_quality.protected_wording import LIMIT, ProtectedWording
 from ..s10_assistant.arabic import readings
 
 MARKED = re.compile(r"\[(?:QURAN|HADITH|ATHAR)\]|(?:قرآن|حديث|أثر)\s*:")
@@ -31,6 +32,8 @@ WORD = re.compile("[\u0621-\u064a\ufb50-\ufd3d\ufd40-\ufdff\ufe70-\ufefc\ue000-\
 GREETING = re.compile(r"الحمد لله ربّ? العالمين(?=\s*،?\s*والصلاة)")
 """How every preface opens. It is a greeting there, and no quotation."""
 NOT_SHOWN = ("unresolved", "id", "parent_id")
+READ_ON = ("printed_label", "title", "label", "text", "reason", "result")
+"""The fields of an element that a page shows one after the other."""
 LAYER = "text_layer"
 """The PDF's own text. Once the wording is taken out, its quotation marks stand around other words."""
 
@@ -47,7 +50,7 @@ def typed_in(value: Any, wording: ProtectedWording, of: str) -> str | None:
     """Why some string in the value may not be stored, or nothing. ``of`` is the id of what it belongs to."""
     for raw in _strings(value):
         text = GREETING.sub("", raw)
-        if why := wording.typed(text, of):
+        if why := wording.typed(text, of, near=of.startswith(settings.LIBRARY_SCRIPTURE_BOOKS)):
             return why
         if any(WORD.search(PLACEHOLDER.sub("", inside)) for inside in IN_BRACKETS.findall(text)):
             return "words between the brackets of a verse"
@@ -55,10 +58,19 @@ def typed_in(value: Any, wording: ProtectedWording, of: str) -> str | None:
     return None
 
 
+def _read_on(element: dict[str, Any]) -> Iterator[str]:
+    """What an element says from one field to the next, and from one cell to the next along a table and down it."""
+    yield " ".join(element.get(name) or "" for name in READ_ON)
+    yield " ".join(one.get("content") or "" for one in element.get("segments") or [] if isinstance(one, dict))
+    cells = [one for one in element.get("cells") or [] if isinstance(one, dict)]
+    for way in (("row", "column"), ("column", "row")):
+        yield " ".join(one.get("text") or "" for one in sorted(cells, key=lambda one: [one.get(name, 0) for name in way]))
+
+
 def typed_in_element(element: dict[str, Any], wording: ProtectedWording) -> str | None:
     """The same for one element of a page record, whose reader may have marked it."""
     shown = {name: value for name, value in element.items() if name not in NOT_SHOWN}
-    why = typed_in(shown, wording, element["id"])
+    why = typed_in(shown, wording, element["id"]) or typed_in(list(_read_on(element)), wording, element["id"])
     plain = (plain for text in _strings({**shown, LAYER: None}) for plain, _ in readings(text))
     if why is None and any(map(PROPHET_QUOTED.search, plain)):
         return "a quotation after the name of the Prophet"
@@ -106,7 +118,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     found = typed_in_files(records, by_id, wording)
     for name, why in sorted(found.items()):
         print(f"{name}: {why}")
-    print(f"{len(records) + len(by_id)} files, {len(found)} ids with typed wording", file=sys.stderr)
+    print(f"{len(records) + len(by_id)} files, {len(found)} ids with typed wording. {LIMIT}", file=sys.stderr)
     if found:
         return 1
     if asked.out is not None:

@@ -20,7 +20,7 @@ from ...infrastructure.config.settings import settings
 from ...infrastructure.database.session import dispose_engine, local_session
 from ..s07_quality.exam_release import ExamRelease, ReleaseError, read_release
 from ..s07_quality.exceptions import QuestionLoadError
-from ..s07_quality.protected_wording import ProtectedWording
+from ..s07_quality.protected_wording import LIMIT, SCRIPTURE_SUBJECTS, ProtectedWording
 from ..s07_quality.question_files import vouched_for
 from ..s07_quality.question_rules import Grant
 from ..s10_assistant.arabic import STRANGE
@@ -35,8 +35,11 @@ def check_wording(release: ExamRelease, wording: ProtectedWording) -> None:
         ReleaseError: A text holds what may be words of a verse or a hadith. No checker's word lets it pass here.
     """
     parts = {"exam": {"title": release.title, "scope": release.scope}, **{one.id: one.fields() for one in release.questions}}
+    near = release.subject in SCRIPTURE_SUBJECTS
     found = [
-        name for name, fields in parts.items() if wording.look(fields, of=name) or any(map(STRANGE.search, fields.values()))
+        name
+        for name, fields in parts.items()
+        if wording.look(fields, of=name, near=near) or any(map(STRANGE.search, fields.values()))
     ]
     if found:
         raise ReleaseError(f"{release.id}: words of a verse or a hadith, or what looks like some, in {', '.join(found)} (D258)")
@@ -75,7 +78,9 @@ async def main(argv: Sequence[str] | None = None) -> None:
         async with local_session() as db:
             done = await publish_exam(db, release, allow_unreviewed=asked.unreviewed)
             await db.commit()
-        print(f"{release.id}: {done}, {len(release.questions)} questions, {'' if release.approved else 'not '}approved.")
+        print(
+            f"{release.id}: {done}, {len(release.questions)} questions, {'' if release.approved else 'not '}approved. {LIMIT}"
+        )
     except (ReleaseError, OSError, ValueError) as error:
         print(error, file=sys.stderr)
         raise SystemExit(1) from error
