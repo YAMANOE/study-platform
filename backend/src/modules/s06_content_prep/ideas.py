@@ -10,6 +10,7 @@ import json
 import random
 import re
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Self, TypeVar
@@ -325,6 +326,27 @@ async def confirm(db: AsyncSession, book_id: str, first_page: int) -> int:
     await db.commit()
 
     return confirmed
+
+
+async def registered_among(db: AsyncSession, idea_ids: Collection[str]) -> set[str]:
+    """Those of them that are ideas of a confirmed list, and not joined to another."""
+    found = await db.scalars(
+        select(Idea.id).where(Idea.id.in_(idea_ids), Idea.state == "confirmed", Idea.merged_into.is_(None))
+    )
+
+    return set(found)
+
+
+async def questions_of(db: AsyncSession, idea_ids: Collection[str]) -> dict[str, set[str]]:
+    """The questions of which each of these is the main idea. Whether a question may be used is S07's to say."""
+    found = await db.execute(
+        select(QuestionIdea.idea_id, QuestionIdea.question_id).where(QuestionIdea.idea_id.in_(idea_ids), QuestionIdea.main)
+    )
+    questions: dict[str, set[str]] = {}
+    for idea_id, question_id in found.tuples():
+        questions.setdefault(idea_id, set()).add(question_id)
+
+    return questions
 
 
 def written(content: dict[str, Any]) -> str:

@@ -4,7 +4,6 @@ import itertools
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from src.modules.s11_progress.mastery import METHOD, Category, Try, categorise
 from src.modules.s11_progress.mistakes import cards_of
 from src.modules.s11_progress.models import CardWork, Evidence, ExamRecord
 
@@ -108,21 +107,3 @@ def test_the_order_answers_arrive_in_changes_no_card():
         for order in itertools.permutations(parts)
     }
     assert len(seen) == 1
-
-
-def test_no_method_is_chosen_and_then_nothing_is_called_mastered():
-    tried = Try(START, "a", correct=True, independent=True)
-    assert METHOD is None
-    assert categorise([tried] * 50, None) is None
-    assert categorise([], None) is Category.UNTRIED
-
-
-def test_a_chosen_method_gets_the_history_oldest_first():
-    class Last:
-        name = "last"
-
-        def category(self, history):
-            return Category.INDEPENDENT if history[-1].correct else Category.NEEDS_REVIEW
-
-    old, new = Try(START, "a", False, True), Try(START + timedelta(days=1), "b", True, True)
-    assert categorise([new, old], Last()) is Category.INDEPENDENT

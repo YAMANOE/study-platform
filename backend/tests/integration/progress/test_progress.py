@@ -1,9 +1,10 @@
 """The record and the notebook over HTTP, from real attempts at a made-up exam. The contract is docs/api-progress.md."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from uuid import UUID, uuid4
 
 import pytest
@@ -15,13 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.modules.common.events import EventEnvelope, dispatch_pending
 from src.modules.s04_entitlements.catalogue import Plan
 from src.modules.s04_entitlements.models import Entitlement
+from src.modules.s07_quality.question_rules import Use
 from src.modules.s08_practice.ledger import LEDGER as PRACTICE
 from src.modules.s09_exams.evidence import read_evidence
 from src.modules.s09_exams.ledger import LEDGER as EXAMS
 from src.modules.s09_exams.models import Attempt, ExamKey
-from src.modules.s11_progress import handlers, mastery
+from src.modules.s11_progress import handlers, mastery, readiness
 from src.modules.s11_progress.ledger import LEDGER
-from src.modules.s11_progress.mastery import Category
 from src.modules.s11_progress.models import CardWork, Evidence, ExamRecord, HelpRecord
 from src.modules.s11_progress.record import keep_attempt
 from src.modules.s11_progress.routes import router
@@ -451,13 +452,26 @@ async def test_readiness_says_no_category_until_a_method_is_there(plus: Seat, mo
     assert [one["category"] for one in board["ideas"]] == [None, None, None, "untried"]
     assert [one["open_mistakes"] for one in board["ideas"]] == [0, 1, 1, 0]
 
-    class AnyWrong:
-        name = "for this test"
+    # With reviews planned, an idea still waits for the confirmed list of its lesson (D286).
+    monkeypatch.setattr(mastery, "REVIEWS_ARE_PLANNED", True)
+    assert (await get(plus, "readiness", subject="الرياضيات")).json()["method"] is None
+    registered = board["ideas"][1]["idea"]
 
-        def category(self, history):
-            return Category.INDEPENDENT if all(one.correct for one in history) else Category.NEEDS_REVIEW
+    async def one_is(_: AsyncSession, ideas: Collection[str]) -> set[str]:
+        return {registered} & set(ideas)
 
-    monkeypatch.setattr(mastery, "METHOD", AnyWrong())
+    async def of_it(_: AsyncSession, ideas: Collection[str]) -> dict[str, set[str]]:
+        return {idea: {f"GM-{number:03d}" for number in range(8)} for idea in ideas}
+
+    async def but(left_out: int, _: AsyncSession, use: Use, questions: Collection[str]) -> set[str]:
+        assert use is Use.MASTERY
+        return set(sorted(questions)[left_out:])
+
+    monkeypatch.setattr(readiness, "registered_among", one_is)
+    monkeypatch.setattr(readiness, "questions_of", of_it)
+    monkeypatch.setattr(readiness, "usable_among", partial(but, 1))
+    assert (await get(plus, "readiness", subject="الرياضيات")).json()["method"] is None
+    monkeypatch.setattr(readiness, "usable_among", partial(but, 0))
     board = (await get(plus, "readiness", subject="الرياضيات")).json()
-    assert board["method"] == "for this test"
-    assert [one["category"] for one in board["ideas"]] == ["independent", "needs_review", "needs_review", "untried"]
+    assert board["method"] == mastery.METHOD.name
+    assert [one["category"] for one in board["ideas"]] == [None, "needs_review", None, "untried"]
