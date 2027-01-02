@@ -6,7 +6,6 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from crudauth import HookContext
 from httpx import AsyncClient, Response
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,9 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.infrastructure.auth.setup import auth
 from src.infrastructure.permissions import all_permissions
 from src.modules.s01_identity.ledger import LEDGER
-from src.modules.s01_identity.recovery.after_reset import void_the_recovery_code
 from src.modules.s01_identity.recovery.models import RecoveryCode, RecoveryDecision, RecoveryRequest
 from src.modules.s01_identity.role.models import Role, RolePermission, UserRole
+from src.modules.s01_identity.user.models import User
+from tests.fixtures.accounts import reset_recovery_budgets
+from tests.integration.auth.test_email_flows import delivered
 from tests.integration.entitlements.helpers import events, said
 from tests.integration.identity.helpers import CODE, ME, Browser, signed_in
 from tests.integration.skeleton.test_students import PASSWORD, register
@@ -25,6 +26,7 @@ RECOVERY = "/api/v1/recovery"
 REQUESTS = f"{RECOVERY}/requests"
 NEW = "a new password"
 
+__all__ = ["delivered"]
 pytestmark = pytest.mark.usefixtures("fresh_login_lockout")
 
 
@@ -183,15 +185,20 @@ async def test_a_closed_account_is_not_opened(client: AsyncClient):
     assert said(await use(tablet, "ahmad_11", code)) == (403, "recovery_refused")
 
 
-async def test_a_reset_by_email_voids_the_code(client: AsyncClient, db_session: AsyncSession):
-    """D159. The base's email reset runs this hook; no student has a verified address yet."""
+async def test_a_reset_by_email_voids_the_code(client: AsyncClient, db_session: AsyncSession, delivered: list[dict[str, Any]]):
+    """D159, by the link itself. The address is confirmed here by hand, as a student's is at sign-up."""
+    email = "ahmad_11@example.com"
     await register(client)
     code = await take_code(await signed_in(client))
-    assert auth.hooks.on_after_password_reset is void_the_recovery_code
+    await db_session.execute(update(User).values(email=email, email_verified=True))
+    await db_session.commit()
+    await reset_recovery_budgets(email)
+    await client.post("/api/v1/auth/password/reset-request", json={"email": email})
+    token = delivered[0]["link"].split("token=")[1]
 
-    account = await db_session.scalar(text("SELECT id FROM s01_identity.user"))
-    await void_the_recovery_code({"id": account}, db=db_session, context=HookContext())
+    reset = await client.post("/api/v1/auth/password/reset-confirm", json={"token": token, "new_password": NEW})
 
+    assert reset.status_code == 200, reset.text
     assert said(await use(Browser(client), "ahmad_11", code)) == (403, "recovery_refused")
     assert len(await events(db_session, LEDGER, "RecoveryCodeVoided")) == 1
 
